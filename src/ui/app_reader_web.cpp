@@ -1,6 +1,6 @@
-// A web page in the Reader (docs/web.md): a page `web fetch` kept on the
-// card, opened by the serial command `web open` in the Reader's page view,
-// read as one chapter, its links underlined.
+// A web page in the Reader's page view (docs/web.md): a page kept on the
+// card, which the Browser opens (app_browser.cpp), read as one chapter,
+// its links underlined.
 #include <algorithm>
 #include <cstring>
 
@@ -19,6 +19,7 @@ void App::readerLoadWebPage() const {
   ReaderData& r = reader();
   r.chapter.clear();
   r.links.clear();
+  r.webInfo = web::PageInfo{};
   r.chapterSpine = r.spine;
   r.pagesSpine = -1;
   const uint32_t began = webPages_ ? webPages_->nowMs() : 0;
@@ -39,7 +40,7 @@ void App::readerLoadWebPage() const {
     }
   }
   if (std::strcmp(result, "too_large") == 0) {
-    r.chapterError = "This page is larger than 2 MB, the most the Reader opens.";
+    r.chapterError = "This page is larger than 2 MB, the most the Browser opens.";
   } else if (std::strcmp(result, "no_memory") == 0) {
     r.chapterError = "There is not enough memory to open this page.";
   } else if (std::strcmp(result, "none") != 0) {
@@ -60,65 +61,10 @@ void App::readerLoadWebPage() const {
   if (heapProbe_) heapProbe_("reader_chapter");
 }
 
-Refresh App::openWebPage(const std::string& name, uint32_t nowMs, bool& found) {
-  found = false;
-  uint64_t bytes = 0;
-  if (!webPages_ || !web::isPageName(name) || !webPages_->size(name, bytes)) return Refresh::None;  // the caller says
-  found = true;
-  if (asleep_) return Refresh::None;
-  if (overlay_ == Overlay::Busy) {
-    log("ui: reader web open refused reason=busy");
-    return Refresh::None;
-  }
-  nowMs_ = nowMs;
-  Refresh shown = Refresh::None;
-  {
-    const UseFont use(*this, screenFont());
-    if (screen_ != Screen::Launcher || overlay_ != Overlay::None) shown = goHome();
-  }
-  const UseFont use(*this, screenFont());
-  shown = moreRefresh(shown, openApp(AppId::Reader));
-  // In place of the book it may have reopened, or its library.
-  readerWaiting_ = false;
-  readerReopen_ = false;
-  ReaderData& r = reader();
-  web::PageMeta meta;
-  const bool hasMeta = webPages_->readMeta(name, meta);
-  r.open = false;
-  r.source.reset();
-  r.web = true;
-  r.webName = name;
-  r.webUrl = meta.finalUrl.empty() ? meta.url : meta.finalUrl;
-  r.webType = meta.contentType;
-  r.webBytes = bytes;
-  r.current = ReaderShelfBook();
-  r.current.file = name;
-  r.current.size = bytes;
-  // Its title, else its site's name, else its file's.
-  net::Url url;
-  r.current.title = !meta.title.empty()                   ? meta.title
-                    : net::parseUrl(r.webUrl, url) ? url.host
-                                                            : name;
-  r.open = true;
-  r.mapped = r.contentsMapped = false;
-  r.spine = 0;
-  r.offset = 0;
-  r.chapter.clear();
-  r.links.clear();
-  r.chapterSpine = r.pagesSpine = -1;
-  readerView_ = ReaderView::Page;
-  readerContentsPage_ = 0;
-  fullScreenBars_ = false;
-  log("ui: reader web open name=%s bytes=%llu meta=%d", name.c_str(), static_cast<unsigned long long>(bytes),
-      hasMeta ? 1 : 0);
-  readerLoadChapter();
-  return noteRefresh(moreRefresh(shown, Refresh::Fast));
-}
-
 void App::readerLinkBoxesShown(std::vector<ReaderLinkBox>& out) const {
   out.clear();
   const ReaderData& r = reader();
-  if (!r.open || !r.web || readerView_ != ReaderView::Page) return;
+  if (!r.open || !r.web || !readerOnPage()) return;
   const ReaderPages& p = readerPages();
   if (!r.chapterError.empty()) return;
   const fonts::Family& fam = fonts::family(readerFont());

@@ -3,13 +3,14 @@
 `web fetch <url>` over serial fetches one page over HTTPS or HTTP and
 writes its body to the card, in `/pxos/web/`, with a small sidecar file
 saying where it came from. `web open <name>` shows a page fetched that way
-in the Reader's page view: its text as the Reader sets a book's, its links
-underlined. These are the first steps toward a small text browser on the
-device, with no proxy: the page comes straight from the site, over the
+in the Browser, set as the Reader sets a book, its links underlined. The
+Browser app ([browser.md](browser.md)) fetches the same way from an
+address typed or a bookmark, and keeps its lists of pages beside them.
+There is no proxy: the page comes straight from the site, over the
 device's own Wi-Fi and TLS, and is read from the card after, so a page
-read twice costs one fetch. Next come tapping a link, going back, a list
-of kept pages and typing a URL. Nothing here has a screen of its own yet,
-and the Reader's library lists books only.
+read twice costs one fetch. This page is about the fetch and about
+reading a page; the app is in browser.md. The Reader's library lists
+books only.
 
 **None of it has run on the device yet.** The host tests and the
 simulator cover everything but the radio, the TLS handshake, the card's
@@ -196,20 +197,19 @@ The heap lines are the device's (`ui: heap when=` as elsewhere,
 
 ## Reading a page
 
-`web open` opens the Reader, as `dev open reader` would, then shows the
-page in place of a book: one chapter, its text set as a book's is, with
-the Reader's font and preferences, its pages turned the same way, and its
-links underlined. The title row has the page's title, else its site's
-name. Its Contents is the one page. Home and back to the Reader is the
-page again, until the device restarts. Going to the library closes it,
-and the library lists books only. The page keeps no place, so it opens at
-its start each time. It logs:
+`web open` opens the Browser, as `dev open browser` would, then shows the
+page there: one chapter, its text set as a book's is, by the Reader's own
+page code, with the Browser's font and preferences (the same list as the
+Reader's, kept apart), its pages turned the same way, and its links
+underlined. The title row has Back, then the page's title, else its
+site's name, then its place. It goes into the Browser's Recent list, as
+any page opened there does, so it keeps its place
+([browser.md](browser.md)). It logs:
 
 | Line | When |
 |---|---|
 | `ui: reader web open name= bytes= meta=0\|1` | opening, with whether it has a sidecar |
 | `ui: reader web page name= bytes= text= blocks= links= links_dropped= extract= charset= decoded= known= cut= ms= result=` | read from the card and parsed, each time its chapter is wanted (opening, and back from elsewhere) |
-| `ui: reader web close name=` | the library shown |
 | `ui: web open refused reason=missing\|no_card\|url` | no page of that name, no card, or a URL that does not parse |
 
 ### From HTML to the Reader's blocks
@@ -297,7 +297,7 @@ few pixels, for the next step's taps.
 
 A page of up to 2 MiB opens, the most a fetch keeps. A larger file in
 `/pxos/web/` (copied there some other way) shows "This page is larger
-than 2 MB, the most the Reader opens." Its text is cut at 2 MiB with a
+than 2 MB, the most the Browser opens." Its text is cut at 2 MiB with a
 line saying so, which only a page of almost nothing but text reaches.
 
 Opening reads the whole file into PSRAM, then asks for room for its text
@@ -325,10 +325,11 @@ a few seconds, and a typical article of 50 to 300 KB well under one.
 | `sim/web_model.cpp`, `sim/web_worker.cpp` | the simulator's sites and its worker |
 | `src/web/html_page.h`, `.cpp` | a page's HTML into the Reader's blocks, its links and its title |
 | `src/web/web_pages.h`, `.cpp` | the sidecar, and the pages read from the card |
-| `src/ui/app_reader_web.cpp` | the Reader with a web page open: `App::openWebPage()` |
+| `src/ui/app_reader_web.cpp` | the Reader's page code with a web page in it: reading it from the card, its links shown |
+| `src/web/web_lists.h`, `.cpp`, `src/ui/app_browser.cpp` | the Browser ([browser.md](browser.md)) |
 | `src/ui/reader_links.h`, `.cpp` | where a page's links are drawn, for the underline and for taps |
 | `test/host/test_web.cpp`, `test/host/web_pages.h` | the fetch's host tests, and the placeholder pages they and the simulator share |
-| `test/host/test_web_page.cpp`, `test/host/test_ui_web.h` | the host tests for reading a page, in tag soup written for them, and the Reader with one open |
+| `test/host/test_web_page.cpp`, `test/host/test_ui_web.h` | the host tests for reading a page, in tag soup written for them, and the Browser with one open |
 
 The https connection is made in two steps so the log can tell them apart:
 TCP first with the handshake held back (`setPlainStart()`), then the
@@ -349,7 +350,7 @@ relative redirect), `/loop`, `/missing` (404), `/huge`, `/brotli`,
 `https://slow.example.test/` (connects, then silence), and any other name
 fails to resolve. The scenarios `ui-web-fetch` and
 `ui-web-fetch-no-network` run every one, and `ui-web-open` fetches the
-list and the article and opens them in the Reader. `sim_test.sh` checks
+list and the article and opens them in the Browser. `sim_test.sh` checks
 the pages and their sidecars on the card and that no log line holds a
 path, the password or the network's name.
 
@@ -378,13 +379,14 @@ Preferences > Wi-Fi), and the serial monitor open:
    again, and the next fetch refused with `no_card`.
 9. `web list`: each page fetched, `meta=1`.
 10. `web open https://hckrnews.com/` (or by its name from `web list`):
-    the Reader shows the stories as a list, each with its counts and its
+    the Browser shows the stories as a list, each with its counts and its
     title underlined. Note the `reader web page` line's `ms`, `links` and
     `extract=`, and `ui: heap when=reader_chapter`.
 11. Fetch an article from it and `web open` its URL: the article without
     the site's menu or sidebar, `extract=main` or `article` on most sites.
-    Turn its pages, go Home and back (the page again), then to the
-    library (books only, `reader web close`).
+    Turn its pages, go Home and back (the page again, at its place). The
+    Reader's library still lists books only. The Browser's own steps are
+    in [browser.md](browser.md).
 12. A large page, for the time to read it: `web fetch` a long Wikipedia
     article, then `web open` it, and note `ms` and the heap line.
 13. A page in an old charset, if one comes to hand: `charset=` and

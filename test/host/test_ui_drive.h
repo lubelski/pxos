@@ -11,8 +11,8 @@ namespace {
 
 // Drive is the fourth app A to Z: upright the fourth cell of the first
 // row, turned the fourth of six.
-constexpr Point kDriveIcon = {kCell(3), kRow(0)};
-constexpr Point kTurnedDriveIcon = {kTurnedCell(3), kTurnedRow(0)};
+constexpr Point kDriveIcon = {kAppX(AppId::Drive), kAppY(AppId::Drive)};
+constexpr Point kTurnedDriveIcon = {kTurnedAppX(AppId::Drive), kTurnedAppY(AppId::Drive)};
 // The Share button's middle: upright 220 x 120 from y 68, turned 200 x 116
 // from (90, 64) at the left.
 constexpr Point kShareButton = {240, 128}, kTurnedShareButton = {190, 122};

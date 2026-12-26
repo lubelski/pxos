@@ -1,7 +1,8 @@
-// A web page in the Reader (app_reader_web.cpp, docs/web.md): `web open`
-// shows a page fetched to the card in the Reader's page view, its links
-// underlined and found where they are drawn. Included by test_ui.cpp,
-// after test_ui_reader.h. The pages are test/host/web_pages.h's.
+// A web page in the Browser (app_browser.cpp, app_reader_web.cpp,
+// docs/web.md): `web open` shows a page fetched to the card in the
+// Browser, drawn by the Reader's page view, its links underlined and found
+// where they are drawn. Included by test_ui.cpp, after test_ui_reader.h.
+// The pages are test/host/web_pages.h's.
 #pragma once
 
 #include "../../src/web/web_pages.h"
@@ -41,9 +42,6 @@ void test_reader_web_page() {
   wc.addPage(kLampsPage, web_pages::kLamps, web_pages::kLampsBytes, "https://pages.example.test/lamps");
   Rig r;
   r.app.setBooks(&wc.books);
-  setReaderPref(r, 0, 1);  // Classic, whatever the default font
-  setReaderPref(r, 1, 0);  // Full screen Off: the title row shows the page's title
-  setReaderPref(r, 5, 1);  // Side keys Off
   bool found = true;
   // No pages given: none opens.
   CHECK(r.app.openWebPage(kLinksPage, r.t += 1000, found) == Refresh::None && !found);
@@ -55,8 +53,10 @@ void test_reader_web_page() {
   // The link list page: its entries, each with its two links underlined.
   logLines.clear();
   CHECK(r.app.openWebPage(kLinksPage, r.t += 1000, found) != Refresh::None && found);
-  CHECK(r.at("screen=reader:page page=1/"));
-  CHECK(logged("ui: open app=Reader"));
+  CHECK(r.at("screen=browser:page page=1/"));
+  CHECK(logged("ui: open app=Browser"));
+  // The Browser's own preferences: Classic, whatever the default font.
+  setBrowserPref(r, 0, 1);
   CHECK(logged("ui: reader web open name=pages.example.test-links.html bytes=") && logged(" meta=1"));
   CHECK(logged("ui: reader web page name=pages.example.test-links.html bytes=") && logged(" blocks=11 links=16 ") &&
         logged(" extract=body charset=utf-8 decoded=utf-8 known=1 cut=0 ") && logged(" result=none"));
@@ -92,7 +92,7 @@ void test_reader_web_page() {
   // An article: its links in its text, the site's menu and sidebar gone.
   logLines.clear();
   CHECK(r.app.openWebPage(kLampsPage, r.t += 1000, found) != Refresh::None && found);
-  CHECK(r.at("screen=reader:page page=1/"));
+  CHECK(r.at("screen=browser:page page=1/"));
   CHECK(logged(" links=3 ") && logged(" extract=main "));
   CHECK(r.app.webPageTitle().rfind("A short history", 0) == 0);
   shown = r.app.webLinksShown();
@@ -109,40 +109,37 @@ void test_reader_web_page() {
   }
   renderBoth(r.app, r.t, "reader-web-article");
   // Dark: the underline in the page's ink.
-  setReaderPref(r, 7, 1);
+  setBrowserPref(r, 7, 1);
   renderBoth(r.app, r.t, "reader-web-article-dark");
-  setReaderPref(r, 7, 0);
+  setBrowserPref(r, 7, 0);
 
-  // Its pages turn as a book's; its Contents is the one page.
+  // Its pages turn as a book's.
   const int pages = pageOf(r).second;
   CHECK(pages >= 1);
   r.tap(400, 400);
-  CHECK(pages == 1 || r.at("screen=reader:page page=2/"));
+  CHECK(pages == 1 || r.at("screen=browser:page page=2/"));
 
-  // Home and back: still the page (it keeps no place, and was not a book's).
+  // Home and back: still the page, at the place it was left.
   r.app.devHome(r.t += 1000);
   CHECK(r.at("screen=launcher"));
-  r.app.devOpenApp("reader", r.t += 1000, found);
-  CHECK(r.at("screen=reader:page") && r.app.webPageTitle().rfind("A short history", 0) == 0);
-  CHECK(!r.app.webLinksShown().empty() || pages > 1);
+  r.app.devOpenApp("browser", r.t += 1000, found);
+  CHECK(r.at("screen=browser:page") && r.app.webPageTitle().rfind("A short history", 0) == 0);
+  CHECK(pages == 1 || r.at("screen=browser:page page=2/"));
 
   // A page too large to open, and one gone from the card: said on the page.
   wc.card.files["/pxos/web/huge.html"] = std::vector<uint8_t>(web::kMaxPageBytes + 1, 'x');
   logLines.clear();
   CHECK(r.app.openWebPage("huge.html", r.t += 1000, found) != Refresh::None && found);
   CHECK(logged("ui: reader web open name=huge.html bytes=2097153 meta=0"));
-  CHECK(logged(" result=too_large") && r.at("screen=reader:page"));
+  CHECK(r.at("screen=browser:page") && logged(" result=too_large"));
   CHECK(r.app.webLinksShown().empty());
 
-  // The library: books only, and the page closed on the way.
-  CHECK(r.app.openWebPage(kLinksPage, r.t += 1000, found) != Refresh::None);
-  logLines.clear();
-  r.menuTap();
-  CHECK(tapMenu(r, 0) == Refresh::Fast);
-  CHECK(logged("ui: reader web close name=pages.example.test-links.html"));
-  CHECK(logged("ui: reader view=library why=menu") && logged("ui: reader list books=1"));
-  CHECK(r.app.webPageTitle().empty() && r.app.webLinksShown().empty());
-  // A book opened after: a book, as ever.
+  // The Reader: books only. Its library lists no page, and a book opened
+  // there is a book, as ever.
+  r.app.devHome(r.t += 1000);
+  r.app.devOpenApp("reader", r.t += 1000, found);
+  CHECK(r.at("screen=reader:library") && logged("ui: reader list books=1"));
+  CHECK(r.app.webLinksShown().empty());
   tapBook(r, 0);
   CHECK(r.at("screen=reader:page") && logged("ui: reader open book=") && r.app.webLinksShown().empty());
 }

@@ -565,6 +565,82 @@ void test_service() {
   CHECK(!web.busy() && !web.work());
 }
 
+// The Browser's: a fetch stopped between reads, Cancel before and during
+// the join, and a radio it joined left on (keepRadio) for the next.
+int stopAfter = -1;  // the stop asked after this many asks; -1 never
+bool stopNow() { return stopAfter >= 0 && stopAfter-- == 0; }
+WebService* cancelling = nullptr;
+JoinReport cancelDuringJoin(const Credentials& c) {
+  if (cancelling) cancelling->cancel();
+  JoinReport r;
+  r.reason = "stopped";  // the wait hook said stop
+  (void)c;
+  ++joins;
+  return r;
+}
+
+void test_service_browser() {
+  // webFetch stops when asked, between hops and reads: no page.
+  {
+    FakeTransport t;
+    t.piece = 64;
+    t.sites[kArticleUrl].response = ok("Content-Type: text/html\r\n", std::string(4000, 'x'));
+    for (int after : {0, 1, 5}) {
+      stopAfter = after;
+      WebFetchOptions o;
+      o.stopped = stopNow;
+      WebBody body;
+      const WebFetchReport r = webFetch(t, kArticleUrl, o, body);
+      CHECK(!r.ok && same(r.reason, "cancelled") && body.size() < 4000);
+    }
+    stopAfter = -1;
+  }
+  FakeTransport t;
+  serviceTransport = &t;
+  t.sites[kArticleUrl].response = ok("Content-Type: text/html\r\nContent-Length: 4\r\n", "<p>a");
+  WebFns fns{fakeJoin, fakeOff, fakeIsOn, fakeCredentials, fakeSave, fakeHeap, collect, fakeNow};
+  WebService web(fns, t);
+  const char* why = nullptr;
+  radioOn = false;
+  joins = offs = 0;
+  // Kept: the radio it joined stays on, said in Done.
+  CHECK(web.start(kArticleUrl, true, why, true) && web.step() == WebService::Step::Idle);
+  CHECK(web.work());
+  CHECK(web.last().ok && web.last().radioKept && radioOn && joins == 1 && offs == 0);
+  // The next finds it on: no join, and it stays on.
+  CHECK(web.start(kArticleUrl, true, why, true));
+  web.work();
+  CHECK(web.last().ok && !web.last().radioKept && !web.last().joined && joins == 1 && radioOn);
+  radioOn = false;
+  // A join that fails is turned off, kept or not.
+  joinWorks = false;
+  CHECK(web.start(kArticleUrl, true, why, true));
+  web.work();
+  CHECK(!web.last().ok && !web.last().radioKept && offs == 1 && !radioOn);
+  joinWorks = true;
+  // Cancel before it runs: no join, nothing fetched.
+  offs = joins = 0;
+  const size_t asked = t.requests.size();
+  CHECK(web.start(kArticleUrl, true, why, true));
+  web.cancel();
+  CHECK(web.cancelled());
+  web.work();
+  CHECK(same(web.last().reason, "cancelled") && joins == 0 && t.requests.size() == asked && !web.cancelled());
+  CHECK(web.step() == WebService::Step::Idle);
+  // Cancel during the join: said as cancelled, not as a failed join; off.
+  WebFns during = fns;
+  during.join = cancelDuringJoin;
+  WebService web2(during, t);
+  cancelling = &web2;
+  CHECK(web2.start(kArticleUrl, true, why, true));
+  web2.work();
+  CHECK(same(web2.last().reason, "cancelled") && !web2.last().radioKept && offs == 1 && t.requests.size() == asked);
+  cancelling = nullptr;
+  // Cancel with nothing running does nothing.
+  web.cancel();
+  CHECK(!web.cancelled());
+}
+
 }  // namespace
 
 int main() {
@@ -580,6 +656,7 @@ int main() {
   test_file_names();
   test_root_bundle();
   test_service();
+  test_service_browser();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

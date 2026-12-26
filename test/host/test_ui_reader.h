@@ -121,6 +121,12 @@ void setReaderPref(Rig& r, int pref, uint32_t value) {
   p.set(p.find("reader"), pref, value);
   r.app.setAppPrefs(p);
 }
+// The Browser's, which are the same list (app_reader.cpp).
+void setBrowserPref(Rig& r, int pref, uint32_t value) {
+  AppPrefs p = r.app.appPrefs();
+  p.set(p.find("browser"), pref, value);
+  r.app.setAppPrefs(p);
+}
 
 // The design's screen: a black border (and, until the device bar went,
 // the 5-way Nav).

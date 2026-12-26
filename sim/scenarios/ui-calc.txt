@@ -6,7 +6,7 @@
 # 635 (1 2 3 +) and 740 (0 . +/- =). Run by x4sim and x4sim-gray.
 0:WAIT:^ui: app state read app=calc key=as-calc bytes=0 result=none
 0:WAIT:^ui: shown screen=launcher .*n=1
-200:TAP:57,116
+200:TAP:177,116
 0:WAIT:^ui: app state load app=calc display="0" pending=none memory=0
 0:WAIT:^ui: shown screen=calc page=1/1 overlay=none .*n=3
 0:SHOT:calc.png
@@ -82,7 +82,7 @@
 0:WAIT:^ui: app state save app=calc display="4" pending=plus memory=5 changed=1 why=home
 0:WAIT:^ui: shown screen=launcher .*refresh=full
 0:WAIT:^ui: app state written app=calc key=as-calc bytes=38 ok=1
-1700:TAP:57,116
+1700:TAP:177,116
 0:WAIT:^ui: app state load app=calc display="4" pending=plus memory=5
 0:WAIT:^ui: shown screen=calc page=1/1 overlay=none
 # The keyboard opens on its numbers: 6 then Return, which is =.

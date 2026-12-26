@@ -153,7 +153,7 @@ struct CardRig : MemoRig {
   }
 };
 
-const char* const kOwnNames = "Calc Clock Datebook Drive Files Fonts Memos Prefs Reader Sync Tasks Timer";
+const char* const kOwnNames = "Browser Calc Clock Datebook Drive Files Fonts Memos Prefs Reader Sync Tasks Timer";
 
 std::string saved(TestStore& st, const std::string& key) { return CardStateBook(&st.cardStates).get(key).state; }
 
@@ -290,10 +290,10 @@ void test_card_app_icons() {
     Surface s = sc.surface(RenderMode::Mono);
     s.setOrientation(o);
     r.app.draw(s, r.t);
-    // The tenth, after Reader.
+    // The eleventh, after Reader.
     // Cells share the area's width, the icon centered in a 114 px band of
     // its cell; the rows spread the height left (launcherCellOrigin()).
-    const int cols = turned(o) ? 6 : 4, at = 9, w = turned(o) ? 133 : 120, gap = turned(o) ? 16 : 3;
+    const int cols = turned(o) ? 6 : 4, at = 10, w = turned(o) ? 133 : 120, gap = turned(o) ? 16 : 3;
     const int left = turned(o) ? 1 : 0;
     const int x = left + at % cols * w + (w - 114) / 2 + kIconX;
     const int y = chrome::kLauncherTop + gap + at / cols * (120 + gap) + kIconY;
@@ -406,7 +406,7 @@ void test_card_app_icons() {
   }
   {
     CardRig p(three);
-    p.tap(kCell(2), kRow(0));
+    p.tap(kCell(3), kRow(0));
     renderBoth(p.app, p.t, "cards-icons-pressed");
   }
   renderIconsLarge({"contacts", "expenses", "counter"}, three, "cards-icons-x4");
@@ -454,7 +454,7 @@ void test_card_apps_launcher() {
   renderBoth(r.app, r.t, "cards-launcher-many");
   // One of PxOS's own comes before a card app of the same name.
   const std::string expected =
-      "Calc Clock Clock Counter Datebook dog walks and more Drive Files Fonts Memos Prefs Reader Sync Tasks Timer "
+      "Browser Calc Clock Clock Counter Datebook dog walks and more Drive Files Fonts Memos Prefs Reader Sync Tasks Timer "
       "Études";
   CHECK(r.names() == expected);
   const auto in = [&](const char* category, const char* names) {
@@ -463,12 +463,12 @@ void test_card_apps_launcher() {
     }
     return r.names() == names;
   };
-  CHECK(in("category=1", "Clock Datebook Memos Reader Sync Tasks"));
+  CHECK(in("category=1", "Browser Clock Datebook Memos Reader Sync Tasks"));
   CHECK(in("category=3", "Calc Clock Counter dog walks and more Fonts Timer"));
   CHECK(in("category=0", "Études"));
   // Which of the two Clocks is which.
   in("category=1", "");
-  r.tap(kCell(0), kRow(0));
+  r.tap(kCell(1), kRow(0));
   r.after();
   CHECK(r.onAlert() && logged("at=\"clock/main.lua\""));
   tapButton(r, 0);
@@ -499,7 +499,7 @@ void test_card_apps_launcher() {
   AppsCard one;
   one.copy("apps/counter");
   CardRig t(one);
-  const auto withOne = "Calc Clock Counter Datebook Drive Files Fonts Memos Prefs Reader Sync Tasks Timer";
+  const auto withOne = "Browser Calc Clock Counter Datebook Drive Files Fonts Memos Prefs Reader Sync Tasks Timer";
   renderBoth(t.app, t.t, "cards-launcher");
   CHECK(t.names() == withOne);
   one.where = CardAt::Checking;
@@ -551,7 +551,7 @@ void test_card_apps_launcher() {
 
   // Tapped open: the icon pressed, then the app. The card out while it is
   // open: it goes on, and is gone from the launcher after.
-  CHECK(t.tap(kCell(2), kRow(0)) == Refresh::Fast);
+  CHECK(t.tap(kCell(3), kRow(0)) == Refresh::Fast);
   renderBoth(t.app, t.t, "cards-launcher-pressed");
   CHECK(t.after() == Refresh::Fast && t.at("screen=card:counter page=1/1 overlay=none"));
   one.where = CardAt::Out;
