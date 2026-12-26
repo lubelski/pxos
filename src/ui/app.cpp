@@ -2257,6 +2257,8 @@ Refresh App::runAction(ButtonAction a, bool fromBar) {
     case ButtonAction::Light:
       // Whatever is open: only the light changes.
       return toggleLight(fromBar ? "bar" : "button", nowMs_);
+    case ButtonAction::DarkMode:
+      return setAppearance(!dark(), fromBar ? "bar" : "button");
     default:
       break;
   }
@@ -3417,14 +3419,18 @@ Refresh App::tapToggle(Toggle t, int x) {
       log("ui: time_format %s why=preferences", timeFormatName(settings_.timeFormat));
       break;
     case Toggle::Appearance:
-      // Every pixel of the area changes: a full refresh, so the panel
-      // leaves no ghost of the other appearance.
-      settings_.appearance = on ? Appearance::Dark : Appearance::Light;
-      settingsChanged_ = true;
-      log("ui: appearance %s why=preferences", on ? "dark" : "light");
-      return Refresh::Full;
+      return setAppearance(on, "preferences");
   }
   return Refresh::Fast;
+}
+
+Refresh App::setAppearance(bool dark, const char* why) {
+  // Every pixel of the area changes: a full refresh, so the panel leaves no
+  // ghost of the other appearance.
+  settings_.appearance = dark ? Appearance::Dark : Appearance::Light;
+  settingsChanged_ = true;
+  log("ui: appearance %s why=%s", dark ? "dark" : "light", why);
+  return Refresh::Full;
 }
 
 Refresh App::prefsDefault() {

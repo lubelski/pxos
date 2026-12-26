@@ -135,14 +135,23 @@ Built 2026-12-25. The choices the build made, each the session's reading:
 - **Its shape:** 12 px clear of the area's sides and foot, at most 456 px
   wide and centred, 100 px tall, the same bar held either way. Each slot
   is its action's icon over its label in Compact, white on black. Dark
-  turns it over with the rest: black on white.
+  turned it over with the rest at first. The owner, 2026-12-25: it "should
+  remain in WOB when in dark mode, it should just have a border", so there
+  it is white on black with a 1 px white border.
 - **What it closes and what it leaves:** an action closes it and then
   runs; a tap anywhere off it closes it and does nothing else; another
   hold closes it. A hold over a menu or a picker's list closes that and
   opens the bar. Over a dialog or an alert it does nothing, since those
   are modal; nor while the screen is busy.
 - **Its slots:** 4, 5 or 6 (5 by default), each one of Menu, Keyboard,
-  Light, Rotate, Refresh, Home, Page up and Page down.
+  Light, Rotate, Refresh, Home, Page up and Page down, and Dark since
+  2026-12-25.
+- **More:** the owner, 2026-12-25: "a \"more\" item at the end that lets you
+  open even more of them (or maybe we support a double height, but I
+  prefer progressive disclosure)". It is always the last item. Opening it
+  adds a second row over the first, which does not move, holding every
+  action the slots do not. That the second row fills itself, with nothing
+  to set, is the session's reading.
 - **Its panel:** Preferences > Floating Bar, in the Personal section
   between Buttons and Keyboard (the index is alphabetical). It draws the
   bar as it will look; a tap on a slot lists its actions. Preferences >

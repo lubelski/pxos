@@ -21,10 +21,10 @@ void test_floating_bar() {
   renderBoth(r.app, r.t, "memos-floating-bar");
   // Margins at the sides and the foot; its slots share its width.
   {
-    const Rect first = r.app.floatingBarSlotAt(0), last = r.app.floatingBarSlotAt(4);
+    const Rect first = r.app.floatingBarSlotAt(0), last = r.app.floatingBarSlotAt(5);
     CHECK(first.x >= chrome::kFloatingBarMargin && last.right() <= 480 - chrome::kFloatingBarMargin);
     CHECK(first.bottom() <= 800 - chrome::kFloatingBarMargin && first.h >= kTouchMin && first.w >= kTouchMin);
-    CHECK(r.app.floatingBarSlotAt(5).w == 0);
+    CHECK(r.app.floatingBarSlotAt(6).w == 0);
   }
   // Another hold closes it.
   CHECK(r.holdHome() == Refresh::Fast);
@@ -61,7 +61,7 @@ void test_floating_bar() {
   CHECK(r.app.orientation() == O::RightEdgeUp);
   CHECK(r.holdHome() == Refresh::Fast);
   {
-    const Rect first = r.app.floatingBarSlotAt(0), last = r.app.floatingBarSlotAt(4);
+    const Rect first = r.app.floatingBarSlotAt(0), last = r.app.floatingBarSlotAt(5);
     CHECK(first.bottom() <= 480 - chrome::kFloatingBarMargin && first.bottom() > 480 - chrome::kFloatingBarH);
     CHECK((first.x + last.right()) / 2 == 400);
   }
@@ -79,6 +79,60 @@ void test_floating_bar() {
     CHECK(s.bar(A::Home) == Refresh::Fast);  // already home: only the bar goes
     CHECK(logged("ui: floating_bar slot=6 action=\"Home\""));
   }
+}
+
+// More, the bar's last item: a tap grows the bar up by a row of the actions
+// its slots do not hold, the first row staying where it is; again puts the
+// row away. Dark mode switches the appearance.
+void test_floating_bar_more() {
+  using A = ButtonAction;
+  for (const int slots : {4, 5, 6}) {
+    Settings st = testDefaults();
+    st.floatSlots = static_cast<uint8_t>(slots);
+    A more[kFloatSlotActionCount];
+    CHECK(floatMoreActions(st, more) == kFloatSlotActionCount - slots && more[kFloatSlotActionCount - slots - 1] == A::DarkMode);
+    MemoRig r(st);
+    const auto tapItem = [&](int i) {
+      const Point p = r.app.screenPoint(r.app.floatingBarSlotAt(i));
+      return r.tapHeld(p.x, p.y);
+    };
+    r.openMemos();
+    r.holdHome();
+    const std::vector<uint8_t> closed = drawnPixels(r.app, r.t);
+    const Rect first = r.app.floatingBarSlotAt(0), dots = r.app.floatingBarSlotAt(slots);
+    CHECK(dots.w >= kTouchMin && dots.y == first.y);
+    CHECK(tapItem(slots) == Refresh::Fast && r.app.floatingBarOpen());
+    CHECK(logged(("ui: floating_bar more=open actions=" + std::to_string(kFloatSlotActionCount - slots)).c_str()));
+    const Rect up = r.app.floatingBarSlotAt(slots + 1), now = r.app.floatingBarSlotAt(0);
+    CHECK(now.x == first.x && now.y == first.y && up.x == first.x && up.bottom() == first.y);
+    renderBoth(r.app, r.t, ("memos-floating-bar-more-" + std::to_string(slots)).c_str());
+    // Again: as it was. Opened anew, it is closed.
+    CHECK(tapItem(slots) == Refresh::Fast && logged("ui: floating_bar more=closed"));
+    CHECK(drawnPixels(r.app, r.t) == closed);
+    tapItem(slots);
+    r.holdHome();
+    r.holdHome();
+    CHECK(drawnPixels(r.app, r.t) == closed);
+    // Dark mode, More's last action, and back.
+    tapItem(slots);
+    CHECK(tapItem(kFloatSlotActionCount) == Refresh::Full);
+    CHECK(logged("ui: floating_bar more action=\"Dark mode\"") && logged("ui: appearance dark why=bar"));
+    CHECK(r.app.dark() && !r.app.floatingBarOpen());
+    r.holdHome();
+    tapItem(slots);
+    renderBoth(r.app, r.t, ("memos-floating-bar-more-dark-" + std::to_string(slots)).c_str());
+    CHECK(tapItem(kFloatSlotActionCount) == Refresh::Full && !r.app.dark());
+  }
+  // The row's empty end does nothing; turned, the rows fit.
+  Rig t(heldAs(Orientation::RightEdgeUp));
+  t.holdHome();
+  const Point more = t.app.screenPoint(t.app.floatingBarSlotAt(5));
+  t.tapHeld(more.x, more.y);
+  renderBoth(t.app, t.t, "launcher-floating-bar-more-turned");
+  const Rect last = t.app.floatingBarSlotAt(9);
+  CHECK(last.w > 0 && t.app.floatingBarSlotAt(10).w == 0);
+  const Point empty = t.app.screenPoint({last.x + last.w, last.y, last.w, last.h});
+  CHECK(t.tapHeld(empty.x, empty.y) == Refresh::None && t.app.floatingBarOpen());
 }
 
 // A tap on an app's title row opens its menu bar, wherever on the row

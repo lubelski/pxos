@@ -77,7 +77,7 @@ void test_dark_appearance() {
     renderBoth(dark.app, dark.t, "dark-floating-bar");
     const Rect slot = dark.app.floatingBarSlotAt(0);
     const std::vector<uint8_t> f = drawnPixels(dark.app, dark.t);
-    const Rect bar = chrome::floatingBarRect({kScreenW, kScreenH});
+    const Rect bar = chrome::floatingBarRect({kScreenW, kScreenH}, kDefaultFloatSlots);
     const auto at = [&](const std::vector<uint8_t>& px, int x, int y) { return px[static_cast<size_t>(y) * kScreenW + x]; };
     CHECK(at(f, slot.x + 4, slot.y + slot.h / 2) < 0x80);
     CHECK(at(f, bar.x + bar.w / 2, bar.y) >= 0x80 && at(f, bar.x + bar.w / 2, bar.y + 1) < 0x80);

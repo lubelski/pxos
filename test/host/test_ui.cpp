@@ -1945,7 +1945,7 @@ void test_prefs_floating_bar() {
   // The bar opens as set: four slots, the third Up.
   CHECK(r.holdHome() == Refresh::Fast);
   CHECK(logged("ui: floating_bar open slots=4"));
-  CHECK(r.app.floatingBarSlotAt(3).w > 0 && r.app.floatingBarSlotAt(4).w == 0);
+  CHECK(r.app.floatingBarSlotAt(4).w > 0 && r.app.floatingBarSlotAt(5).w == 0);
   CHECK(r.holdHome() == Refresh::Fast);
   // Default: five slots and the shipped actions.
   r.app.takeSettingsChanged();
@@ -7952,6 +7952,7 @@ int main(int argc, char** argv) {
   test_prefs_buttons();
   test_prefs_floating_bar();
   test_floating_bar();
+  test_floating_bar_more();
   test_title_row_menu();
   test_turned_launcher();
   test_prefs_index();

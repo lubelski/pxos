@@ -8,14 +8,14 @@
 200:HOME:800
 0:WAIT:^ui: shown screen=memos .*overlay=floating_bar refresh=fast n=4 
 0:SHOT:memos-floating-bar.png
-400:TAP:240,738
+400:TAP:202,738
 0:WAIT:^ui: floating_bar slot=3 action="Light"
 0:WAIT:^ui: light set on=1 brightness=3 warmth=Neutral why=bar$
 0:WAIT:^ui: light on=1 brightness=3 warmth=3 cool_duty=184 warm_duty=184 .* why=change$
 0:WAIT:^ui: shown screen=memos .*overlay=none refresh=fast n=5 
 700:HOME:800
 0:WAIT:^ui: shown screen=memos .*overlay=floating_bar refresh=fast n=6 
-400:TAP:240,738
+400:TAP:202,738
 0:WAIT:^ui: light set on=0 brightness=3 warmth=Neutral why=bar$
 0:WAIT:^ui: light on=0 .* why=change$
 0:WAIT:^ui: shown screen=memos .*overlay=none refresh=fast n=7 

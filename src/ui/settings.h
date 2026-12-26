@@ -16,15 +16,17 @@ namespace ui {
 // refresh, to clear ghosting. Rotation turns the screen between Upright
 // and the turned orientation last chosen (docs/orientation.md). Light
 // turns the frontlight on or off at the brightness and warmth Preferences
-// > Light holds (docs/light.md). Nothing ignores the press.
+// > Light holds (docs/light.md). DarkMode switches the appearance between
+// Light and Dark (docs/display.md). Nothing ignores the press.
 // The values are stored, so a new action goes at the end. Time, Scroll and
 // Esc served the device bar, which is gone, and are no longer offered: an
 // older record's side button with one loads as Nothing, and its bar slots
 // with one are left out of the floating bar (decodeSettings()).
 enum class ButtonAction : uint8_t {
   Home, Menu, Keyboard, Time, Up, Down, Nothing, Scroll, FullRefresh, Rotation, Light, Esc,
+  DarkMode,
 };
-constexpr int kButtonActionCount = 12;  // the values a record may hold
+constexpr int kButtonActionCount = 13;  // the values a record may hold
 const char* buttonActionName(ButtonAction a);  // "Home", "Up", "Full refresh"
 
 // The controls the Buttons and Floating Bar panels set: the two side
@@ -53,7 +55,7 @@ const char* controlLabel(Control c, Orientation o);
 // The action's name for control `c`: the side buttons call Up and Down
 // "Page up" and "Page down", as in v0.1; the floating bar's labels call
 // Rotation "Rotate" and Full refresh "Refresh", the words its mockups
-// drew; every other name is the same.
+// drew, and Dark mode "Dark"; every other name is the same.
 const char* controlActionName(Control c, ButtonAction a);
 
 // The actions each kind of control offers, in the order its action list
@@ -67,8 +69,9 @@ constexpr int kSideButtonActionCount = 9;
 constexpr ButtonAction kFloatSlotActions[] = {
     ButtonAction::Menu,     ButtonAction::Keyboard, ButtonAction::Light, ButtonAction::Rotation,
     ButtonAction::FullRefresh, ButtonAction::Home,  ButtonAction::Up,    ButtonAction::Down,
+    ButtonAction::DarkMode,
 };
-constexpr int kFloatSlotActionCount = 8;
+constexpr int kFloatSlotActionCount = 9;
 // Control `c`'s action list, and its length.
 const ButtonAction* controlActions(Control c, int& count);
 // True when control `c` offers `a`. The home button offers nothing.
@@ -234,6 +237,9 @@ enum class SetResult : uint8_t { Changed, Unchanged };
 // Gives control `c` action `a`. Unchanged when it already has it, when `a`
 // is not one `c` offers, or for the home button.
 SetResult setControlAction(ButtonAction buttons[kControlCount], Control c, ButtonAction a);
+// The actions the floating bar's More row holds: those its shown slots do
+// not, in the list's order. Fills `out`, and returns how many.
+int floatMoreActions(const Settings& s, ButtonAction out[kFloatSlotActionCount]);
 // Shows `count` slots in the floating bar (kMinFloatSlots to
 // kMaxFloatSlots). The slots it hides keep their actions.
 SetResult setFloatSlots(Settings& s, int count);

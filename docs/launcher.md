@@ -453,7 +453,8 @@ and Keyboard (the index is alphabetical), in `src/ui/app_buttons.cpp`:
 - **Slots:** 4, 5 or 6, as push buttons; 5 by default.
 - The bar itself, drawn as it will look, white on black, its slots' icons
   and labels. A tap on a slot opens its action list: Menu, Keyboard,
-  Light, Rotate, Refresh, Home, Page up and Page down.
+  Light, Rotate, Refresh, Home, Page up, Page down and Dark. More, last,
+  is always there and is not set: it holds what the slots do not.
 - Under it, "Hold the home button to open it."
 - Default restores five slots: Menu, Keyboard, Light, Rotate, Refresh.
 - Fewer slots hide the last ones; their actions stay saved, so more slots
@@ -473,13 +474,20 @@ it the Home key; the logs call it the bottom button (`ui: key bottom`).
 The floating bar floats over the foot of the screen: white on black, 12 px
 corners, no shadow, no time, 12 px clear of the sides and the foot, at most
 456 px wide and centred, 100 px tall, the same bar held either way. Its
-slots share its width, each its action's icon over its label in Compact.
+slots and **More**, always last, share its width, each an icon over its
+label in Compact, or in Glance with 6 slots, whose columns are narrower.
 Slots never draw a pressed state. In Dark it stays white on black, with a
 1 px white border ([display.md](display.md#appearance)); so it does over
 the Reader's own Dark page, full screen.
 
 - **An action** closes the bar, then runs (`ui: floating_bar slot=4
   action="Rotation"`).
+- **More** grows the bar up by a row holding every action its slots do not
+  (`ui: floating_bar more=open actions=4`), in the same columns; the first
+  row stays where it is. A tap on one runs it, as a slot's (`ui:
+  floating_bar more action="Dark mode"`). More again puts the row away, and
+  the bar always opens without it. Slots that repeat an action can leave
+  more than a row's worth, which then takes two.
 - **A tap off it** closes it and does nothing else (`ui: close
   overlay=floating_bar why=tap_outside`).
 - **Another hold** closes it (`why=hold`); so does a tap of the home
@@ -498,6 +506,7 @@ the Reader's own Dark page, full screen.
 | Full refresh ("Refresh" in the bar) | a screen caught mid-flash: a page, its top-left half solid, the rest showing three lines | Redraws the screen as it is with a full refresh, to clear ghosting. See [Full refresh](#full-refresh) |
 | Rotation ("Rotate" in the bar) | the screen it will become: the next orientation's outline, solid, over a faint outline of the screen as it is held now ([orientation.md](orientation.md#the-bars-arrows)) | Turns the screen between Upright and the turned orientation last chosen, Right edge up until one has been. See [orientation.md](orientation.md) |
 | Light | a sun: a ring with eight rays | Turns the frontlight on or off at the brightness and warmth Preferences > Light holds. See [light.md](light.md) |
+| Dark mode ("Dark" in the bar; floating bar only) | a disc, its right half solid | Switches the appearance between Light and Dark, with a full refresh. See [display.md](display.md#appearance) |
 | Nothing (side buttons only) | a blank tile | Nothing |
 
 | Control | Default |

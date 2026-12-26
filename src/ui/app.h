@@ -732,6 +732,10 @@ class App {
   // or closes it; a tap on it runs a slot's action, anywhere else closes it.
   Refresh openFloatingBar();
   Refresh tapFloatingBar(int x, int y);
+  // More's actions while its row is open, and how many; 0 while closed.
+  int floatMoreShown(ButtonAction out[kFloatSlotActionCount]) const;
+  // Appearance, Light or Dark, with the full refresh it needs.
+  Refresh setAppearance(bool dark, const char* why);
   void drawFloatingBar(Surface& s) const;
   Refresh openApp(AppId id);
   // App `i` of launcherApps_.
@@ -2404,6 +2408,7 @@ class App {
   // Full screen's bars shown over the page (fullScreen()), and the strip,
   // full screen or not.
   bool fullScreenBars_ = false;
+  bool floatMore_ = false;  // the floating bar's More row is open
   // A drag on the book's line: the place it began at, and where each pixel
   // of the line is taken to. The ring: where reading was when the bars
   // showed, once a drag has left it.
