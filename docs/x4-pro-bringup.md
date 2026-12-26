@@ -466,8 +466,12 @@ starts over from the backup. What each cut leaves, in order:
 | the partition table, after its erase (a few tenths of a second) | nothing starts: the bootloader finds no table and restarts over and over | the same command with `--table-erased` |
 | the restart or the boot lines | everything was written; PxOS | nothing is needed |
 
-The row for PxOS holds while PxOS is under 2 MB. Once it is larger, writing
-it runs over the older Drive image, and nothing starts until the next run.
+The row for PxOS held while PxOS was under 2 MB. Since 2026-12-26 it is
+larger (the Reader's picture decoders, then the web fetch's TLS client and
+root certificates, [web.md](web.md)), so writing it runs over the start of
+the older Drive image. A cut there leaves nothing that starts: the bootloader finds
+neither app whole. Holding the Left button through a reset should still
+give the ROM loader (untried), and then the same command finishes.
 
 A cable that comes out does not restart the chip, which stays in the ROM
 loader with the screen as it was until something resets it: the next

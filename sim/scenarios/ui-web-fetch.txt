@@ -1,0 +1,78 @@
+# A web fetch to the card over serial (docs/web.md): `web fetch URL` joins
+# the network, fetches the page, writes it to /pxos/web/ on the card and
+# turns the radio off, logging each part's time. Then every way it fails
+# that the model sites can show (sim/web_model.cpp), and the refusals that
+# keep the radio to one user. The URL's path is never logged, nor the
+# password or the network's name, and the runner exits 6 if the radio is left on.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:SERIAL:web fetch https://pages.example.test/article
+0:WAIT:^ui: web fetch refused reason=wifi_off
+0:SERIAL:wifi network Placeholder Net
+0:WAIT:^ui: wifi network set=1 
+0:SERIAL:wifi password secret
+0:WAIT:^ui: wifi password set=1
+0:SERIAL:web status
+0:WAIT:^ui: web status busy=0 radio=off
+# gzip, the default: 738 bytes sent, 3,241 written.
+0:SERIAL:web fetch https://pages.example.test/article
+0:WAIT:^ui: web fetch queued encoding=gzip
+0:WAIT:^ui: web fetch start host=pages.example.test tls=1 encoding=gzip
+0:WAIT:^ui: wifi join ok=1 
+0:WAIT:^ui: web hop n=0 host=pages.example.test tls=1 status=200 reason=none dns_ms=25 tcp_ms=45 tls_ms=850 first_byte_ms=150 
+0:WAIT:^ui: wifi off ms=
+0:WAIT:^ui: web fetch done ok=1 reason=none status=200 redirects=0 encoding=gzip chunked=0 join_ms=1240 dns_ms=25 tcp_ms=45 tls_ms=850 first_byte_ms=150 .* sent_bytes=738 written=3241 tls_error=0 file=/pxos/web/pages.example.test-article.html 
+# Identity asked for: the same page, sent as it is, over the same file.
+0:SERIAL:web fetch https://pages.example.test/article identity
+0:WAIT:^ui: web fetch done ok=1 reason=none status=200 redirects=0 encoding=identity chunked=0 .* sent_bytes=3241 written=3241 tls_error=0 file=/pxos/web/pages.example.test-article.html 
+0:SERIAL:web fetch https://pages.example.test/chunked
+0:WAIT:^ui: web fetch done ok=1 reason=none status=200 redirects=0 encoding=identity chunked=1 .* written=3241 .*file=/pxos/web/pages.example.test-chunked.html 
+# Redirects: plain http to https, and a relative Location.
+0:SERIAL:web fetch http://pages.example.test/old
+0:WAIT:^ui: web hop n=0 host=pages.example.test tls=0 status=301 reason=none dns_ms=25 tcp_ms=45 tls_ms=0 
+0:WAIT:^ui: web hop n=1 host=pages.example.test tls=1 status=200 
+0:WAIT:^ui: web fetch done ok=1 reason=none status=200 redirects=1 .*file=/pxos/web/pages.example.test-old.html 
+0:SERIAL:web fetch https://pages.example.test/moved
+0:WAIT:^ui: web fetch done ok=1 reason=none status=200 redirects=1 .*file=/pxos/web/pages.example.test-moved.html 
+0:SERIAL:web fetch https://pages.example.test/notes.txt
+0:WAIT:^ui: web fetch done ok=1 .* written=15 .*file=/pxos/web/pages.example.test-notes.txt.txt 
+# Failures: each says why, writes nothing, and leaves the radio off.
+0:SERIAL:web fetch https://pages.example.test/missing
+0:WAIT:^ui: web fetch done ok=0 reason=status status=404 .* written=0 tls_error=0 file=none 
+0:SERIAL:web fetch https://pages.example.test/loop
+0:WAIT:^ui: web fetch done ok=0 reason=redirects status=302 redirects=5 
+0:SERIAL:web fetch https://pages.example.test/huge
+0:WAIT:^ui: web fetch done ok=0 reason=too_large status=200 
+0:SERIAL:web fetch https://pages.example.test/brotli
+0:WAIT:^ui: web fetch done ok=0 reason=encoding status=200 
+0:SERIAL:web fetch https://expired.example.test/
+0:WAIT:^ui: web hop n=0 host=expired.example.test tls=1 status=0 reason=tls dns_ms=25 tcp_ms=45 tls_ms=850 tls_error=-9984 tls_flags=1
+0:WAIT:^ui: web fetch done ok=0 reason=tls status=0 .* tls_error=-9984 file=none 
+0:SERIAL:web fetch https://nowhere.example.test/
+0:WAIT:^ui: web fetch done ok=0 reason=dns 
+0:SERIAL:web fetch https://slow.example.test/
+0:WAIT:^ui: web fetch done ok=0 reason=timeout 
+# Refusals: the radio has one user at a time.
+0:SERIAL:web fetch https://pages.example.test/article
+0:SERIAL:web fetch https://pages.example.test/chunked
+0:SERIAL:sync 127.0.0.1:1
+0:WAIT:^ui: web fetch refused reason=busy
+0:WAIT:^ui: sync failed step=0 reason=radio_busy
+0:WAIT:^ui: web fetch done ok=1 .*file=/pxos/web/pages.example.test-article.html 
+0:SERIAL:web fetch ftp://pages.example.test/
+0:WAIT:^ui: web fetch refused reason=url
+0:SERIAL:web fetch https://pages.example.test/article zip
+0:WAIT:^ui: web fetch refused reason=option
+0:SERIAL:web
+0:WAIT:^ui: command web refused reason=unknown
+0:SERIAL:web status
+0:WAIT:^ui: web status busy=0 radio=off
+# The card out, which the page's write finds (as the next look at Files
+# does): the fetch fails, the card is looked at again, and the next fetch
+# is refused before the radio goes on.
+0:CARD:out
+200:SERIAL:web fetch https://pages.example.test/article
+0:WAIT:^ui: web fetch done ok=0 reason=card_write status=200 .* written=0 tls_error=0 file=none 
+0:WAIT:^ui: sd present=0 
+0:SERIAL:web fetch https://pages.example.test/article
+0:WAIT:^ui: web fetch refused reason=no_card
+0:QUIT

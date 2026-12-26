@@ -135,6 +135,13 @@ fi
   --limit 1024 'ui::App::(reader|drawReader|tapReader)' --limit 1024 'ui::ReaderCovers::' --limit 1024 'picture::' \
   --limit 1024 '(DecodeJPEG|JPEGDecodeMCU|JPEGPutMCU|JPEGIDCT|DecodePNG|inflate)' \
   --path loopTask --path-limit 12288 > /dev/null
+# A web fetch's task has 16 KB (src/net/web_worker_esp32.cpp): its own
+# chain and the TLS handshake's, which it reaches through a pointer (the
+# transport), held to 6 KB each, the same 12 of the 16.
+"$PY" -I scripts/stack_frames.py .pio-core/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-objdump \
+  "$OUT/firmware.elf" --path webFetchTask --path-limit 6144 > /dev/null
+"$PY" -I scripts/stack_frames.py .pio-core/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-objdump \
+  "$OUT/firmware.elf" --path ssl_starttls_handshake --path-limit 6144 > /dev/null
 # WxOS's loop task has 16 KB too (src/wx/wx_main.cpp), held to the same 12.
 "$PY" -I scripts/stack_frames.py .pio-core/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-objdump \
   "$OUT/wx/firmware.elf" --path loopTask --path-limit 12288 > /dev/null

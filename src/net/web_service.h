@@ -1,0 +1,95 @@
+// A web fetch to the card, one at a time, off the main loop (docs/web.md):
+// the serial command `web fetch URL` asks; a worker joins the network if
+// the radio is off, fetches (web_fetch.h), saves the body to the card, turns
+// the radio off again if it turned it on, and logs what each part took.
+// Pure C++: the radio, the transport, the card and the heap probe come in
+// as functions, so the host tests run it with fakes and the simulator with
+// its models.
+//
+// Who runs what: the main loop calls start(), then pollWebWorker() each
+// pass (the simulator runs the job there); on the device startWebWorker()
+// gives the job a FreeRTOS task of its own, which ends with it. The worker
+// logs as it goes (serial_log's print takes a lock, as the card copy's
+// worker's lines do). The main loop reads busy() to keep the radio to one
+// user: Preferences > Wi-Fi's jobs wait, a sync refuses, and sleep waits.
+//
+// The password is never logged: the join's line is the same as a sync's,
+// and the URL's path and query are never logged either (a link may carry a
+// token); only the host and the file the body went to.
+#pragma once
+
+#include <atomic>
+#include <cstdint>
+#include <string>
+
+#include "web_fetch.h"
+#include "wifi.h"
+
+namespace net {
+
+// Where fetched pages go on the card. Inside storage::kCardFolder.
+constexpr const char* kWebFolder = "/pxos/web";
+
+struct WebFns {
+  JoinReport (*join)(const Credentials& c) = nullptr;
+  void (*off)() = nullptr;
+  bool (*isOn)() = nullptr;
+  Credentials (*credentials)() = nullptr;
+  // Saves `len` bytes as kWebFolder/<name>, replacing any file of that
+  // name: "none", or why not ("no_card", "card_full", "card_write").
+  const char* (*save)(const std::string& name, const uint8_t* data, size_t len) = nullptr;
+  // "ui: heap when=..." for `when` (web_before, web_joined, web_connected,
+  // web_body, web_after). Null: none.
+  void (*heap)(const char* when) = nullptr;
+  void (*log)(const char* line) = nullptr;
+  uint32_t (*nowMs)() = nullptr;
+};
+
+class WebService {
+ public:
+  WebService(WebFns fns, WebTransport& transport) : fns_(fns), transport_(transport) {}
+
+  // The main loop: asks for a fetch of `url` (gzip, or identity). False,
+  // with `refused` set ("busy", "url"), when it cannot start; the caller
+  // checks the card, the network and the radio's other users first.
+  bool start(const std::string& url, bool gzip, const char*& refused);
+  // The main loop: forgets a fetch start() took that no worker will run.
+  void drop() {
+    State waiting = State::Waiting;
+    state_.compare_exchange_strong(waiting, State::Idle);
+  }
+  // A fetch waiting or running.
+  bool busy() const { return state_.load() != State::Idle; }
+  // The worker: runs the waiting fetch, if any. True when it ran one.
+  bool work();
+  // The main loop, after a fetch whose card write failed: true once, so
+  // the caller can have the card looked at again.
+  bool takeCardFailed() { return cardFailed_.exchange(false); }
+
+  // What the last finished fetch did, for the tests.
+  struct Done {
+    bool ok = false;
+    const char* reason = "none";
+    std::string file;  // where the body went, kWebFolder/<name>
+    size_t written = 0;
+    WebFetchReport fetch;
+    JoinReport join;
+    bool joined = false;  // this fetch turned the radio on
+  };
+  const Done& last() const { return last_; }
+
+ private:
+  enum class State : uint8_t { Idle, Waiting, Running };
+  void log(const char* fmt, ...) const __attribute__((format(printf, 2, 3)));
+
+  WebFns fns_;
+  WebTransport& transport_;
+  std::atomic<State> state_{State::Idle};
+  std::atomic<bool> cardFailed_{false};
+  // Set by start() before the job is handed over; read by the worker.
+  std::string url_;
+  bool gzip_ = true;
+  Done last_;
+};
+
+}  // namespace net

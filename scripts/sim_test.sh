@@ -1047,6 +1047,42 @@ count wifi-prefs/ui-wifi-prefs-1.log "^ui: wifi join done ok=0 reason=refused " 
 count wifi-prefs/ui-wifi-prefs-2.log "^ui: wifi forgotten" 1
 count wifi-prefs/ui-wifi-no-network-prefs.log "^ui: wifi join done ok=0 reason=timeout disconnect_reason=201 " 1
 
+# A web fetch over serial (docs/web.md): the model sites' pages to the card
+# in /pxos/web/, gzip and identity, chunked, redirects, every failure the
+# models give, the refusals that keep the radio to one user, and the card
+# taken out. The URL's path, the password and the network's name are never
+# logged, and each fetch that joined turns the radio off.
+rm -rf "$OUT/web"
+runin web x4sim ui-web-fetch --flash-dir "$OUT/web/flash" --card-dir "$OUT/web/card"
+runin web x4sim ui-web-fetch-no-network --wifi no-network --flash-dir "$OUT/web/flash-2" --card-dir "$OUT/web/card-2"
+for f in ui-web-fetch ui-web-fetch-no-network; do
+  for secret in secret "Placeholder Net" /article /chunked /missing; do
+    count "web/$f.log" "$secret" 0
+  done
+done
+count web/ui-web-fetch.log "^ui: web fetch done ok=1 " 7
+count web/ui-web-fetch.log "^ui: web fetch done ok=0 " 8
+count web/ui-web-fetch.log "^ui: wifi off " 15
+count web/ui-web-fetch-no-network.log "^ui: wifi off " 1
+# The same page sent gzipped and sent in chunks, written the same: the
+# placeholder article whole (test/host/web_pages.h, 3,241 bytes).
+web=$OUT/web/card/pxos/web
+if cmp -s "$web/pages.example.test-article.html" "$web/pages.example.test-chunked.html" &&
+    [ "$(wc -c <"$web/pages.example.test-article.html" | tr -d ' ')" = 3241 ] &&
+    head -c 15 "$web/pages.example.test-article.html" | grep -q '^<!DOCTYPE html>' &&
+    tail -n 1 "$web/pages.example.test-article.html" | grep -q '</html>$'; then
+  echo "pass  web pages written whole, gzipped and chunked alike"
+else
+  echo "FAIL  web pages not written whole, or gzipped and chunked differ"
+  failures=$((failures + 1))
+fi
+if ls "$OUT/web/card/pxos/web/" | grep -q '\.tmp$'; then
+  echo "FAIL  a temporary file was left in web/card/pxos/web/"
+  failures=$((failures + 1))
+else
+  echo "pass  no temporary file left in web/card/pxos/web/"
+fi
+
 # --- Developer mode (docs/developer-mode.md) ----------------------------------
 
 # Off, every command but status is refused. On, they drive the interface,

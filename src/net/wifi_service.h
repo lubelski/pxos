@@ -73,6 +73,9 @@ class WifiService : public ui::Wifi {
   bool work();
   // A job waiting or running: a sync then waits for the radio.
   bool busy() const;
+  // While `held` says so, work() leaves the waiting job waiting: another
+  // user has the radio (a web fetch, web_service.h). Null: never held.
+  void setHold(bool (*held)()) { held_ = held; }
   // The credentials a sync joins with.
   Credentials credentials();
 
@@ -95,6 +98,7 @@ class WifiService : public ui::Wifi {
   RadioFns radio_;
   CredentialStore& store_;
   LogFn log_;
+  bool (*held_)() = nullptr;
   bool enabled_ = false;
   std::string network_;
   ui::WifiState state_;

@@ -79,7 +79,10 @@ alert: the panel stays usable, and the status line says what is going on.
 The radio is off except during a job: every scan and every join, failed or
 not, ends with the radio off (`radioOff()`). A sync turns it on for its own
 session; a sync asked for while a panel job runs fails with
-`reason=radio_busy`.
+`reason=radio_busy`. A web fetch ([web.md](web.md)) joins on its own task
+and turns the radio off after; while it runs a panel job waits
+(`WifiService::setHold()`), and a fetch asked for while a panel job runs
+is refused with `reason=radio_busy`.
 
 In the simulator the worker's `work()` runs from the main loop and the
 model reports how long the job took; the service shows the job for that

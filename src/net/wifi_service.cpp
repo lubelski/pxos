@@ -94,6 +94,7 @@ void WifiService::startNext() {
 }
 
 bool WifiService::work() {
+  if (held_ && held_()) return false;
   Job job;
   {
     std::lock_guard<std::mutex> l(mutex_);

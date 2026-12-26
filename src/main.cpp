@@ -90,6 +90,9 @@
 #include "net/wifi.h"
 #include "net/wifi_service.h"
 #include "net/wifi_worker.h"
+#include "net/web_service.h"
+#include "net/web_transport.h"
+#include "net/web_worker.h"
 #include "ui/app.h"
 #include "ui/config.h"
 #include "ui/datebook.h"
@@ -1166,6 +1169,96 @@ void wifiCommand(std::string_view rest) {
   }
 }
 
+// A web fetch to the card (net/web_service.h, docs/web.md), from the serial
+// command `web fetch`: a task of its own on the device, the main loop in
+// the simulator. Pages go to /pxos/web/ on any card, as books are read from
+// any card, and only while it is in and not ejected.
+// What a page's write leaves free on the card at least.
+constexpr uint64_t kWebCardSpareBytes = 1024 * 1024;
+
+// On the fetch's worker, under the card's lock: the body written as a
+// temporary file, then renamed over any earlier fetch of the same URL, so
+// a write cut short never leaves half a page under the page's name.
+const char* saveWebPage(const std::string& name, const uint8_t* data, size_t len) {
+  std::lock_guard<std::mutex> g(cardCopy.lock());
+  if (cardCopy.ejected() || !card.status().mounted) return "no_card";
+  storage::CardDriver& d = card.driver();
+  uint64_t total = 0, free = 0;
+  if (!d.space(total, free)) return "card_write";
+  if (free < len + kWebCardSpareBytes) return "card_full";
+  if (!d.makeFolder(storage::kCardFolder) || !d.makeFolder(net::kWebFolder)) return "card_write";
+  const std::string path = std::string(net::kWebFolder) + "/" + name;
+  const std::string temp = path + ".tmp";
+  d.removeFile(temp.c_str());
+  if (!d.writeFile(temp.c_str(), data, len)) {
+    d.removeFile(temp.c_str());
+    return "card_write";
+  }
+  d.removeFile(path.c_str());
+  return d.renameFile(temp.c_str(), path.c_str()) ? "none" : "card_write";
+}
+
+uint32_t webNowMs() { return millis(); }
+
+net::WebService webService({net::radioJoin, net::radioOff, net::radioIsOn, wifiCredentials, saveWebPage, logHeap,
+                            logLine, webNowMs},
+                           net::webTransport());
+
+// The web commands. Every line starting "web" ends here, and the URL is
+// never echoed: a link may carry a token. The fetch's own lines give the
+// host and the file.
+//   web fetch <url>            the page, gzip asked for, to /pxos/web/
+//   web fetch <url> identity   the same, identity asked for
+//   web status                 whether a fetch is running
+void webCommand(std::string_view rest) {
+  const size_t sp = rest.find(' ');
+  const std::string_view verb = rest.substr(0, sp);
+  std::string_view arg = sp == std::string_view::npos ? std::string_view() : rest.substr(sp + 1);
+  if (verb == "status" && arg.empty()) {
+    serial_log::print("ui: web status busy=%d radio=%s\n", webService.busy() ? 1 : 0, net::radioIsOn() ? "on" : "off");
+    return;
+  }
+  if (verb != "fetch" || arg.empty()) {
+    serial_log::print("ui: command web refused reason=unknown\n");
+    return;
+  }
+  bool gzip = true;
+  const size_t opt = arg.find(' ');
+  if (opt != std::string_view::npos) {
+    if (arg.substr(opt + 1) != "identity") {
+      serial_log::print("ui: web fetch refused reason=option\n");
+      return;
+    }
+    gzip = false;
+    arg = arg.substr(0, opt);
+  }
+  // One user of the radio at a time, and of the heap's low-water mark.
+  const char* why = nullptr;
+  if (webService.busy()) {
+    why = "busy";
+  } else if (wifiService.busy()) {
+    why = "radio_busy";
+  } else if (benchRunning) {
+    why = "bench";
+  } else if (!wifiService.enabled()) {
+    why = "wifi_off";  // as the Sync app: Wi-Fi Off means off
+  } else if (!wifiCredentials().set()) {
+    why = "no_network";
+  } else if (cardCopy.ejected() || !card.status().mounted) {
+    why = "no_card";
+  } else if (!webService.start(std::string(arg), gzip, why)) {
+    // why: "busy" or "url"
+  } else if (!startWebWorker(webService)) {
+    webService.drop();
+    why = "task";
+  }
+  if (why) {
+    serial_log::print("ui: web fetch refused reason=%s\n", why);
+    return;
+  }
+  serial_log::print("ui: web fetch queued encoding=%s\n", gzip ? "gzip" : "identity");
+}
+
 // A session's one line: how far it got and what it moved, with each part's
 // time. The sync tests read it (sync-tests/run_sessions.py).
 void logSyncReport(const store::DeviceSyncReport& r, uint32_t storeId, uint32_t joinMs, uint32_t connectMs,
@@ -1422,9 +1515,9 @@ void syncCommand(std::string_view rest) {
     serial_log::print("ui: sync failed step=0 reason=no_store\n");
     return;
   }
-  if (wifiService.busy()) {
-    // Preferences > Wi-Fi is scanning or joining: one user of the radio at
-    // a time.
+  if (wifiService.busy() || webService.busy()) {
+    // Preferences > Wi-Fi is scanning or joining, or a web fetch runs: one
+    // user of the radio at a time.
     serial_log::print("ui: sync failed step=0 reason=radio_busy\n");
     return;
   }
@@ -1568,7 +1661,7 @@ void syncAppSession(const std::string& chosen) {
     end.outcome = ui::SyncOutcome::WifiOff;
     return finish();
   }
-  if (wifiService.busy()) {
+  if (wifiService.busy() || webService.busy()) {
     end.outcome = ui::SyncOutcome::Busy;
     return finish();
   }
@@ -1792,6 +1885,10 @@ void runCommand(const char* line) {
                       static_cast<unsigned long>(memos.heldAfter()));
     return;
   }
+  if (std::strcmp(line, "web") == 0 || std::strncmp(line, "web ", 4) == 0) {
+    webCommand(line[3] == ' ' ? line + 4 : "");
+    return;
+  }
   if (std::strncmp(line, "wifi", 4) == 0) {
     wifiCommand(line[4] == ' ' ? line + 5 : "");
     return;
@@ -1814,6 +1911,11 @@ void runCommand(const char* line) {
     }
     if (benchRunning) {
       serial_log::print("ui: bench refused reason=busy\n");
+      return;
+    }
+    if (webService.busy()) {
+      // The fetch's task keeps the heap's low-water mark for its own line.
+      serial_log::print("ui: bench refused reason=web\n");
       return;
     }
     benchRunning = true;
@@ -2660,7 +2762,7 @@ void driveShare() {
   c.imageFormat = image.format;
   c.batteryPercent = battery.percent;
   c.charging = charging;
-  c.wifiBusy = wifiService.busy();
+  c.wifiBusy = wifiService.busy() || webService.busy();
   const store::Backups::Op op = backups.op();
   c.storageBusy = op == store::Backups::Op::Listing || op == store::Backups::Op::Scanning ||
                   op == store::Backups::Op::Importing || op == store::Backups::Op::Restoring ||
@@ -2892,6 +2994,8 @@ void setup() {
   app->setHeapProbe(logHeap);
   app->setSyncMac(nvsText(kNvsSyncMac, kSyncMacMax));
   app->setSyncPaired(!syncNeedsPairing());
+  // Preferences > Wi-Fi's jobs wait while a web fetch has the radio.
+  wifiService.setHold([] { return webService.busy(); });
   startWifiWorker(wifiService);
 
   serial_log::print("ui: boot board=%s controller=%u promoted=%d panel=%ux%u render=%s settings=%s build=\"%s\"\n",
@@ -3159,6 +3263,10 @@ void loop() {
   pollCardWorker(cardCopy);
   // Preferences > Wi-Fi: a scan or a join finished, or the next began.
   pollWifiWorker(wifiService);
+  // A web fetch: the simulator runs it here; a card write that failed has
+  // the card looked at again.
+  pollWebWorker(webService);
+  if (webService.takeCardFailed()) cardCopy.recheck();
   if (wifiService.service(millis())) {
     const ui::Refresh r = app->wifiChanged();
     if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
@@ -3199,7 +3307,8 @@ void loop() {
   // Sleep once nothing is left to draw or refresh. A storage write never
   // spans two polls: the App's saves finish inside the call that makes
   // them, so between polls none is under way.
-  const bool busy = refreshing() || drawn.any || stepPending || queueCount > 0;
+  // A web fetch holds the radio and the card: sleep waits for it.
+  const bool busy = refreshing() || drawn.any || stepPending || queueCount > 0 || webService.busy();
   if (!sleepPending && autoSleep.due(now, app->settings().autoSleepMinutes, busy)) {
     sleepPending = true;
     sleepCause = power::Cause::Auto;

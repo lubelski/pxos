@@ -1016,9 +1016,11 @@ answer to the hello; 4: results read, nothing saved; 5: saved, no ack).
 A session is started from the Sync app ([sync-app.md](sync-app.md)), or by
 serial command for the tests, which give the address themselves; the
 network can be set by serial or in Preferences > Wi-Fi ([wifi.md](wifi.md)),
-which keeps it under the same NVS keys. The radio is off unless a probe, a session or the
-Wi-Fi panel has it on, and every path turns it off again, a failed join
-included (the simulator exits 6 at QUIT if the radio was left on).
+which keeps it under the same NVS keys. The radio is off unless a probe, a session, the
+Wi-Fi panel or a web fetch ([web.md](web.md)) has it on, and every path
+turns it off again, a failed join included (the simulator exits 6 at QUIT
+if the radio was left on). A session asked for while a web fetch runs
+fails at once with `reason=radio_busy`.
 
 | Command | Does | Logs |
 |---|---|---|

@@ -5673,3 +5673,51 @@ that, so leaving the launcher open costs no refreshes.
 bolt, and the fan are drawn in 1 px cells (`fill()` of 1 x 1), not with the
 anti-aliased shapes, so Mono and Gray4 draw them alike and crisp at their
 size.
+
+## 2026-12-26: A web page fetched to the card over serial (branch `opus/eng-545-https-fetch-to-card`)
+
+The first step toward a small text browser on the device, in the spirit of
+Lynx, with no proxy: `web fetch <url>` gets one page over HTTPS and writes
+it to `/pxos/web/` on the card ([web.md](web.md)). The owner's case is
+reading an aggregator and the articles it links, and keeping pages to read
+later so the radio is not on for every reading. No screen yet; later steps
+read the file.
+
+**Decision: real certificate checks, with Mozilla's roots in the firmware.**
+No option to skip the check. The roots go in as ESP-IDF's certificate
+bundle (each root's subject and key, 52 KB for 113 roots), checked by the
+framework's own `esp_crt_bundle`. The Arduino core's bundle script writes
+a format ESP-IDF 5.5 no longer reads, so the project has its own
+generator, checked byte for byte against ESP-IDF 5.5.5's.
+
+**Decision: gzip asked for, inflated after the whole body arrives.** A
+text page compresses three to five times, and the radio's time is the
+cost to save. The body goes to PSRAM (at most 2 MiB) and is inflated
+there with the EPUB inflater, which wants the output size up front: gzip's
+trailer gives it. Streaming the inflate would save PSRAM nobody is short
+of. `identity` stays as an option, so the device can measure the
+difference.
+
+**Decision: a task of its own for each fetch.** The Wi-Fi worker's 6 KB
+stack is too small for a TLS handshake, and a task kept all day for a rare
+fetch would hold 16 KB of internal RAM. The fetch's task is made, runs,
+logs its heap low-water mark and stack depth, and ends.
+
+**Decision: one user of the radio.** A fetch is refused while
+Preferences > Wi-Fi scans or joins; a sync is refused while a fetch runs;
+a panel job waits for a fetch to end (`WifiService::setHold()`); sleep
+waits too. A fetch joins only when the radio is off, and turns it off only
+when it joined.
+
+**Decision: the file named from the URL asked for.** The same link always
+maps to the same file, so a later "read it later" can find a page already
+fetched without an index. Written as a temporary file and renamed, under
+the card's lock.
+
+**The flash it costs.** The TLS client (mbedTLS's SSL and X.509 code,
+not linked before: sync's sealed sessions use only its crypto) and the
+roots took the app from 2,104,928 to 2,328,576 bytes (+223,648), 74% of
+app0's 3 MB. The roots are 52 KB of that; most of the rest is mbedTLS.
+Book covers had already taken the app past the old 2 MB slot the same day
+(`test_flash.py` and x4-pro-bringup.md cover what that means for a move
+from the old layout).

@@ -1,0 +1,14 @@
+# A web fetch when the saved network is not there (--wifi no-network): the
+# join times out, nothing is fetched or written, and the radio goes off.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:SERIAL:wifi network Placeholder Net
+0:WAIT:^ui: wifi network set=1 
+0:SERIAL:wifi password secret
+0:WAIT:^ui: wifi password set=1
+0:SERIAL:web fetch https://pages.example.test/article
+0:WAIT:^ui: wifi join ok=0 reason=timeout 
+0:WAIT:^ui: wifi off ms=
+0:WAIT:^ui: web fetch done ok=0 reason=join status=0 .* wire_bytes=0 sent_bytes=0 written=0 tls_error=0 file=none 
+0:SERIAL:web status
+0:WAIT:^ui: web status busy=0 radio=off
+0:QUIT
