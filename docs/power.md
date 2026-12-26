@@ -114,12 +114,12 @@ a picker of three:
   after a boot, so a deep sleep's wake does not start the same way each
   time. PxOS offers no single picture to keep: WxOS's menu has that, and
   Pictures is its default.
-- **Book cover**: the cover of the book last open in the Reader, the whole
+- **Book cover**: the cover of the book last open in Books, the whole
   panel, cut evenly at its sides or its top and foot to the panel's shape,
-  in 4-level gray ([below](#the-gray-pass)), with no text over it. "Last open" is the book open in the
-  Reader, or, when none is (after a restart), the one its state names
+  in 4-level gray ([below](#the-gray-pass)), with no text over it. "Last open" is the book open in
+  Books, or, when none is (after a restart), the one its state names
   first: the book it was left in, wherever the device is put to sleep from,
-  launcher, Memos or the Reader. With no book opened yet, a book with no
+  launcher, Memos or Books. With no book opened yet, a book with no
   cover picture, or one whose picture could not be made, the screen is a
   picture, as Pictures.
 

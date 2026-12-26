@@ -29,7 +29,7 @@ PxOS nothing when it is not running.
      is checked afresh: a card must answer.
 3. **Everything saved**, as Restart saves it: memos, tasks, events and
    categories flushed, Preferences written. Drive is on screen, so no book
-   is open in the Reader; its place was saved when it was left.
+   is open in Books; its place was saved when it was left.
 4. **The handoff**: a record in NVS (namespace `drive`, key `handoff`,
    `src/drive/drive_records.h`) with a session number, how the screen is
    held and the default font; any old result is removed. Then
@@ -57,7 +57,7 @@ PxOS nothing when it is not running.
    result: "Card returned. 10.0 MB written.", or what went otherwise, with
    Written, Read, Time and how it ended. The rest is any boot's: the
    card's check, the card copy's full catch-up and its `store.txt` check
-   (`store/card_copy.h`), and the Reader lists the card afresh when it is
+   (`store/card_copy.h`), and Books lists the card afresh when it is
    opened, since nothing of it is kept across a restart.
 
 The handoff carries no state PxOS needs back: the share's own facts come
@@ -135,10 +135,10 @@ The drive mode probe proposed these, in order of importance; as built:
    computer holds the drive.
 10. **Watchdog and PHY restore at boot.** Built, in both images.
 11. **The result screen, then the card check, catch-up, `store.txt` check
-    and the Reader's books.** Built, as above. Not built: reopening the
-    last book where it was (Drive is on screen; the Reader reopens its
+    and Books' books.** Built, as above. Not built: reopening the
+    last book where it was (Drive is on screen; Books reopens its
     book when it is next opened, as always).
-12. **Ignore the Mac's droppings.** Already so: the Reader lists no name
+12. **Ignore the Mac's droppings.** Already so: Books lists no name
     starting with a dot (`._` files), and the card copy touches only files
     with its own header and known ids in its folders. Not checked against
     a real Mac's files.
@@ -228,7 +228,7 @@ can write to (a test card first):
    Share with no cable and wait 3 minutes: no computer took the card.
 8. Lock the Mac's screen and share: expect the "ejected at once" result.
 9. After any of them: `ui: sd present=1 mount=ok`, the card copy catching
-   up (`ui: card catchup ...`), the Reader's books there.
+   up (`ui: card catchup ...`), Books' books there.
 
 ## Recovery
 

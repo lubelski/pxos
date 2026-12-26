@@ -519,8 +519,8 @@ accented letters and the Bold, and never overwrites a glyph already in a
 grid; the grids in `fonts/compact/` are the source.
 
 **The reading pass** (Standard, 2026-12-13). Compact Standard was
-redrawn in places for reading in the Reader and Memos, over six rounds of
-proposals set as the Reader sets them. 47 glyphs changed. Bold followed
+redrawn in places for reading in Books and Memos, over six rounds of
+proposals set as Books sets them. 47 glyphs changed. Bold followed
 the same day: the same 47, built from the new Standard by Bold's rule
 below, with w drawn by hand (three 3 px strokes, 15 px wide) and the curly
 quotes widened away from their 1 px gap.

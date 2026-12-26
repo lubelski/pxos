@@ -10,7 +10,7 @@
 0:WAIT:^ui: shown screen=launcher .*n=1
 0:WAIT:^ui: card catchup app=memos records=9
 0:WAIT:^ui: card categories written=1 ok=1 foreign=0
-200:TAP:405,247
+200:TAP:45,370
 0:WAIT:^ui: shown screen=memos page=1/1 overlay=none
 # The picker: All, Personal, Work, Unfiled, Edit Categories…. Work.
 700:TAP:450,28

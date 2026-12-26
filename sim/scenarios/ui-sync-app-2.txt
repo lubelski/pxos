@@ -24,7 +24,7 @@
 0:WAIT:^ui: sync app mac forgotten
 700:HOME
 0:WAIT:^ui: shown screen=launcher
-200:TAP:39,370
+200:TAP:159,370
 0:WAIT:^ui: shown screen=prefs
 200:TAP:305,118
 0:WAIT:^ui: shown screen=prefs:general

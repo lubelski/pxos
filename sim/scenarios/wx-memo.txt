@@ -6,7 +6,7 @@
 0:WAIT:^wx: refresh n=1 
 0:HOME
 0:WAIT:^wx: refresh n=2 
-200:TAP:300,376
+200:TAP:420,376
 0:WAIT:^wx: open app=memos from=launcher
 0:WAIT:^wx: refresh n=3 
 200:TAP:200,112

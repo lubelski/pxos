@@ -180,7 +180,7 @@ const char* appName(AppId id) {
     case AppId::Sync:
       return "Sync";
     case AppId::Reader:
-      return "Reader";
+      return "Books";
     case AppId::Datebook:
       return "Datebook";
     case AppId::Drive:

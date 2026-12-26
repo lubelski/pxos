@@ -36,8 +36,8 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
 
 ## What it does
 
-- **Launcher.** The thirteen apps, A to Z: Browser, Calc, Clock, Datebook, Drive, Files, Fonts,
-  Memos, Prefs, Reader, Sync, Tasks and Timer, in a grid of 4 across upright (6 turned) from its top left,
+- **Launcher.** The thirteen apps, A to Z: Books, Browser, Calc, Clock, Datebook, Drive, Files, Fonts,
+  Memos, Prefs, Sync, Tasks and Timer, in a grid of 4 across upright (6 turned) from its top left,
   filed under the launcher's categories
   ([below](#the-launchers-categories)). It has no title row: [its own
   bar](#the-launchers-bar) floats at the top, with the time, the battery,
@@ -90,7 +90,7 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   app's Options menu has Preferences… only when the app has preferences of
   its own, and it opens that app's dialog (Memos: Font and Sort by, see
   [memos.md](memos.md#preferences); Tasks: seven, see
-  [tasks.md](tasks.md#preferences); Reader: Font, see
+  [tasks.md](tasks.md#preferences); Books: Font, see
   [reader.md](reader.md#menus-and-preferences); Datebook: Font, Day starts
   and Day ends, see [datebook.md](datebook.md#preferences)); Timer, Fonts and Restore's
   list have none, so their Options menu holds About only; Sync's holds
@@ -131,10 +131,12 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   changes none of it. Filed under System, with Drive. Not the placeholder
   Files of before 2026-12-01: a new app, number 27. It takes the fifth cell,
   so Fonts and every app after it moved one on. See [files.md](files.md).
-- **Reader** is a barebones EPUB reader: the books in `pxos/books` on
+- **Books** is a barebones EPUB reader: the books in `pxos/books` on
   the card, a page at a time in the organizer's fonts, each opening where
-  it was left. Filed under Main. Not the placeholder Reader of before
-  2026-12-01: a new app, number 24. See [reader.md](reader.md).
+  it was left. Filed under Main. Labelled Reader until 2026-12-26, the
+  name its code, files and log lines keep, so it is first A to Z now. Not
+  the placeholder Reader of before 2026-12-01: a new app, number 24. See
+  [reader.md](reader.md).
 - **Fonts** is a viewer of the pixel fonts: every glyph of a font at the
   panel's pixels, one enlarged with its metrics, sample text, and the
   sizes side by side. See [fonts-app.md](fonts-app.md).
@@ -479,7 +481,7 @@ slots and **More**, always last, share its width, each an icon over its
 label in Compact, or in Glance with 6 slots, whose columns are narrower.
 Slots never draw a pressed state. In Dark it stays white on black, with a
 1 px white border ([display.md](display.md#appearance)); so it does over
-the Reader's own Dark page, full screen.
+Books' own Dark page, full screen.
 
 - **An action** closes the bar, then runs (`ui: floating_bar slot=4
   action="Rotation"`).
@@ -693,7 +695,7 @@ app, not only after a sleep. Each keeps an `Unsaved` record
 | Calc | The number shown, the operation waiting, the memory, and what = repeats ([calc.md](calc.md#where-calc-was-left)) | `as-calc`, 38 bytes |
 | Timer | The countdown: its state, duration, end and what was left when paused. Written at every change, not only on leaving, since it runs wherever the person is ([timer.md](timer.md#where-it-is-kept-as-timer)) | `as-timer`, 30 bytes |
 | Fonts | The font shown (its family and style), the view, its page, and the glyph view's character ([fonts-app.md](fonts-app.md#where-it-was-left-as-fonts)) | `as-fonts`, 30 bytes |
-| Reader | The view, and seven books, the most recently opened first, each its key and its place (the chapter and a byte offset in its text); and the library's order ([reader.md](reader.md#where-it-is-left-as-reader)) | `as-reader`, 74 bytes |
+| Books | The view, and seven books, the most recently opened first, each its key and its place (the chapter and a byte offset in its text); and the library's order ([reader.md](reader.md#where-it-is-left-as-reader)) | `as-reader`, 74 bytes |
 | Datebook | The view (Day, Week or Month), the day shown plus one, and the event whose note was open, or 0. From the launcher it opens on today in that view; after a deep sleep, on the day it was left on ([datebook.md](datebook.md#where-datebook-was-left)) | `as-datebook`, 22 bytes |
 
 - **Written when the person leaves the app:** Home, another app (the
@@ -733,8 +735,8 @@ A) and 7 (the card). The model is Memos' and Tasks' (`src/store/categories.h`,
 [storage.md](storage.md#categories)).
 
 - **The categories.** All and Unfiled built in, and the launcher starts
-  with three of its own, seeded once as ordinary categories: Main (Browser, Datebook,
-  Memos, Reader, Sync, Tasks), System (Drive, Files, Preferences) and Utilities (Calc, Clock, Fonts, Timer).
+  with three of its own, seeded once as ordinary categories: Main (Books, Browser, Datebook,
+  Memos, Sync, Tasks), System (Drive, Files, Preferences) and Utilities (Calc, Clock, Fonts, Timer).
   They are renamed, deleted and added to with the same Edit Categories
   dialog the apps use, up to 15. Deleting one moves its apps to Unfiled,
   as Palm did; merging moves them to the other.
@@ -883,7 +885,7 @@ rounds' other drawings stay behind build flags.
 | Fonts | none | solid |
 | Memos | the two lower lines; the first line solid, as a heading, on a white page | a mix of A and B ("let's mix it up") |
 | Prefs | each track above its knob, solid below, ends square | B, "stubby instead of pointy" |
-| Reader | the lines, their ends by the spine bent down along the pages' top edge | B, "bend the very edges of the lines" |
+| Books | the lines, their ends by the spine bent down along the pages' top edge | B, "bend the very edges of the lines" |
 | Sync | none | solid |
 | Tasks | the tick, 7 px wide, in a white box | new ("white bg, dark gray check") |
 | Timer | sand in the upper bulb | A ("there's still time") |
@@ -921,7 +923,7 @@ the same size (the old mark there was the launcher's size too, radius
 | Fonts | solid | solid |
 | Memos | the page gray, the lines solid | the lines gray, as pencil |
 | Prefs | the sliders' tracks gray | each track gray above its knob, solid below |
-| Reader | the pages gray, the lines solid | the lines gray |
+| Books | the pages gray, the lines solid | the lines gray |
 | Sync | solid | solid |
 | Tasks | the box gray, the tick solid | (A) |
 | Timer | sand in the upper bulb | sand in the lower bulb |

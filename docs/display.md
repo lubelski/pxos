@@ -147,12 +147,12 @@ Checked in the host tests and the simulator only, not yet on the device.
   covering what was under it. A list's chosen row stays a filled
   highlight, white with black text, and so does the open menu's title in
   the menu bar.
-- **The Reader's library** draws its covers with no shadow.
+- **Books' library** draws its covers with no shadow.
 - **Datebook's week:** its own events are a 2 px outline, not a filled
   block, their titles white. Events from the Mac's calendars keep their
   1 px outline. The view buttons keep their filled choice.
-- **The Reader's page is dark,** as its own Dark page draws it, whatever
-  the Reader's Page preference says. Page chooses only with Light
+- **Books' page is dark,** as its own Dark page draws it, whatever
+  Books' Page preference says. Page chooses only with Light
   ([reader.md](reader.md#a-dark-page)).
 - **Gray4** turns each of its four levels to its mirror: black and white
   swap, and so do dark and light gray.
@@ -178,7 +178,7 @@ still look right. It is done in two steps, both in the drawing code:
    [wxos.md](wxos.md#dark-mode)). The shared parts in
    `chrome.cpp` then draw by the rules above, still as dark on light: the
    tab's title in ink with no box, a dialog's band outlined, and paper
-   where a shadow or margin falls. Datebook's week and the Reader's covers
+   where a shadow or margin falls. Datebook's week and Books' covers
    check it too. No other app's code changes.
 2. **One turn, in one place.** At the end of `App::draw()`, before the
    black border, the tones of what was just drawn are turned over
@@ -195,11 +195,11 @@ none of them, and Light draws exactly as before.
 dark included. A draw clipped to the cursor's line turns over only that
 band, since the turn is clipped to what was drawn. The two draws that
 paint over the last screen without clearing it, the drag's wide scroll
-bar and the Reader's line, turn their rectangle back to light first, draw,
+bar and Books' line, turn their rectangle back to light first, draw,
 and turn it over again. Turning over twice gives back every tone exactly.
 Presenting is unchanged: `presentMono()` sends what was drawn, and the
 refresh kinds are the same as in Light. The host tests check that a line
-typed, the drag's bar and the Reader's line leave the screen as a whole
+typed, the drag's bar and Books' line leave the screen as a whole
 draw would, dark.
 
 **Cost.** One pass over the drawn pixels, in place: no buffer and no

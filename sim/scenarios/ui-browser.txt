@@ -1,4 +1,4 @@
-# The Browser (docs/browser.md): opened from the launcher (first, A to Z),
+# The Browser (docs/browser.md): opened from the launcher (second, A to Z),
 # an empty Recent, Go to... with an address typed on the keyboard (a bare
 # host, so https:// is added and the site's front page redirects to its
 # list), the fetch, the page opened and turned, Back to Recent holding it,
@@ -11,7 +11,7 @@
 0:WAIT:^ui: wifi network set=1
 0:SERIAL:wifi password secret
 0:WAIT:^ui: wifi password set=1
-200:TAP:60,119
+200:TAP:180,119
 0:WAIT:^ui: press app=Browser
 0:WAIT:^ui: browser list recent entries=0 there=0 ok=1
 0:WAIT:^ui: shown screen=browser:recent page=1/1 overlay=none
