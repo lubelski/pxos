@@ -5841,3 +5841,52 @@ goes to a second page.
 **The flash it costs.** 2,535,846 bytes against `main`'s 2,514,398 built
 the same way (+21,448), 80.6% of app0's 3 MB: the app, its lists, Cancel
 and the radio kept on.
+
+## 2026-12-26: Links in the Browser
+
+The Browser's pages now follow their links, as the owner asked ("tap
+directly"), which finishes the browser's first version: a list page, a
+tap on a story, the article, Back.
+
+**Decision: a link takes a tap within 20 px of its text.** The boxes are
+the ones the underline is drawn from (`reader_links.h`), as tall as the
+line. A tap in one follows its link. Failing that, the nearest box within
+20 px takes it, about half a fingertip at the panel's 220 dpi, so a
+finger a little off still finds the link, and between two the nearer
+wins. How well 20 px suits a finger is for the device to say.
+
+**Decision: away from links, the thirds rule stays, and flicks turn.** A
+tap that reaches no link turns the page as before: in the left third it
+goes back, elsewhere it goes on. On an article that is most of the page.
+On a list of links nearly every line is a link, so taps follow links, and
+the page turns by flicks (up or left the next, down or right the one
+before) and the side buttons. A flick is read when the finger lifts, by
+the content flick's rules (`flick.h`), so a tap is taken on lift, or once
+it has kept still for 200 ms. The Browser's page joins the screens where
+content flicks, which until now were only those with a scroll bar
+(`contentFlicksHere()`). Across flicks are the Browser's alone. The Reader's
+book pages are left as they are.
+
+**Decision: a kept page opens from its link, with Reload.** A link whose
+address Saved or Recent holds opens that copy at once, at its place, with
+no Wi-Fi, which is the read-it-later part of the owner's ask: a page read
+once costs nothing again. Reload in the Page menu fetches it again and
+opens it at the place it was read to. Any other link is fetched like an
+address, the page staying up under the status line until the new one
+opens, on the history.
+
+**Decision: Save in the title row as well as the menu.** The owner asked
+for "an affordance for explicitly saving". Save Page in the Page menu met
+it, but out of sight. A ribbon now sits in the title row, between the
+title and the place, outlined, filled once the page is Saved, and a tap
+toggles it. It sits at a fixed point, left of the room the place keeps,
+so it does not move as the page's number grows. The title gives up 28 px
+for it.
+
+**The flash it costs.** 2,537,306 bytes, +1,460 over the Browser app, and
++22,908 over `main`, 80.7% of app0's 3 MB.
+
+**`draw_bench.sh` links again.** Its source list had fallen behind (the
+covers, the pictures, the sleep screen and the web page code), so it no
+longer linked. It now lists them and builds the picture codecs as the
+host tests do.

@@ -585,14 +585,16 @@ class App {
   bool browserShown() const { return screen_ == Screen::Browser && !asleep_; }
   // The open alert's headline, for the tests.
   const std::string& alertHeadline() const { return alertHeadline_; }
-  // The links on the page shown, for the tests and the coming taps: each
-  // one's box on the screen and its URL. Empty but for a web page.
+  // The links on the page shown, for the tests: each one's box on the
+  // screen and its URL. Empty but for a web page.
   struct WebLinkShown {
     Rect box;
     std::string url;
     uint32_t link = 0;  // which of the page's links, in text order
   };
   std::vector<WebLinkShown> webLinksShown() const;
+  // Save in the Browser page's title row: a ribbon, filled once Saved.
+  Rect browserSaveRect() const;
   // The web page open's title, as its title row shows it; empty for none.
   std::string webPageTitle() const;
   // --- Files (app_files.cpp, docs/files.md) ---
@@ -876,6 +878,7 @@ class App {
   void logScrollEnd(const char* why, int to);
   // --- Flicks on a paged screen's content (app_scroll.cpp) ---
   bool beginContentFlick(int x, int y);
+  bool contentFlicksHere() const;  // a paged screen's content, or the Browser's page
   bool contentGoesOn() const;
   Refresh liftContent(int x, int y, uint32_t heldMs);
   void dropContent(const char* why);
@@ -2576,9 +2579,15 @@ class App {
   void browserDropFile(const std::string& name);
   Refresh browserFetch(const std::string& url, const char* why);
   Refresh browserCancel();
+  // Link `n` of the page open, followed: a kept copy of its page opens at
+  // once, else it is fetched.
+  Refresh browserFollowLink(uint32_t n);
   // The page open is in Saved, or Bookmarks.
   bool browserSaved() const;
   bool browserBookmarked() const;
+  // The page open put in Saved, or taken out.
+  void browserSetSaved(bool saved);
+
   // A Browser item of its menus (Go to…, Save Page…): false for another.
   bool browserMenuItem(const char* name, Refresh& r);
   const char* const* browserListNames(int& count) const;

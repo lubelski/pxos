@@ -134,8 +134,16 @@ Refresh App::liftScroll(int x, int y, uint32_t heldMs) {
 // Below the title and above whatever is under the list (the keyboard,
 // Datebook's buttons), from the scroll bar's top to its bottom, left of the
 // strip, which beginScroll() has taken first. Wherever the strip is there.
+// The Browser's page has no scroll bar, as a book's has none, but its
+// taps follow links: a flick turns its page as well as the side buttons.
+bool App::contentFlicksHere() const {
+  if (screen_ == Screen::Browser && readerOnPage())
+    return overlay_ == Overlay::None && !asleep_ && pressedCell_ < 0;
+  return scrollDragHere();
+}
+
 bool App::beginContentFlick(int x, int y) {
-  if (!scrollDragHere() || x < 0 || x >= area().w || y < scrollTop() || y >= scrollBottom()) return false;
+  if (!contentFlicksHere() || x < 0 || x >= area().w || y < scrollTop() || y >= scrollBottom()) return false;
   content_.down(x, y, nowMs_, currentPage());
   contentScreen_ = screen_;
   contentHeld_ = orientation();
@@ -145,7 +153,7 @@ bool App::beginContentFlick(int x, int y) {
 
 // What it came down on is still what is shown.
 bool App::contentGoesOn() const {
-  return screen_ == contentScreen_ && orientation() == contentHeld_ && scrollDragHere() &&
+  return screen_ == contentScreen_ && orientation() == contentHeld_ && contentFlicksHere() &&
          currentPage() == content_.page();
 }
 
@@ -181,6 +189,12 @@ Refresh App::liftContent(int x, int y, uint32_t heldMs) {
       return noteRefresh(page(+1));  // the content follows the finger up: the next page
     case NavMove::Down:
       return noteRefresh(page(-1));
+    // Across, on the Browser's page, as a book's leaves turn: right to left
+    // the next.
+    case NavMove::Left:
+      return screen_ == Screen::Browser ? noteRefresh(page(+1)) : Refresh::None;
+    case NavMove::Right:
+      return screen_ == Screen::Browser ? noteRefresh(page(-1)) : Refresh::None;
     default:
       return Refresh::None;
   }

@@ -1147,16 +1147,18 @@ else
   failures=$((failures + 1))
 fi
 # The Browser (ui-browser): an address typed and fetched, the page kept in
-# Recent on the card, and no address's path, the password or the network's
-# name in the log.
+# Recent on the card, a link followed and its copy opened again, and no
+# address's path or query, the password or the network's name in the log.
 runin web x4sim ui-browser --flash-dir "$OUT/web/flash-4" --card-dir "$OUT/web/card-4"
-for secret in secret "Placeholder Net" /links; do
+count web/ui-browser.log '^ui: web fetch start ' 2
+for secret in secret "Placeholder Net" /links "id=101"; do
   count web/ui-browser.log "$secret" 0
 done
 recent=$OUT/web/card-4/pxos/web/recent.list
 if [ -f "$recent" ] && head -n 1 "$recent" | grep -q '^pxos-web-list 1$' &&
-    grep -q '^pages.example.test.html	[1-9][0-9]*	https://pages.example.test/	Placeholder News' "$recent"; then
-  echo "pass  browser Recent written, with the page's place, address and title"
+    grep -q '^pages.example.test.html	[0-9]*	https://pages.example.test/	Placeholder News' "$recent" &&
+    grep -q '^pages.example.test-item-id-101.html	0	https://pages.example.test/item?id=101	A short history' "$recent"; then
+  echo "pass  browser Recent written: the list and the linked article, each with its place, address and title"
 else
   echo "FAIL  browser Recent missing or wrong: $recent"
   failures=$((failures + 1))

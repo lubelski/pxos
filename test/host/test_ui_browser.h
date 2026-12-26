@@ -55,6 +55,29 @@ Refresh endFetch(Rig& r, WebCard& wc, const char* name, const char* html, size_t
   return r.app.webFetchEnded(e, r.t += 1000);
 }
 
+// A flick on the page's middle, (dx, dy) long, quick.
+template <class Rig>
+Refresh browserFlick(Rig& r, int dx, int dy) {
+  gApp = &r.app;
+  const Refresh down = r.app.tap(240, 450, r.t += 1000);
+  return moreRefresh(down, r.app.release(240 + dx, 450 + dy, 150, r.t += 150));
+}
+
+// A point on the page, in its left third or right of it, clear of every
+// link shown by more than a fingertip; (-1, -1) when there is none.
+template <class Rig>
+Point clearOfLinks(Rig& r, bool left) {
+  const std::vector<App::WebLinkShown> links = r.app.webLinksShown();
+  const int x = left ? 30 : 420;
+  for (int y = 80; y < 760; y += 4) {
+    bool clear = true;
+    for (const App::WebLinkShown& l : links)
+      if (x >= l.box.x - 30 && x < l.box.right() + 30 && y >= l.box.y - 30 && y < l.box.bottom() + 30) clear = false;
+    if (clear) return {x, y};
+  }
+  return {-1, -1};
+}
+
 // Taps the page's menu `menu` (Page 0, Options 1), item `item`.
 // The title row opens the menus, right of Back.
 template <class Rig>
@@ -135,11 +158,14 @@ void test_browser() {
   CHECK(recent.size() == 1 && recent[0].name == kLinksPage && recent[0].url == "https://pages.example.test/" &&
         recent[0].title == "Placeholder News \xE2\x80\x93 newest first");
   renderBoth(r.app, r.t, "browser-page");
-  // Its pages turn: a tap right of the left third goes on, in it back.
+  // Its pages turn by flicks, up or left the next, down or right the one
+  // before, and by the side buttons. (Taps follow links: test_browser_links.)
   const int pages = pageOf(r).second;
   CHECK(pages >= 2);
-  CHECK(r.tap(400, 400) == Refresh::Fast && r.at("screen=browser:page page=2/"));
-  CHECK(r.tap(40, 400) == Refresh::Fast && r.at("screen=browser:page page=1/"));
+  CHECK(browserFlick(r, 0, -120) == Refresh::Fast && r.at("screen=browser:page page=2/"));
+  CHECK(browserFlick(r, 0, 120) == Refresh::Fast && r.at("screen=browser:page page=1/"));
+  CHECK(browserFlick(r, -120, 0) == Refresh::Fast && r.at("screen=browser:page page=2/"));
+  CHECK(browserFlick(r, 120, 0) == Refresh::Fast && r.at("screen=browser:page page=1/"));
   CHECK(r.key(Key::RightButton) == Refresh::Fast && r.at("screen=browser:page page=2/"));
 
   // The Page menu: Save Page, Add Bookmark, Go to….
@@ -162,7 +188,7 @@ void test_browser() {
 
   // Go to… from the page: the page stays under the status line, and the
   // next page goes on the history.
-  browserMenu(r, 2);
+  browserMenu(r, 3);
   CHECK(over(r, "web_address"));
   r.type("pages.example.test");
   tapButton(r, 0);
@@ -344,5 +370,81 @@ void test_browser() {
     none.ready = true;
     CHECK(n.app.tick(n.t += 1000) != Refresh::None);
     CHECK(logged("ui: browser list recent entries=0 there=0 ok=1"));
+  }
+
+  // Links: a tap on a link's text, or near it, follows it.
+  {
+    WebCard lc;
+    Rig q;
+    q.app.setWebPages(&lc.pages);
+    setBrowserPref(q, 0, 1);
+    lc.addPage(kLinksPage, web_pages::kLinks, web_pages::kLinksBytes, "https://pages.example.test/");
+    q.tap(kAppX(AppId::Browser), kAppY(AppId::Browser));
+    q.after();
+    bool found = false;
+    CHECK(q.app.openWebPage(kLinksPage, q.t += 1000, found) != Refresh::None && found);
+    std::string asked;
+    const std::vector<App::WebLinkShown> shown = q.app.webLinksShown();
+    CHECK(shown.size() >= 2 && shown[0].url == "https://pages.example.test/item?id=101");
+    if (shown.size() >= 2) {
+      // Its text: not kept, so fetched, and the page stays under the status
+      // line. Only the host is logged.
+      logLines.clear();
+      const Rect b0 = shown[0].box;
+      CHECK(q.tap(b0.x + b0.w / 2, b0.y + b0.h / 2) == Refresh::Fast);
+      CHECK(logged("ui: browser link n=0 host=pages.example.test kept=0"));
+      CHECK(logged("ui: browser fetch host=pages.example.test why=link") && !logged("item?id"));
+      CHECK(q.at("screen=browser:page page=1/"));
+      renderBoth(q.app, q.t, "browser-link-loading");
+      CHECK(endFetch(q, lc, kLampsPage, web_pages::kLamps, web_pages::kLampsBytes,
+                     "https://pages.example.test/item?id=101") == Refresh::Fast);
+      CHECK(logged("ui: browser open name=pages.example.test-lamps.html place=0 back=1 why=fetch"));
+      // Back, then the same link again: its copy opens at once, no fetch.
+      q.tap(20, 20);
+      CHECK(q.app.webPageTitle() == "Placeholder News \xE2\x80\x93 newest first");
+      logLines.clear();
+      CHECK(q.tap(b0.x + b0.w / 2, b0.y + b0.h / 2) == Refresh::Fast);
+      CHECK(logged("ui: browser link n=0 host=pages.example.test kept=1 list=recent"));
+      CHECK(logged("ui: browser open name=pages.example.test-lamps.html place=0 back=1 why=link"));
+      CHECK(!q.app.takeWebFetch(asked));
+      // An article: away from its links, the left third goes back, the rest on.
+      const Point on = clearOfLinks(q, false), back = clearOfLinks(q, true);
+      CHECK(on.x >= 0 && back.x >= 0);
+      CHECK(q.tap(on.x, on.y) == Refresh::Fast && q.at("screen=browser:page page=2/"));
+      CHECK(q.tap(back.x, back.y) == Refresh::Fast && q.at("screen=browser:page page=1/"));
+      q.key(Key::RightButton);
+      CHECK(q.at("screen=browser:page page=2/"));
+      // Reload, in the Page menu: fetched again, opened at its place, and
+      // not on the history twice.
+      browserMenu(q, 2);
+      CHECK(logged("ui: browser fetch host=pages.example.test why=reload"));
+      logLines.clear();
+      CHECK(endFetch(q, lc, kLampsPage, web_pages::kLamps, web_pages::kLampsBytes,
+                     "https://pages.example.test/item?id=101") == Refresh::Fast);
+      CHECK(logged("ui: browser open name=pages.example.test-lamps.html place=") && logged(" back=1 why=fetch"));
+      CHECK(q.at("screen=browser:page page=2/"));
+      q.tap(20, 20);
+      // Between two links, the nearer: just left of the second's text.
+      const Rect b1 = shown[1].box;
+      logLines.clear();
+      CHECK(q.tap(b1.x - 4, b1.y + b1.h / 2) == Refresh::Fast);
+      CHECK(logged("ui: browser link n=1 host=blog.example.test kept=0"));
+      CHECK(q.app.takeWebFetch(asked) && asked == "https://blog.example.test/2026/tide-tables");
+      WebFetchEnd stopped;
+      stopped.reason = "cancelled";
+      q.app.webFetchEnded(stopped, q.t += 1000);
+    }
+    // Save, the ribbon in the title row: filled once Saved; a tap again
+    // takes it out.
+    const Rect sv = q.app.browserSaveRect();
+    CHECK(sv.w > 0);
+    logLines.clear();
+    CHECK(q.tap(sv.x + sv.w / 2, sv.y + sv.h / 2) == Refresh::Fast);
+    CHECK(logged("ui: browser saved name=pages.example.test-links.html saved=1"));
+    CHECK(cardList(lc, web::kSavedList).size() == 1);
+    renderBoth(q.app, q.t, "browser-page-saved");
+    CHECK(q.tap(sv.x + sv.w / 2, sv.y + sv.h / 2) == Refresh::Fast);
+    CHECK(logged("ui: browser unsaved name=pages.example.test-links.html saved=0"));
+    CHECK(cardList(lc, web::kSavedList).empty());
   }
 }

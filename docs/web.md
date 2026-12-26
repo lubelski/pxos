@@ -200,8 +200,8 @@ The heap lines are the device's (`ui: heap when=` as elsewhere,
 `web open` opens the Browser, as `dev open browser` would, then shows the
 page there: one chapter, its text set as a book's is, by the Reader's own
 page code, with the Browser's font and preferences (the same list as the
-Reader's, kept apart), its pages turned the same way, and its links
-underlined. The title row has Back, then the page's title, else its
+Reader's, kept apart), and its links underlined, which a tap follows.
+The title row has Back, then the page's title, else its
 site's name, then its place. It goes into the Browser's Recent list, as
 any page opened there does, so it keeps its place
 ([browser.md](browser.md)). It logs:
@@ -290,8 +290,8 @@ a pixel deep, two pixels under the baseline, as wide as the text.
 
 `src/ui/reader_links.h` gives the box of each line of a link's text on
 the page shown, as the page draws it. The underline is drawn from it,
-and `readerLinkAt()` finds the link at a point, or the nearest within a
-few pixels, for the next step's taps.
+and `readerLinkAt()` finds the link at a point, or the nearest within the
+reach the Browser gives it (20 px), for its taps.
 
 ### Size
 
@@ -345,7 +345,8 @@ first byte 150): `https://pages.example.test/article` (gzipped when asked),
 `/chunked`, `http://pages.example.test/old` (301 to https), `/moved` (a
 relative redirect), `/loop`, `/missing` (404), `/huge`, `/brotli`,
 `/notes.txt`, `/links` (a list of links, as an aggregator's front page),
-`/lamps` (an article with links), `/story` (a redirect to `/lamps`),
+`/lamps` (an article with links), `/item?id=101` (the same article, the
+list's first link), `/story` (a redirect to `/lamps`),
 `https://expired.example.test/` (a certificate that fails),
 `https://slow.example.test/` (connects, then silence), and any other name
 fails to resolve. The scenarios `ui-web-fetch` and
