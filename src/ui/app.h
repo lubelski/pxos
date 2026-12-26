@@ -36,6 +36,8 @@
 #include <utility>
 #include <vector>
 
+#include "../picture/picture.h"
+#include "../picture/sleep_pictures.h"
 #include "app_prefs.h"
 #include "calc.h"
 #include "card_apps.h"
@@ -566,12 +568,26 @@ class App {
   // Before the device sleeps: a memo being typed is saved as Done saves
   // it, and stays open with the keyboard closed (an empty one is thrown
   // away, back to the list, as Done does); any menu, popup or dialog
-  // closes. Until wake(), draw() shows the sleep screen: the time it went
-  // to sleep, `batteryPercent` (-1 when not read), and how to wake it.
-  // `lowBattery`: the battery ran down, and the screen says so and asks
-  // for the charger.
+  // closes. Until wake(), draw() shows the sleep screen
+  // (Preferences > Display > Sleep screen; app_sleep_screen.cpp): Text,
+  // the time it went to sleep, `batteryPercent` (-1 when not read), and
+  // how to wake it; Pictures, a sleep picture; or Book cover, the cover of
+  // the book last open in the Reader, made before the sleep, or a picture
+  // when it was not. `lowBattery`: the battery ran down, and the screen,
+  // Text whatever the choice, says so and asks for the charger.
   void sleep(uint32_t nowMs, int batteryPercent, bool lowBattery = false);
   bool asleep() const { return asleep_; }
+  // What the sleep screen shows, asleep: Text, a sleep picture
+  // (sleepPicture()), or the book cover (sleepCover(), 480 x 800, 1 bit;
+  // what a gray pass at sleep would start from).
+  enum class SleepShows : uint8_t { Text, Picture, Cover };
+  SleepShows sleepShows() const { return sleepShows_; }
+  const picture::SleepPicture* sleepPicture() const { return sleepShows_ == SleepShows::Picture ? sleepPicture_ : nullptr; }
+  const picture::Bitmap* sleepCover() const { return sleepShows_ == SleepShows::Cover ? &sleepCover_ : nullptr; }
+  // The book cover held for the next sleep: the key of its book, 0 for
+  // none (Book cover not chosen, no book opened yet, or not made yet).
+  uint32_t sleepCoverBook() const { return sleepCoverKey_; }
+
   // Back from light sleep: the screen it went to sleep on. The clock is
   // read from the clock chip; `clockMs` (the time at sleep plus the time
   // asleep) is used when the chip does not read well. Asks for a full
@@ -650,13 +666,17 @@ class App {
     PrefsPanel,     // Preferences' title picker: every panel, in the index's order
     RecordField,    // a card app's record: a field's choice, or its date (control: the field)
     ReaderOrder,    // the Reader's library: the order its books are in
+    SleepScreen,    // Preferences > Display's: Text, Pictures or Book cover
   };
   // Preferences' settings with a toggle: General's Dev Mode, Light's and
   // Wi-Fi's switches, General's 12-hour or 24-hour clock, and Display's
   // Appearance, Light or Dark.
   enum class Toggle : uint8_t { DeveloperMode, Light, Wifi, Clock, Appearance };
-  // The Display panel's black border row for edge `e`: its box's text top,
-  // under Appearance's line and the group's heading.
+  // The Display panel's Sleep screen line, under Appearance's (its text
+  // top, and its picker's box at the right), and its black border row for
+  // edge `e`, under that and the group's heading (its box's text top).
+  int sleepScreenTop() const;
+  Rect sleepScreenBox() const;
   int borderRowTop(int e) const;
   // Such a row: the label from the margin, the control at the right, its
   // right edge the pickers' boxes'. The clock's has no label of its own:
@@ -1779,6 +1799,25 @@ class App {
   // books, as many as fit in kReaderCoverBudgetMs (at least one), then
   // drawn, when any is a picture (app_reader_library.cpp, reader_covers.h).
   Refresh readerCoverTick();
+  // The book last open in the Reader: the one open, else the one its state
+  // names first (kept in flash, so through a restart); 0 for none.
+  uint32_t readerLastBook() const;
+  // Book `key`'s file on the card, into `b` (its file, size and key): from
+  // the titles kept, else by the names on the card. False when it is not
+  // there.
+  bool readerFindBook(uint32_t key, ReaderShelfBook& b);
+  // The sleep screen's book cover (app_sleep_screen.cpp): with Book cover
+  // chosen, the cover of the book last open made at the whole screen's size
+  // (or read from the cache) and held for the next sleep, since the card
+  // is not there to read at a sleep. Once a book; nothing on screen
+  // changes.
+  void sleepCoverTick();
+  // Lets go of the held book cover.
+  void dropSleepCover(const char* why);
+  static const char* sleepScreenKey(SleepScreen s);  // "text", "pictures", "book_cover"
+  // At a sleep: what the screen shows, and the log's line for it.
+  void chooseSleepScreen();
+  void drawSleepPicture(Surface& s) const;
   // Opens the book the Reader was left in (readerReopenKey_), with no
   // other opened and no list. False when it is gone or does not open.
   bool readerReopenBook();
@@ -2092,6 +2131,14 @@ class App {
   bool sleepClockKnown_ = true;
   int sleepBattery_ = -1;
   bool sleepLowBattery_ = false;
+  SleepShows sleepShows_ = SleepShows::Text;
+  const picture::SleepPicture* sleepPicture_ = nullptr;  // the last sleep's picture
+  // The pictures' shuffle (picture::shuffledSleepPicture()), seeded from the
+  // clock at the first sleep after a boot; 0 until then.
+  uint32_t sleepShuffle_ = 0;
+  picture::Bitmap sleepCover_;  // 480 x 800, 1 bit, in bulk memory: 48,000 bytes
+  uint32_t sleepCoverKey_ = 0;    // its book's key, 0 when none is held
+  uint32_t sleepCoverTried_ = 0;  // the book last tried, held or not: not again
 
   AppPrefs appPrefs_;
   uint32_t appPrefsChanged_ = 0;

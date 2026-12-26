@@ -3,7 +3,7 @@
 # holds the light on at brightness 5 and Dark. The splash is dark
 # (test_wx's wx-splash-dark-sim), the light comes on at boot, and Home is
 # drawn dark (test_wx's wx-home-empty-dark).
-0:WAIT:^wx: settings read=loaded bytes=52 border top=0 bottom=0 left=0 right=0$
+0:WAIT:^wx: settings read=loaded bytes=53 border top=0 bottom=0 left=0 right=0$
 0:WAIT:^wx: settings light on=1 brightness=5 warmth=3 appearance=dark$
 0:WAIT:^wx: splash start 
 0:SHOT:wx-light-2-splash.png

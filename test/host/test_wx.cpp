@@ -19,7 +19,7 @@
 #include "../../src/wx/menu.h"
 #include "../../src/wx/parts.h"
 #include "../../src/wx/shell.h"
-#include "../../src/wx/sleep_pictures.h"
+#include "../../src/picture/sleep_pictures.h"
 #include "../../src/wx/type.h"
 #include "portrait_png.h"
 
@@ -425,7 +425,7 @@ void test_simulator_screens() {
 }
 
 // A picture drawn alone, as the shell draws it asleep.
-Screen pictureAlone(const wx::SleepPicture& p) {
+Screen pictureAlone(const picture::SleepPicture& p) {
   Screen sc;
   Surface s(sc.px.data(), RenderMode::Mono);
   p.draw(s);
@@ -478,10 +478,10 @@ void test_sleep() {
 // each; Shuffle never shows the same one twice running and shows them all;
 // a choice this build does not know is Shuffle.
 void test_sleep_pictures() {
-  const std::vector<const wx::SleepPicture*>& all = wx::builtInSleepPictures();
+  const std::vector<const picture::SleepPicture*>& all = picture::builtInSleepPictures();
   CHECK(all.size() == 6);
-  for (const wx::SleepPicture* p : all) {
-    CHECK(wx::findSleepPicture(p->key()) == p);
+  for (const picture::SleepPicture* p : all) {
+    CHECK(picture::findSleepPicture(p->key()) == p);
     Rig r(false);
     r.shell.setSleepPicture(p->key(), "test");
     CHECK(r.shell.sleepPictureChoice() == p->key());
@@ -508,16 +508,16 @@ void test_sleep_pictures() {
     }
     CHECK(again.px == sc.px);
   }
-  CHECK(!wx::findSleepPicture("no-such-picture") && !wx::findSleepPicture(nullptr));
+  CHECK(!picture::findSleepPicture("no-such-picture") && !picture::findSleepPicture(nullptr));
 
   Rig r(false);
   r.shell.setShuffleSeed(12345);
   std::vector<int> seen(all.size());
-  const wx::SleepPicture* last = nullptr;
+  const picture::SleepPicture* last = nullptr;
   bool repeated = false;
   for (int i = 0; i < 60; ++i) {
     r.shell.sleep();
-    const wx::SleepPicture* p = r.shell.sleepPicture();
+    const picture::SleepPicture* p = r.shell.sleepPicture();
     repeated = repeated || p == last;
     for (size_t k = 0; k < all.size(); ++k) seen[k] += all[k] == p;
     last = p;
@@ -533,7 +533,7 @@ void test_sleep_pictures() {
   r.shell.setSleepPicture("great-wave", "settings");
   CHECK(logged("wx: sleep_picture choice=great-wave why=settings"));
   r.shell.sleep();
-  CHECK(r.shell.sleepPicture() == wx::findSleepPicture("great-wave"));
+  CHECK(r.shell.sleepPicture() == picture::findSleepPicture("great-wave"));
 }
 
 void test_launcher_behind_favourites() {
@@ -694,7 +694,7 @@ void test_sleep_picture_menu() {
   CHECK(r.tap(peacock.x + 40, peacock.y + peacock.h / 2));
   CHECK(!r.shell.menu().open() && !r.shell.takeSleepPictureChosen());
   r.shell.sleep();
-  CHECK(r.shell.sleepPicture() == wx::findSleepPicture("peacock-skirt"));
+  CHECK(r.shell.sleepPicture() == picture::findSleepPicture("peacock-skirt"));
   r.shell.wake();
   // Shuffle again.
   r.tap(300, 10);
@@ -944,7 +944,7 @@ void test_dark_mode() {
   // The sleep picture is drawn as in Light, dark mode or not.
   r.shell.setSleepPicture("great-wave", "test");
   r.shell.sleep();
-  CHECK(drawn(r).px == pictureAlone(*wx::findSleepPicture("great-wave")).px);
+  CHECK(drawn(r).px == pictureAlone(*picture::findSleepPicture("great-wave")).px);
   r.shell.wake();
   // Where sim/scenarios/wx-light-1.txt taps.
   std::printf("  dark mode row at %d,%d\n", darkRow.x + 40, darkRow.y + darkRow.h / 2);
@@ -1021,7 +1021,7 @@ void test_screen_edges() {
     Surface s(sc.px.data(), RenderMode::Mono);
     r.shell.draw(s, r.t);
   }
-  CHECK(sc.px == pictureAlone(*wx::findSleepPicture("arcs")).px);
+  CHECK(sc.px == pictureAlone(*picture::findSleepPicture("arcs")).px);
   CHECK(!borderDrawn(sc, heldBorder(Border::all(12), Orientation::Upright)));
   render(r, "edges-sleep");
 }
@@ -1837,7 +1837,7 @@ void test_dialog() {
   r.shell.setSleepPicture("arcs", "test");
   r.shell.sleep(3);
   const Screen low = drawn(r);
-  const Screen pic = pictureAlone(*wx::findSleepPicture("arcs"));
+  const Screen pic = pictureAlone(*picture::findSleepPicture("arcs"));
   wx::DialogBox expect;
   expect.open({"Battery low", "3% left. Plug in the charger, then press the power button.", {}, "x"}, kScreenW, kScreenH);
   const Rect sb = expect.box();

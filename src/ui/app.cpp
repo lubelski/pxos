@@ -178,6 +178,9 @@ constexpr const char* kLightRowLabels[2] = {"Brightness:", "Warmth:"};
 constexpr const char* kBorderHeading = "Black border";
 // Display's Appearance: off is Light.
 constexpr const char* kAppearanceLabel = "Appearance";
+// Display's Sleep screen: what the panel shows while the device sleeps. No
+// colon, as Appearance's line has none.
+constexpr const char* kSleepScreenLabel = "Sleep screen";
 constexpr const char* kAppearanceWords[2] = {"Light", "Dark"};
 constexpr const char* kBorderRowLabels[kEdgeCount] = {"Top:", "Bottom:", "Left:", "Right:"};
 const char* borderValue(const Border& b, int e) { return kBorderWidthNames[std::max(0, borderChoice(b.px[e]))]; }
@@ -974,7 +977,20 @@ void App::drawToggle(Surface& s, Toggle t) const {
 }
 // Display: Appearance's line, then the Black border group, its heading and
 // a row for each edge.
-int App::borderRowTop(int e) const { return formBoxTop(formBlockTop(e, 1)) + formHeadingH(); }
+int App::sleepScreenTop() const { return formBlockTop(0, 1); }
+// A picker on its label's line, as Appearance's toggle is on its own: the
+// toggle's left edge, or further left for the widest choice, to the
+// form's right.
+Rect App::sleepScreenBox() const {
+  const LineLayout l = layout();
+  const int top = sleepScreenTop();
+  int widest = 0;
+  for (const char* n : kSleepScreenNames) widest = std::max(widest, Surface::textWidth(fonts::kStandard, n));
+  const int right = formBox(top).right();
+  const int x = std::min(toggleRow(Toggle::Appearance).control.x, right - (16 + widest + 16 + l.px(16) + 16));
+  return chrome::fieldRect(x, top, right - x, l);
+}
+int App::borderRowTop(int e) const { return formBoxTop(formBlockTop(e, 2)) + formHeadingH(); }
 // A row's label, on its own line above the row's box.
 void App::formRowLabel(Surface& s, int top, const char* label) const {
   if (!*label) return;
@@ -1005,6 +1021,7 @@ Rect App::prefsControlAt(int i) const {
     case PrefsPanel::Display:
       if (i >= 0 && i < kEdgeCount) r = formBox(borderRowTop(i));
       if (i == kEdgeCount) r = toggleRow(Toggle::Appearance).band;
+      if (i == kEdgeCount + 1) r = sleepScreenBox();
       break;
     case PrefsPanel::Storage:
       if (i == 0 || i == 1) r = storageButton(i);
@@ -2650,6 +2667,9 @@ int App::popupItems(const char* const** items) const {
     case PopupKind::BlackBorder:
       *items = kBorderWidthNames;
       return kBorderChoiceCount;
+    case PopupKind::SleepScreen:
+      *items = kSleepScreenNames;
+      return kSleepScreenCount;
     case PopupKind::LightBrightness:
       *items = kLightBrightnessNames;
       return kLightSteps;
@@ -2732,6 +2752,8 @@ int App::popupSelected() const {
       return static_cast<int>(orientation());
     case PopupKind::BlackBorder:
       return std::max(0, borderChoice(settings_.border.px[popupControl_]));
+    case PopupKind::SleepScreen:
+      return static_cast<int>(settings_.sleepScreen);
     case PopupKind::LightBrightness:
       return settings_.lightBrightness;
     case PopupKind::LightWarmth:
@@ -2850,7 +2872,8 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
                                        "app_pref",      "task_priority",   "task_due",        "list_category",
                                        "record_category", "details_category", "app_category",  "font_family",
                                        "font_style",    "black_border",
-                                       "prefs_panel",   "record_field",    "reader_order"};
+                                       "prefs_panel",   "record_field",    "reader_order",
+                                       "sleep_screen"};
   log("ui: popup open kind=%s control=%d", kKinds[static_cast<int>(kind)], control);
   return Refresh::Fast;
 }
@@ -2951,6 +2974,14 @@ Refresh App::popupChosen(int index) {
     }
     case PopupKind::ReaderOrder:
       readerChooseOrder(index);
+      break;
+    case PopupKind::SleepScreen:
+      if (settings_.sleepScreen != static_cast<SleepScreen>(index)) {
+        settings_.sleepScreen = static_cast<SleepScreen>(index);
+        settingsChanged_ = true;
+        log("ui: sleep_screen choice=%s why=preferences", sleepScreenKey(settings_.sleepScreen));
+        if (settings_.sleepScreen != SleepScreen::BookCover) dropSleepCover("choice");
+      }
       break;
     case PopupKind::PrefsPanel: {
       // Straight to the panel chosen, from its first page; the one shown
@@ -3362,6 +3393,8 @@ Refresh App::tapPrefs(int x, int y) {
   }
   if (prefsPanel_ == PrefsPanel::Display) {
     if (toggleRow(Toggle::Appearance).band.contains(x, y)) return tapToggle(Toggle::Appearance, x);
+    if (const Rect box = sleepScreenBox(); box.contains(x, y))
+      return openPopup(PopupKind::SleepScreen, 0, formAnchor(box.x + 16, sleepScreenTop()));
     for (int e = 0; e < kEdgeCount; ++e) {
       const int top = borderRowTop(e);
       if (formBox(top).contains(x, y)) return openPopup(PopupKind::BlackBorder, e, formAnchor(formValueX(), top));
@@ -3686,6 +3719,13 @@ Refresh App::tapSetDate(int x, int y) {
 Rect App::draw(Surface& s, uint32_t nowMs, bool keepUnchanged) const {
   s.setOrientation(orientation());
   const Rect screen = {0, 0, s.width(), s.height()};
+  if (asleep_ && sleepShows_ != SleepShows::Text) {
+    drawSleepPicture(s);
+    s.setOrientation(orientation());
+    changedRow_ = -2;
+    redrawAll_ = true;  // the screen after it is drawn whole
+    return screen;
+  }
   if (asleep_) {
     // White on black, the whole screen. Turned, the 480 px column of lines
     // is centered across the screen; drawSleep centers it down it.
@@ -4180,7 +4220,9 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
     // 2 px rule under it across the panel.
     const LineLayout l = layout();
     drawToggle(s, Toggle::Appearance);
-    const int headingTop = formBlockTop(0, 1);
+    s.text(fonts::kBold, formControlX(), sleepScreenTop(), kSleepScreenLabel, kBlack);
+    chrome::formPickerRow(s, sleepScreenTop(), sleepScreenBox(), sleepScreenName(settings_.sleepScreen), l);
+    const int headingTop = formBlockTop(0, 2);
     s.text(fonts::kBold, l.px(16), headingTop, kBorderHeading, kBlack);
     s.fill({l.px(16), headingTop + fonts::kBold.lineHeight + l.px(4), formW() - 2 * l.px(16), 2}, kBlack);
     for (int e = 0; e < kEdgeCount; ++e) {
@@ -5748,6 +5790,7 @@ void App::sleep(uint32_t nowMs, int batteryPercent, bool lowBattery) {
   sleepClockKnown_ = clockKnown_;
   sleepBattery_ = batteryPercent;
   sleepLowBattery_ = lowBattery;
+  chooseSleepScreen();
   asleep_ = true;
   redrawAll_ = true;
 }

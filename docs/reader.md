@@ -239,7 +239,10 @@ written, does not read as a picture and is made again.
 **At the size it is drawn.** A picture is made at its cover's size in the
 font shown, and never scaled again: a dithered picture scaled aliases. So a
 font with covers of another size makes its own the first time its library
-shows, and the files of each size are kept.
+shows, and the files of each size are kept. The sleep screen's Book cover
+is one more size, the whole panel's, `0a1b2c3d-480x800.bmp`, made with
+the same marks for a book with none or a bad one
+([power.md](power.md#the-sleep-screen)).
 
 **How a picture is made** (`src/picture/picture.h`). The file is read whole
 from the book into bulk memory, and decoded to gray a row at a time, at the

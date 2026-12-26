@@ -14,7 +14,7 @@
 0:WAIT:^ui: toggle name=appearance on=1$
 0:WAIT:^ui: appearance dark why=preferences$
 0:WAIT:^ui: shown screen=prefs:display page=1/1 overlay=none refresh=full n=5 
-0:WAIT:^ui: settings saved bytes=52 ok=1$
+0:WAIT:^ui: settings saved bytes=53 ok=1$
 0:SHOT:dark-prefs-display.png
 700:HOME
 0:WAIT:^ui: shown screen=launcher .*refresh=full n=6 

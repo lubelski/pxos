@@ -453,7 +453,7 @@ void test_settings_format() {
   s.buttons[0] = ButtonAction::Nothing;
   CHECK(kSettingsBytesV3 == 30 && kSettingsBytesV4 == 31 && kSettingsBytesV5 == 34 && kSettingsBytesV6 == 36);
   CHECK(kSettingsBytesV7 == 39 && kSettingsBytesV8 == 40 && kSettingsBytesV9 == 41 && kSettingsBytesV10 == 44);
-  CHECK(kSettingsBytes == 52 && kSettingsBytes == kSettingsBytesV14);
+  CHECK(kSettingsBytesV14 == 52 && kSettingsBytesV15 == 52 && kSettingsBytes == 53);
   CHECK(!d.showLowercase);  // Preferences > Keyboard: off by default
   uint8_t bytes[kSettingsBytes];
   encodeSettings(s, bytes);
@@ -482,7 +482,7 @@ void test_settings_format() {
   CHECK(d.labels == LabelStyle::defaults() && d.labels.spacing == LabelSpacing::Normal);
   s.labels = {LabelSpacing::Wide};
   encodeSettings(s, bytes);
-  CHECK(bytes[4] == 15);
+  CHECK(bytes[4] == 16);
   CHECK(bytes[kLabelByte] == 2 && bytes[kLabelByte + 1] == 0 && bytes[kLabelByte + 2] == 1 &&
         bytes[kLabelByte + 3] == 0);
   back = d;
@@ -547,15 +547,15 @@ void test_settings_format() {
     f.lastTurned = Orientation::RightEdgeDown;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[4] == 15 && fb[14 + static_cast<int>(Control::RightButton)] == 8);
+    CHECK(fb[4] == 16 && fb[14 + static_cast<int>(Control::RightButton)] == 8);
     CHECK(fb[14 + static_cast<int>(Control::FloatSlot6)] == 9);
-    CHECK(fb[kSettingsBytes - 22] == 2 && fb[kSettingsBytes - 21] == 2);
+    CHECK(fb[kSettingsBytesV15 - 22] == 2 && fb[kSettingsBytesV15 - 21] == 2);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back));
     CHECK(back == f);
     for (const auto& [at, value] :
          {std::pair<size_t, uint8_t>{14 + static_cast<size_t>(Control::RightButton), kButtonActionCount},
-          {kSettingsBytes - 22, 3}, {kSettingsBytes - 21, 3}, {kSettingsBytes - 21, 0}}) {
+          {kSettingsBytesV15 - 22, 3}, {kSettingsBytesV15 - 21, 3}, {kSettingsBytesV15 - 21, 0}}) {
       uint8_t bad[kSettingsBytes];
       std::memcpy(bad, fb, sizeof(bad));
       bad[at] = value;
@@ -576,12 +576,12 @@ void test_settings_format() {
     f.buttons[static_cast<int>(Control::FloatSlot6)] = A::Light;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[kSettingsBytes - 20] == 1 && fb[kSettingsBytes - 19] == 4 && fb[kSettingsBytes - 18] == 0);
+    CHECK(fb[kSettingsBytesV15 - 20] == 1 && fb[kSettingsBytesV15 - 19] == 4 && fb[kSettingsBytesV15 - 18] == 0);
     CHECK(fb[14 + static_cast<int>(Control::FloatSlot6)] == 10);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back) && back == f);
     for (const auto& [at, value] :
-         {std::pair<size_t, uint8_t>{kSettingsBytes - 20, 2}, {kSettingsBytes - 19, 5}, {kSettingsBytes - 18, 5}}) {
+         {std::pair<size_t, uint8_t>{kSettingsBytesV15 - 20, 2}, {kSettingsBytesV15 - 19, 5}, {kSettingsBytesV15 - 18, 5}}) {
       uint8_t bad[kSettingsBytes];
       std::memcpy(bad, fb, sizeof(bad));
       bad[at] = value;
@@ -622,12 +622,12 @@ void test_settings_format() {
     f.fontFamily = FontFamily::Thin;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[kSettingsBytes - 17] == 1);
+    CHECK(fb[kSettingsBytesV15 - 17] == 1);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back) && back == f);
     uint8_t bad[kSettingsBytes];
     std::memcpy(bad, fb, sizeof(bad));
-    bad[kSettingsBytes - 17] = kFontFamilyCount;
+    bad[kSettingsBytesV15 - 17] = kFontFamilyCount;
     const uint32_t cb = crc32(bad, kSettingsBytes - 4);
     for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cb >> (8 * b));
     out = d;
@@ -665,7 +665,7 @@ void test_settings_format() {
     bl.fontFamily = FontFamily::Block;
     uint8_t bb[kSettingsBytes];
     encodeSettings(bl, bb);
-    CHECK(bb[kSettingsBytes - 17] == 3);
+    CHECK(bb[kSettingsBytesV15 - 17] == 3);
     back = d;
     CHECK(decodeSettings(bb, sizeof(bb), back) && back == bl);
     for (uint8_t k = 0; k < 3; ++k) {
@@ -673,7 +673,7 @@ void test_settings_format() {
       was.fontFamily = static_cast<FontFamily>(k);
       uint8_t wb[kSettingsBytes];
       encodeSettings(was, wb);
-      CHECK(wb[kSettingsBytes - 17] == k);
+      CHECK(wb[kSettingsBytesV15 - 17] == k);
       back = d;
       CHECK(decodeSettings(wb, sizeof(wb), back) && back == was);
     }
@@ -688,15 +688,15 @@ void test_settings_format() {
     f.border = {{8, 12, 4, 0}};
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(kSettingsBytes == 52 && fb[4] == 15);
-    CHECK(fb[kSettingsBytes - 16] == 8 && fb[kSettingsBytes - 15] == 12 && fb[kSettingsBytes - 14] == 4 &&
-          fb[kSettingsBytes - 13] == 0);
+    CHECK(kSettingsBytes == 53 && fb[4] == 16);
+    CHECK(fb[kSettingsBytesV15 - 16] == 8 && fb[kSettingsBytesV15 - 15] == 12 && fb[kSettingsBytesV15 - 14] == 4 &&
+          fb[kSettingsBytesV15 - 13] == 0);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back) && back == f && back.border.width(Edge::Bottom) == 12);
     for (const uint8_t w : {1, 2, 6, 16, 255}) {
       uint8_t bad[kSettingsBytes];
       std::memcpy(bad, fb, sizeof(bad));
-      bad[kSettingsBytes - 14] = w;
+      bad[kSettingsBytesV15 - 14] = w;
       const uint32_t cb = crc32(bad, kSettingsBytes - 4);
       for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cb >> (8 * b));
       out = d;
@@ -776,12 +776,12 @@ void test_settings_format() {
     f.developerMode = true;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[4] == 15 && fb[kSettingsBytes - 12] == 1);
+    CHECK(fb[4] == 16 && fb[kSettingsBytesV15 - 12] == 1);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back) && back == f && back.developerMode);
     uint8_t bad[kSettingsBytes];
     std::memcpy(bad, fb, sizeof(bad));
-    bad[kSettingsBytes - 12] = 2;
+    bad[kSettingsBytesV15 - 12] = 2;
     const uint32_t cb = crc32(bad, kSettingsBytes - 4);
     for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cb >> (8 * b));
     out = d;
@@ -829,15 +829,15 @@ void test_settings_format() {
     f.timeFormat = TimeFormat::TwentyFourHour;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[4] == 15 && fb[kSettingsBytes - 6] == 1);
+    CHECK(fb[4] == 16 && fb[kSettingsBytesV15 - 6] == 1);
     uint8_t sb[kSettingsBytes];
     encodeSettings(s, sb);
-    CHECK(sb[kSettingsBytes - 6] == 0);
+    CHECK(sb[kSettingsBytesV15 - 6] == 0);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back) && back == f && back.timeFormat == TimeFormat::TwentyFourHour);
     uint8_t bad[kSettingsBytes];
     std::memcpy(bad, fb, sizeof(bad));
-    bad[kSettingsBytes - 6] = 2;
+    bad[kSettingsBytesV15 - 6] = 2;
     const uint32_t cb = crc32(bad, kSettingsBytes - 4);
     for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cb >> (8 * b));
     out = d;
@@ -885,20 +885,20 @@ void test_settings_format() {
   // it; one from before it leaves the appearance as it was.
   {
     CHECK(d.appearance == Appearance::Light);
-    CHECK(kSettingsBytesV13 == 51 && kSettingsBytes == 52);
+    CHECK(kSettingsBytesV13 == 51 && kSettingsBytesV14 == 52);
     Settings f = s;
     f.appearance = Appearance::Dark;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[4] == 15 && fb[kSettingsBytes - 5] == 1);
+    CHECK(fb[4] == 16 && fb[kSettingsBytesV15 - 5] == 1);
     uint8_t sb[kSettingsBytes];
     encodeSettings(s, sb);
-    CHECK(sb[kSettingsBytes - 5] == 0);
+    CHECK(sb[kSettingsBytesV15 - 5] == 0);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back) && back == f && back.appearance == Appearance::Dark);
     uint8_t bad[kSettingsBytes];
     std::memcpy(bad, fb, sizeof(bad));
-    bad[kSettingsBytes - 5] = 2;
+    bad[kSettingsBytesV15 - 5] = 2;
     const uint32_t cb = crc32(bad, kSettingsBytes - 4);
     for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cb >> (8 * b));
     out = d;
@@ -1056,9 +1056,9 @@ void test_settings_format() {
   {
     uint8_t v14[kSettingsBytes];
     encodeSettings(s, v14);
-    asOldRecord(v14, 14, sizeof(v14), kOldShipped);
+    asOldRecord(v14, 14, kSettingsBytesV14, kOldShipped);
     out = d;
-    CHECK(decodeSettings(v14, sizeof(v14), out));
+    CHECK(decodeSettings(v14, kSettingsBytesV14, out));
     Settings want = s;
     setFloatingBarDefaults(want);
     want.buttons[0] = A::Up, want.buttons[1] = A::Down;  // kOldShipped's
@@ -1066,10 +1066,10 @@ void test_settings_format() {
     // Six slots, chosen: Home, Time, Light, Scroll, Esc, Menu. Three are
     // offered, and Keyboard tops them up to four.
     const A chosen[kControlCount] = {A::Time, A::Scroll, A::Home, A::Time, A::Light, A::Scroll, A::Esc, A::Menu, A::Down};
-    asOldRecord(v14, 14, sizeof(v14), chosen);
+    asOldRecord(v14, 14, kSettingsBytesV14, chosen);
     v14[14 + kControlCount + kLabelStyleBytes + 1] = 6;  // the bar's slot count
-    fixCrc(v14, sizeof(v14));
-    CHECK(decodeSettings(v14, sizeof(v14), out));
+    fixCrc(v14, kSettingsBytesV14);
+    CHECK(decodeSettings(v14, kSettingsBytesV14, out));
     want.buttons[0] = A::Nothing, want.buttons[1] = A::Nothing;
     const A wantSlots[kMaxFloatSlots] = {A::Home, A::Light, A::Menu, A::Keyboard, A::FullRefresh, A::Home};
     for (int k = 0; k < kMaxFloatSlots; ++k) want.buttons[static_cast<int>(floatSlot(k))] = wantSlots[k];
@@ -1077,11 +1077,11 @@ void test_settings_format() {
     CHECK(out == want);
     // The 5-way Nav (layout 1) with its shipped Menu, Keyboard, Esc, Time:
     // the defaults, whatever the bar's slots held.
-    v14[kSettingsBytes - 11] = 1;
+    v14[kSettingsBytesV14 - 11] = 1;
     const A nav[kOldNavSlots] = {A::Menu, A::Keyboard, A::Esc, A::Time};
-    for (int k = 0; k < kOldNavSlots; ++k) v14[kSettingsBytes - 10 + k] = static_cast<uint8_t>(nav[k]);
-    fixCrc(v14, sizeof(v14));
-    CHECK(decodeSettings(v14, sizeof(v14), out));
+    for (int k = 0; k < kOldNavSlots; ++k) v14[kSettingsBytesV14 - 10 + k] = static_cast<uint8_t>(nav[k]);
+    fixCrc(v14, kSettingsBytesV14);
+    CHECK(decodeSettings(v14, kSettingsBytesV14, out));
     want.buttons[0] = A::Nothing, want.buttons[1] = A::Nothing;
     setFloatingBarDefaults(want);
     CHECK(out == want);
@@ -7856,6 +7856,7 @@ void test_scroll_bar_style() {
 #include "test_ui_border.h"
 #include "test_ui_reader.h"
 #include "test_ui_reader_pictures.h"
+#include "test_ui_sleep_screen.h"
 #include "test_ui_datebook.h"
 #include "test_ui_clock_format.h"
 #include "test_ui_reader_book.h"
@@ -7924,6 +7925,7 @@ int main(int argc, char** argv) {
     test_reader_cover_pictures();
     test_reader_cover_failures();
     test_reader_covers_model();
+    test_sleep_screen_book_cover();
     test_reader_empty_and_broken();
     test_reader_black_border();
     test_reader_full_screen();
@@ -8090,6 +8092,9 @@ int main(int argc, char** argv) {
   test_reader_cover_pictures();
   test_reader_cover_failures();
   test_reader_covers_model();
+  test_sleep_screen_setting();
+  test_sleep_screen_pictures();
+  test_sleep_screen_book_cover();
   test_reader_empty_and_broken();
   test_reader_black_border();
   test_reader_full_screen();

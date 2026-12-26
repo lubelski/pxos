@@ -868,10 +868,12 @@ Left out:
 
 The sleep screen is a picture that fills the whole 480 x 800 panel in
 black and white, with no text over it and no black border drawn over it,
-drawn with a full refresh. PxOS has no sleep picture; its sleep screen is
-its own.
+drawn with a full refresh. They are shared with PxOS
+(`src/picture/sleep_pictures.h`), whose sleep screen shows them when
+Preferences > Display > Sleep screen is Pictures, or Book cover with no
+cover to show ([power.md](power.md#the-sleep-screen)).
 
-- **The set.** Six are built in (`src/wx/sleep_pictures.cpp`), listed in
+- **The set.** Six are built in (`src/picture/sleep_pictures.cpp`), listed in
   this order:
   - Great Wave: Hokusai's Great Wave off Kanagawa (about 1830 to 1832),
     the crest with Fuji under it.
@@ -887,7 +889,7 @@ its own.
 
   The patterns are drawn by code, a test for each pixel, and cost no flash.
   The art is public domain, from reproductions Wikimedia Commons marks so;
-  `src/wx/pictures/SOURCES.md` gives each one's title, maker, year, page
+  `src/picture/sleep/SOURCES.md` gives each one's title, maker, year, page
   and licence, and what was tried and dropped. Woodblock prints and pen
   drawings came through 1 bit well; engravings did not, since their fine
   hatching averages to gray at this size and dithers to noise.
@@ -910,8 +912,8 @@ its own.
   `sleep_picture`: the picture's key (`great-wave`, ...) or `shuffle`, as
   bytes. PxOS never reads that namespace. It is written only when the
   choice changes, never at a sleep.
-- **What a picture is.** Anything behind `wx::SleepPicture`
-  (`src/wx/sleep_pictures.h`): a key, a name, and `draw()`, which fills a
+- **What a picture is.** Anything behind `picture::SleepPicture`
+  (`src/picture/sleep_pictures.h`): a key, a name, and `draw()`, which fills a
   480 x 800 surface in black and white. The owner's own pictures from the
   microSD card are planned for later ("soon but not yet"); each would be
   one more `SleepPicture`, read from the card.
@@ -969,7 +971,7 @@ The log: `wx: light set on=1 brightness=3 warmth=Neutral why=menu` (or
 chosen="5"`, and the board's line, PxOS's under WxOS's prefix:
 `wx: light on=1 brightness=3 warmth=3 cool_duty=184 warm_duty=184
 full=1023 permille=360 ok=1 why=change` (or `boot`, `wake`); `wx: light
-off why=sleep`; `wx: settings saved record=loaded bytes=52 ok=1 light
+off why=sleep`; `wx: settings saved record=loaded bytes=53 ok=1 light
 on=1 brightness=3 warmth=3`.
 
 ## Dark mode
@@ -1007,7 +1009,7 @@ status line, in one place, draws the white line, and draws the border. No
 other part of the shell changes, and Light draws exactly as before.
 
 The log: `wx: appearance dark why=menu` (or `light`, or `why=settings` at
-boot), `wx: settings saved record=loaded bytes=52 ok=1 appearance=dark`.
+boot), `wx: settings saved record=loaded bytes=53 ok=1 appearance=dark`.
 
 How the two were checked: `test_wx` (`test_light_menu`, `test_dark_mode`)
 taps through the menus, and checks that each dark screen is its light one
@@ -1066,7 +1068,7 @@ and dark mode are shared, kept in PxOS's settings record in NVS, namespace
 `src/main.cpp` now reads and writes through too), in PxOS's format,
 encoded by PxOS's own `encodeSettings()`. When one of them changes,
 `storeSettings()` in `wx_main.cpp` reads the record again, replaces that
-one setting, and writes the whole record back, 52 bytes, as PxOS's
+one setting, and writes the whole record back, 53 bytes, as PxOS's
 `saveSettings()` would. So the other settings in it come back as they
 were, and PxOS, flashed back, finds what WxOS chose. With no record yet, it
 writes PxOS's defaults with that setting, which PxOS loads as it loads no
@@ -1080,7 +1082,7 @@ when a record changes ([The data partition](#the-data-partition)).
 The log: `wx: settings read=loaded|missing|unreadable bytes=N border
 top=... bottom=... left=... right=...` at boot; `wx: black_border top=...
 area=X,Y,WxH rows=N why=settings|menu` when the layout changes; `wx:
-screen edge=Top chosen="8 px"`; `wx: settings saved record=loaded bytes=52
+screen edge=Top chosen="8 px"`; `wx: settings saved record=loaded bytes=53
 ok=1 border ...`.
 
 How it was checked: `test_wx` (`test_screen_edges`, `test_device_menu`)

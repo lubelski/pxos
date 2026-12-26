@@ -10,7 +10,7 @@ namespace ui {
 namespace {
 
 constexpr uint8_t kMagic[4] = {'X', '4', 'O', 'S'};
-constexpr uint8_t kFormatVersion = 15;
+constexpr uint8_t kFormatVersion = 16;
 
 uint32_t crc32(const uint8_t* p, size_t n) {
   uint32_t c = 0xFFFFFFFFu;
@@ -102,6 +102,12 @@ const char* buttonActionName(ButtonAction a) {
 }
 
 const char* appearanceName(Appearance a) { return a == Appearance::Dark ? "Dark" : "Light"; }
+
+const char* const kSleepScreenNames[kSleepScreenCount] = {"Text", "Pictures", "Book cover"};
+const char* sleepScreenName(SleepScreen s) {
+  const int i = static_cast<int>(s);
+  return i >= 0 && i < kSleepScreenCount ? kSleepScreenNames[i] : "?";
+}
 
 const char* lightBrightnessName(int step) { return step >= 0 && step < kLightSteps ? kBrightnessNames[step] : "?"; }
 const char* lightWarmthName(int step) { return step >= 0 && step < kLightSteps ? kWarmthNames[step] : "?"; }
@@ -254,6 +260,7 @@ Settings Settings::defaults() {
   s.developerMode = false;
   s.timeFormat = TimeFormat::TwelveHour;
   s.appearance = Appearance::Light;
+  s.sleepScreen = SleepScreen::Text;
   return s;
 }
 
@@ -265,7 +272,7 @@ bool Settings::operator==(const Settings& o) const {
          keyboardLayout == o.keyboardLayout && orientation == o.orientation && lastTurned == o.lastTurned &&
          lightOn == o.lightOn && lightBrightness == o.lightBrightness && lightWarmth == o.lightWarmth &&
          fontFamily == o.fontFamily && border == o.border && developerMode == o.developerMode &&
-         timeFormat == o.timeFormat && appearance == o.appearance;
+         timeFormat == o.timeFormat && appearance == o.appearance && sleepScreen == o.sleepScreen;
 }
 
 void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]) {
@@ -298,6 +305,7 @@ void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]) {
   for (int k = 0; k < 1 + kOldNavSlots; ++k) out[i++] = 0;
   out[i++] = static_cast<uint8_t>(s.timeFormat);
   out[i++] = static_cast<uint8_t>(s.appearance);
+  out[i++] = static_cast<uint8_t>(s.sleepScreen);
   const uint32_t crc = crc32(out, i);
   for (int b = 0; b < 4; ++b) out[i++] = static_cast<uint8_t>(crc >> (8 * b));
 }
@@ -372,7 +380,8 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
   const bool v2 = version == 2 && len == kSettingsBytesV2;
   const bool v3 = version == 3 && len == kSettingsBytesV3;
   const bool v4 = version == 4 && len == kSettingsBytesV4;
-  const bool v15 = version == kFormatVersion && len == kSettingsBytes;  // v14's bytes, read anew
+  const bool v16 = version == kFormatVersion && len == kSettingsBytes;
+  const bool v15 = (version == 15 && len == kSettingsBytesV15) || v16;  // v14's bytes, read anew; v16 is v15 and one byte
   const bool v14 = (version == 14 && len == kSettingsBytesV14) || v15;
   const bool v13 = (version == 13 && len == kSettingsBytesV13) || v14;  // v14 is v13 and one byte
   const bool v12 = (version == 12 && len == kSettingsBytesV12) || v13;  // v13 is v12 and one byte
@@ -509,6 +518,10 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
     if (in[i] >= kAppearanceCount) return false;
     s.appearance = static_cast<Appearance>(in[i++]);
   }
+  if (v16) {
+    if (in[i] >= kSleepScreenCount) return false;
+    s.sleepScreen = static_cast<SleepScreen>(in[i++]);
+  }
   if (!v15) fromOldControls(s, old, oldBarSlots, oldLayout);
   const DateTime t = fromSeconds(s.clockSeconds);
   if (t.year < kMinYear || t.year > kMaxYear) return false;
@@ -545,6 +558,8 @@ constexpr const char* kBorderKeys[kEdgeCount] = {"black-border-top", "black-bord
 constexpr const char* kTimeFormatKey = "time-format";
 // Preferences > Display's appearance.
 constexpr const char* kAppearanceKey = "appearance";
+// Preferences > Display's sleep screen.
+constexpr const char* kSleepScreenKey = "sleep-screen";
 int borderKey(std::string_view key) {
   for (int e = 0; e < kEdgeCount; ++e)
     if (key == kBorderKeys[e]) return e;
@@ -582,6 +597,7 @@ std::string settingsText(const Settings& s) {
     line(kBorderKeys[e], kBorderWidthNames[std::max(0, borderChoice(s.border.px[e]))]);
   line(kTimeFormatKey, timeFormatName(s.timeFormat));
   line(kAppearanceKey, appearanceName(s.appearance));
+  line(kSleepScreenKey, sleepScreenName(s.sleepScreen));
   return out;
 }
 
@@ -638,6 +654,9 @@ bool applySettingsText(const char* p, size_t n, Settings& s) {
     } else if (key == kAppearanceKey) {
       for (int k = 0; k < kAppearanceCount; ++k)
         if (value == appearanceName(static_cast<Appearance>(k))) out.appearance = static_cast<Appearance>(k);
+    } else if (key == kSleepScreenKey) {
+      for (int k = 0; k < kSleepScreenCount; ++k)
+        if (value == kSleepScreenNames[k]) out.sleepScreen = static_cast<SleepScreen>(k);
     } else if (key == "orientation") {
       for (int k = 0; k < kOrientationCount; ++k)
         if (value == orientationName(static_cast<Orientation>(k))) setOrientation(out, static_cast<Orientation>(k));

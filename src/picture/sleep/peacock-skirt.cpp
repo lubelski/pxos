@@ -1,10 +1,10 @@
-// WxOS sleep picture "peacock-skirt" (src/wx/pictures/SOURCES.md): 480 x 800, 1 bit,
+// Sleep picture "peacock-skirt" (src/picture/sleep/SOURCES.md): 480 x 800, 1 bit,
 // rows top to bottom, 60 bytes a row, the leftmost pixel in the high bit,
 // 1 for black. Generated; do not edit. Made with:
 //   scripts/sleep_picture.py The_Peacock_Skirt_-_Aubrey_Beardsley.jpg peacock-skirt --box 0.1,0.032,0.77 --levels 0,240
 #include <cstdint>
 
-namespace wx::pictures {
+namespace picture::art {
 
 extern const uint8_t kPicturePeacockSkirt[48000];
 const uint8_t kPicturePeacockSkirt[48000] = {
@@ -2410,4 +2410,4 @@ const uint8_t kPicturePeacockSkirt[48000] = {
   0xfd,0xff,0xfe,0xdf,0x7b,0x7d,0xbe,0xdd,0xef,0xbf,0x7d,0xfd,0x3f,0xbd,0xcb,0x7b,0x00,0x00,0x00,0x00,
 };
 
-}  // namespace wx::pictures
+}  // namespace picture::art

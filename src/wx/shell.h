@@ -17,7 +17,7 @@
 // in the area's coordinates, a contact on the border where the area meets
 // it. The device's menu, opened by a tap on the status line, sets the
 // frontlight, dark mode, the border and the sleep picture
-// (sleep_pictures.h). Pure C++.
+// (src/picture/sleep_pictures.h). Pure C++.
 #pragma once
 
 #include <cstdint>
@@ -36,10 +36,12 @@
 #include "keyboard.h"
 #include "menu.h"
 #include "parts.h"
-#include "sleep_pictures.h"
+#include "../picture/sleep_pictures.h"
 #include "thumbnail.h"
 
 namespace wx {
+
+using picture::SleepPicture;
 
 // What a card is in memory (docs/wxos.md, "Not known until tried"): the
 // app and its place, as PxOS's saveAppState() keeps an app's place when it
@@ -142,7 +144,7 @@ class Shell {
   bool asleep() const { return asleep_; }
 
   // The sleep picture: kShuffle, a different one each sleep, or a picture's
-  // key (sleep_pictures.h). setSleepPicture() takes what the glue stored;
+  // key (src/picture/sleep_pictures.h). setSleepPicture() takes what the glue stored;
   // a key this build does not have is Shuffle. `why` for the log.
   static constexpr const char* kShuffle = "shuffle";
   void setSleepPicture(const std::string& choice, const char* why);

@@ -14,6 +14,6 @@
 0:WAIT:^ui: toggle name=clock on=1$
 0:WAIT:^ui: time_format 24-hour why=preferences$
 0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none refresh=fast n=5 
-0:WAIT:^ui: settings saved bytes=52 ok=1$
+0:WAIT:^ui: settings saved bytes=53 ok=1$
 0:SHOT:prefs-general-24-hour.png
 0:QUIT

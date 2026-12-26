@@ -505,30 +505,18 @@ void Shell::sleep(int lowBattery) {
 // The chosen picture; for Shuffle, one of the others at random, never the
 // one the last sleep showed. Not kept across a deep sleep's boot.
 const SleepPicture* Shell::pickSleepPicture() {
-  const std::vector<const SleepPicture*>& all = builtInSleepPictures();
-  if (const SleepPicture* p = findSleepPicture(sleepChoice_.c_str())) return p;
-  if (all.empty()) return nullptr;
-  int last = -1;
-  for (size_t i = 0; i < all.size(); ++i)
-    if (all[i] == sleepShown_) last = static_cast<int>(i);
-  const int n = static_cast<int>(all.size()) - (last >= 0 && all.size() > 1 ? 1 : 0);
-  // xorshift32: enough to look unplanned from one sleep to the next.
-  shuffle_ ^= shuffle_ << 13;
-  shuffle_ ^= shuffle_ >> 17;
-  shuffle_ ^= shuffle_ << 5;
-  int k = static_cast<int>(shuffle_ % static_cast<uint32_t>(n));
-  if (last >= 0 && all.size() > 1 && k >= last) ++k;
-  return all[static_cast<size_t>(k)];
+  if (const SleepPicture* p = picture::findSleepPicture(sleepChoice_.c_str())) return p;
+  return picture::shuffledSleepPicture(shuffle_, sleepShown_);
 }
 
 void Shell::setSleepPicture(const std::string& choice, const char* why) {
-  const bool known = choice == kShuffle || findSleepPicture(choice.c_str());
+  const bool known = choice == kShuffle || picture::findSleepPicture(choice.c_str());
   sleepChoice_ = known ? choice : kShuffle;
   log("wx: sleep_picture choice=%s why=%s%s", sleepChoice_.c_str(), why, known ? "" : " unknown=1");
 }
 
 std::string Shell::sleepChoiceName() const {
-  const SleepPicture* p = findSleepPicture(sleepChoice_.c_str());
+  const SleepPicture* p = picture::findSleepPicture(sleepChoice_.c_str());
   return p ? p->name() : "Shuffle";
 }
 
@@ -1279,7 +1267,7 @@ void Shell::openSleepPictureLayer() {
   std::vector<MenuItem> items;
   items.push_back({"Shuffle"});
   int marked = 0;
-  for (const SleepPicture* p : builtInSleepPictures()) {
+  for (const SleepPicture* p : picture::builtInSleepPictures()) {
     if (sleepChoice_ == p->key()) marked = static_cast<int>(items.size());
     items.push_back({p->name()});
   }
@@ -1373,7 +1361,7 @@ bool Shell::chooseDevice(int layer, int kind, int row) {
   }
   if (kind == kSleepPictureLayer) {
     // Closes the menu as any choice does; nothing on screen changes.
-    const std::vector<const SleepPicture*>& all = builtInSleepPictures();
+    const std::vector<const SleepPicture*>& all = picture::builtInSleepPictures();
     const std::string choice = row == 0 ? kShuffle : all[static_cast<size_t>(row - 1)]->key();
     menu_.close();
     log("wx: sleep_picture chosen=\"%s\"", row == 0 ? "Shuffle" : all[static_cast<size_t>(row - 1)]->name());

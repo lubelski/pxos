@@ -1,0 +1,110 @@
+// The sleep screen's choice, Preferences > Display > Sleep screen
+// (docs/power.md#the-sleep-screen): Text, drawn by drawSleep() in app.cpp;
+// Pictures, one of the sleep pictures WxOS shows (src/picture/
+// sleep_pictures.h), a different one at each sleep; or Book cover, the cover
+// of the book last open in the Reader, the whole screen in 1 bit, with no
+// text over it.
+//
+// The sleep screen is drawn just before the card powers down, with the card
+// copy perhaps holding its lock, so nothing is read from the card at a
+// sleep: the cover is made beforehand, on the App's tick, and held in bulk
+// memory (48,000 bytes) until the book last open changes or Book cover is
+// no longer chosen. A sleep before it is made, or with no cover to make,
+// shows a picture.
+#include <cstdio>
+#include <utility>
+
+#include "../picture/draw.h"
+#include "app.h"
+
+namespace ui {
+
+const char* App::sleepScreenKey(SleepScreen s) {
+  switch (s) {
+    case SleepScreen::Text:
+      return "text";
+    case SleepScreen::Pictures:
+      return "pictures";
+    case SleepScreen::BookCover:
+      return "book_cover";
+  }
+  return "?";
+}
+
+void App::dropSleepCover(const char* why) {
+  if (sleepCoverKey_ != 0)
+    log("ui: sleep_cover drop book=%08lx why=%s", static_cast<unsigned long>(sleepCoverKey_), why);
+  sleepCover_ = {};
+  sleepCoverKey_ = 0;
+  sleepCoverTried_ = 0;
+}
+
+void App::sleepCoverTick() {
+  if (settings_.sleepScreen != SleepScreen::BookCover || asleep_) return;
+  const uint32_t want = readerLastBook();
+  if (want == 0 || want == sleepCoverKey_ || want == sleepCoverTried_) return;
+  // Not while the Reader waits for the card to list or reopen its books:
+  // that comes first.
+  if (!books_ || !books_->ready() || (screen_ == Screen::Reader && readerWaiting_)) return;
+  if (sleepCoverKey_ != 0) dropSleepCover("book");
+  sleepCoverTried_ = want;
+  readReaderFiles();  // the titles, with each book's file's name
+  ReaderShelfBook b;
+  if (!readerFindBook(want, b)) {
+    log("ui: sleep_cover book=%08lx is=missing", static_cast<unsigned long>(want));
+    return;
+  }
+  picture::Bitmap pic;
+  const CoverMade m = readOrMakeCover(*books_, b.file, want, kScreenW, kScreenH, pic);
+  const bool held = m.is == CoverMade::Is::Made || m.is == CoverMade::Is::Cached || m.is == CoverMade::Is::NotSaved;
+  if (held) {
+    sleepCover_ = std::move(pic);
+    sleepCoverKey_ = want;
+  }
+  log("ui: sleep_cover book=%08lx is=%s source=%s format=%s result=%s size=%dx%d shrink=%d bytes=%lu ms=%lu",
+      static_cast<unsigned long>(want), coverMadeName(m.is), m.source, picture::formatName(m.format),
+      picture::resultName(m.result), m.info.width, m.info.height, m.info.shrink, static_cast<unsigned long>(m.bytes),
+      static_cast<unsigned long>(m.ms));
+}
+
+void App::chooseSleepScreen() {
+  sleepShows_ = SleepShows::Text;
+  const SleepScreen choice = settings_.sleepScreen;
+  const char* why = "chosen";
+  if (sleepLowBattery_ && choice != SleepScreen::Text) {
+    why = "low_battery";  // what to do about it is said in words
+  } else if (choice == SleepScreen::BookCover && sleepCoverKey_ != 0 && sleepCoverKey_ == readerLastBook()) {
+    sleepShows_ = SleepShows::Cover;
+  } else if (choice != SleepScreen::Text) {
+    if (choice == SleepScreen::BookCover) why = readerLastBook() == 0 ? "no_book" : "no_cover";
+    // A deep sleep's wake is a boot: the clock makes the first picture
+    // after one other than the last boot's first.
+    if (sleepShuffle_ == 0) sleepShuffle_ = static_cast<uint32_t>(sleepClock_) * 2654435761u | 1u;
+    sleepPicture_ = picture::shuffledSleepPicture(sleepShuffle_, sleepPicture_);
+    if (sleepPicture_) sleepShows_ = SleepShows::Picture;
+  }
+  const char* shows = sleepShows_ == SleepShows::Cover ? "cover" : sleepShows_ == SleepShows::Picture ? "picture" : "text";
+  char what[48] = "";
+  if (sleepShows_ == SleepShows::Picture) std::snprintf(what, sizeof(what), " picture=%s", sleepPicture_->key());
+  if (sleepShows_ == SleepShows::Cover)
+    std::snprintf(what, sizeof(what), " book=%08lx", static_cast<unsigned long>(sleepCoverKey_));
+  log("ui: sleep_screen shows=%s choice=%s why=%s%s", shows, sleepScreenKey(choice), why, what);
+}
+
+// The picture or the cover, upright on the whole panel whatever the
+// orientation: each is 480 x 800, made for the panel held upright. Drawn
+// the same in Dark: the sleep screen is never turned over.
+void App::drawSleepPicture(Surface& s) const {
+  s.setOrientation(Orientation::Upright);
+  s.setShiftX(0);
+  s.setShiftY(0);
+  s.clearClip();
+  if (sleepShows_ == SleepShows::Cover) {
+    s.clear(kWhite);
+    picture::draw(s, sleepCover_, 0, 0, false);
+  } else if (sleepPicture_) {
+    sleepPicture_->draw(s);
+  }
+}
+
+}  // namespace ui

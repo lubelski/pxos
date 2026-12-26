@@ -16,5 +16,5 @@ c++ -std=c++20 -Os -Wall -Wextra -Werror -Ithird_party/lua -o "$OUT/bench_draw" 
   src/store/collection.cpp src/store/card_copy.cpp src/store/bench.cpp src/store/snapshot.cpp src/store/import.cpp \
   src/store/backups.cpp src/store/categories.cpp src/store/card_records.cpp src/store/outside.cpp \
   src/wx/shell.cpp src/wx/menu.cpp src/wx/parts.cpp src/wx/keyboard.cpp src/wx/dialog.cpp src/wx/thumbnail.cpp \
-  src/wx/sleep_pictures.cpp src/wx/pictures/*.cpp src/ui/splash.cpp .pio/lua/libpxos_lua.a
+  src/picture/sleep_pictures.cpp src/picture/sleep/*.cpp src/ui/splash.cpp .pio/lua/libpxos_lua.a
 "$OUT/bench_draw"

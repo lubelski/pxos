@@ -181,6 +181,17 @@ enum class Appearance : uint8_t { Light, Dark };
 constexpr int kAppearanceCount = 2;
 const char* appearanceName(Appearance a);  // "Light", "Dark"
 
+// Preferences > Display > Sleep screen: what the panel shows while the
+// device sleeps (docs/power.md#the-sleep-screen). Text, the date and the
+// battery white on black, as it has always been; Pictures, one of the
+// sleep pictures (src/picture/sleep_pictures.h) at each sleep; or Book
+// cover, the cover of the book last open in the Reader, a picture when
+// there is none. The values are stored.
+enum class SleepScreen : uint8_t { Text, Pictures, BookCover };
+constexpr int kSleepScreenCount = 3;
+const char* sleepScreenName(SleepScreen s);  // "Text", "Pictures", "Book cover"
+extern const char* const kSleepScreenNames[kSleepScreenCount];
+
 struct Settings {
   int64_t clockSeconds;     // the clock when it was last set (see clock.h)
   uint8_t autoSleepMinutes;  // one of kAutoSleepChoices
@@ -214,6 +225,8 @@ struct Settings {
   TimeFormat timeFormat;
   // Preferences > Display > Appearance. Light by default.
   Appearance appearance;
+  // Preferences > Display > Sleep screen. Text by default.
+  SleepScreen sleepScreen;
 
   static Settings defaults();
   // Side buttons Page up and Page down; the floating bar's slots Menu,
@@ -257,6 +270,8 @@ Orientation rotated(const Settings& s);
 constexpr int64_t kDefaultClockSeconds = toSeconds({2026, 11, 29, 9, 41, 0});
 
 // Stored form: "X4OS", format version, fields, then a CRC-32 of the rest.
+// Version 16 adds one byte at the end: the sleep screen, Text (0),
+// Pictures (1) or Book cover (2). Older records load Text.
 // Version 15 has version 14's bytes, read anew for the floating bar
 // (docs/without-the-device-bar.md): the six bar slots' bytes are the
 // floating bar's slots, the slot count its count, the bottom button's byte
@@ -330,7 +345,9 @@ constexpr int kOldNavSlots = 4;
 constexpr size_t kSettingsBytesV12 = kSettingsBytesV11 + 1 + kOldNavSlots;
 constexpr size_t kSettingsBytesV13 = kSettingsBytesV12 + 1;
 constexpr size_t kSettingsBytesV14 = kSettingsBytesV13 + 1;
-constexpr size_t kSettingsBytes = kSettingsBytesV14;  // version 15: version 14's length
+constexpr size_t kSettingsBytesV15 = kSettingsBytesV14;  // version 15: version 14's length
+constexpr size_t kSettingsBytesV16 = kSettingsBytesV15 + 1;
+constexpr size_t kSettingsBytes = kSettingsBytesV16;
 void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]);
 // False, leaving `out` unchanged, when the bytes are short, damaged, of an
 // unknown format version, or hold a value out of range.
@@ -362,6 +379,8 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out);
 //                           and leaves the clock as it was)
 //   appearance: Light      (or Dark; a snapshot from before it has none,
 //                           and leaves the appearance as it was)
+//   sleep-screen: Text     (or Pictures, Book cover; a snapshot from
+//                           before it has none, and leaves it as it was)
 // The clock is left out: a restore does not set it back.
 // Each app's own preferences follow, one "<app>-<key>: <choice>" line each
 // (app_prefs.h, appPrefsText).

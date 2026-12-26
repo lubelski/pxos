@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Make a WxOS sleep picture (docs/wxos.md, "Sleep") from a source image: crop
+"""Make a sleep picture (docs/wxos.md, "Sleep pictures") from a source image: crop
 it to the panel's 3:5, scale it to 480 x 800, set its levels, and dither it to
-1 bit. Writes, into OUT_DIR (src/wx/pictures/ by default):
+1 bit. Writes, into OUT_DIR (src/picture/sleep/ by default):
 
-  KEY.cpp  the picture as WxOS stores it: 48,000 bytes, rows top to bottom,
+  KEY.cpp  the picture as it is stored: 48,000 bytes, rows top to bottom,
            60 bytes a row, the leftmost pixel in the byte's high bit, 1 for
-           black. src/wx/sleep_pictures.cpp lists it by its array's name,
+           black. src/picture/sleep_pictures.cpp lists it by its array's name,
            kPicture followed by KEY in camel case ("great-wave":
            kPictureGreatWave).
   KEY.png  the same pixels as a 1-bit PNG, for looking at.
@@ -179,20 +179,20 @@ def array_name(key):
 def write_cpp(path, key, bits, made_with):
     name = array_name(key)
     lines = [
-        "// WxOS sleep picture \"%s\" (src/wx/pictures/SOURCES.md): 480 x 800, 1 bit," % key,
+        "// Sleep picture \"%s\" (src/picture/sleep/SOURCES.md): 480 x 800, 1 bit," % key,
         "// rows top to bottom, 60 bytes a row, the leftmost pixel in the high bit,",
         "// 1 for black. Generated; do not edit. Made with:",
         "//   " + made_with,
         "#include <cstdint>",
         "",
-        "namespace wx::pictures {",
+        "namespace picture::art {",
         "",
         "extern const uint8_t %s[%d];" % (name, len(bits)),
         "const uint8_t %s[%d] = {" % (name, len(bits)),
     ]
     for i in range(0, len(bits), 20):
         lines.append("  " + ",".join("0x%02x" % b for b in bits[i:i + 20]) + ",")
-    lines += ["};", "", "}  // namespace wx::pictures", ""]
+    lines += ["};", "", "}  // namespace picture::art", ""]
     with open(path, "w") as f:
         f.write("\n".join(lines))
 
@@ -213,7 +213,7 @@ def main():
     ap.add_argument("--gamma", type=float, default=1.0)
     ap.add_argument("--dither", choices=["atkinson", "floyd"], default="atkinson")
     ap.add_argument("--out-dir", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src",
-                                                      "wx", "pictures"))
+                                                      "picture", "sleep"))
     a = ap.parse_args()
     if not a.key.replace("-", "").isalnum() or a.key != a.key.lower():
         sys.exit("sleep_picture.py: a key is lower case letters, digits and hyphens")

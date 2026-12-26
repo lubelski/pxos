@@ -392,32 +392,47 @@ Refresh App::readerTick() {
   return Refresh::Fast;
 }
 
-bool App::readerReopenBook() {
+uint32_t App::readerLastBook() const {
+  if (rd_ && rd_->open) return rd_->current.key;
+  return readerState_ < 0 ? 0 : appPrefs_.get(readerState_, stateBook(0));
+}
+
+bool App::readerFindBook(uint32_t key, ReaderShelfBook& b) {
   ReaderData& r = reader();
-  ReaderShelfBook b;
-  b.key = readerReopenKey_;
+  b = {};
+  b.key = key;
+  if (!books_) return false;
   // Its file's name is kept with its title, if the library ever listed it;
   // if not, the names on the card are gone through.
-  const auto known = r.titles.find(b.key);
+  const auto known = r.titles.find(key);
   if (known != r.titles.end() && !known->second.file.empty()) {
     const std::unique_ptr<book::Source> src = books_->open(known->second.file);
-    if (src && readerBookKey(known->second.file, src->size()) == b.key) b.file = known->second.file;
-    if (src) b.size = src->size();
+    if (src && readerBookKey(known->second.file, src->size()) == key) {
+      b.file = known->second.file;
+      b.size = src->size();
+    }
   }
   if (b.file.empty()) {
     std::vector<book::BookFile> files;
     books_->list(files);
     for (const book::BookFile& f : files)
-      if (readerBookKey(f.name, f.size) == b.key) {
+      if (readerBookKey(f.name, f.size) == key) {
         b.file = f.name;
         b.size = f.size;
         break;
       }
   }
-  if (b.file.empty()) {
-    log("ui: reader reopen book=%08lx missing", static_cast<unsigned long>(b.key));
+  return !b.file.empty();
+}
+
+bool App::readerReopenBook() {
+  ReaderData& r = reader();
+  ReaderShelfBook b;
+  if (!readerFindBook(readerReopenKey_, b)) {
+    log("ui: reader reopen book=%08lx missing", static_cast<unsigned long>(readerReopenKey_));
     return false;
   }
+  const auto known = r.titles.find(b.key);
   if (known != r.titles.end()) {
     b.title = known->second.title;
     b.author = known->second.author;

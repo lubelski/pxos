@@ -94,6 +94,18 @@ it and a tap goes to what is drawn where it lands.
   changes nothing there; it is not drawn over it.
 - **The timer's blink** inverts the screen; the border stays black.
 
+## Sleep screen
+
+Display's second line, under Appearance: Sleep screen, a picker of Text
+(the default), Pictures and Book cover, for what the panel shows while the
+device sleeps. [power.md](power.md#the-sleep-screen) says what each draws
+and when the cover is made. It is a picker on its label's line, as
+Appearance's toggle is on its own, so the panel stays one page upright in
+every font: as a stacked row (its label over its box) it ran 8 to 28 px
+past the window. It is stored: format 16 adds a byte at the record's end
+(53 bytes), and an older record loads Text. A snapshot's settings have
+`sleep-screen: Text`, `Pictures` or `Book cover`.
+
 ## Appearance
 
 The X4 Pro's frontlight has warmth, so the device gets used in the dark,
@@ -144,7 +156,8 @@ Checked in the host tests and the simulator only, not yet on the device.
   ([reader.md](reader.md#a-dark-page)).
 - **Gray4** turns each of its four levels to its mirror: black and white
   swap, and so do dark and light gray.
-- **Not changed:** the sleep screen, already white on black, and the
+- **Not changed:** the sleep screen, already white on black (or a
+  picture, which is drawn as itself), and the
   splash and the Drive image's screens, which draw before or without the
   App. The timer's blink still turns the whole screen over.
 - **It is stored** with the other settings: format 14 adds a byte at the

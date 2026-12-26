@@ -1,10 +1,10 @@
-// WxOS sleep picture "great-wave" (src/wx/pictures/SOURCES.md): 480 x 800, 1 bit,
+// Sleep picture "great-wave" (src/picture/sleep/SOURCES.md): 480 x 800, 1 bit,
 // rows top to bottom, 60 bytes a row, the leftmost pixel in the high bit,
 // 1 for black. Generated; do not edit. Made with:
 //   scripts/sleep_picture.py Tsunami_by_hokusai_19th_century.jpg great-wave --box 0.28,0,0.4 --levels 10,215
 #include <cstdint>
 
-namespace wx::pictures {
+namespace picture::art {
 
 extern const uint8_t kPictureGreatWave[48000];
 const uint8_t kPictureGreatWave[48000] = {
@@ -2410,4 +2410,4 @@ const uint8_t kPictureGreatWave[48000] = {
   0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
 };
 
-}  // namespace wx::pictures
+}  // namespace picture::art

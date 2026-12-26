@@ -573,6 +573,12 @@ into the new controls:
 - The clock, auto-sleep (then called auto-off) and label style load as
   stored. An auto-off of 3 minutes, no longer a choice, loads as 5.
 
+Format 16 (53 bytes, 2026-12-26) is format 15 with one byte at the end:
+the sleep screen, Text (0), Pictures (1) or Book cover (2)
+([power.md](power.md#the-sleep-screen)). A format 15 or older record loads
+Text; firmware from before format 16 refuses a format 16 record and starts
+from the defaults.
+
 Format 15 (52 bytes, 2026-12-25) keeps format 14's length and reads its
 bytes anew for the floating bar: where the bar's slots were, the floating
 bar's six; where the slot count was, the floating bar's (4 to 6); the

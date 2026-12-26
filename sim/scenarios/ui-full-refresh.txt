@@ -15,7 +15,7 @@
 700:TAP:123,346
 0:WAIT:^ui: popup choose="Full refresh"
 0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=6 
-0:WAIT:^ui: settings saved bytes=52 ok=1
+0:WAIT:^ui: settings saved bytes=53 ok=1
 0:SHOT:prefs-buttons-full-refresh.png
 # The long memo, three pages.
 700:HOME
