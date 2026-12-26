@@ -112,8 +112,9 @@ Checked in the host tests and the simulator only, not yet on the device.
   refresh, so the panel leaves no ghost of the other appearance. A restore
   that changes it does the same.
 - **The app area is white on black.** Everything, including the keyboard's
-  strip turned, is light on black. The floating bar turns over with it:
-  black on white.
+  strip turned, is light on black. The floating bar is white on black in
+  either appearance; Dark, a 1 px white border sets it off from the screen
+  (owner, 2026-12-25).
 - **Icons and the keyboard** look as they do with their pixels turned over.
 - **The title tab** has no box: its title (the time, the app's name, "5
   Dec") is plain white on black, as the rest of the row. The rule under

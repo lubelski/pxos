@@ -3750,7 +3750,8 @@ Rect App::draw(Surface& s, uint32_t nowMs, bool keepUnchanged) const {
   s.setShiftX(0);
   s.setShiftY(0);
   // Dark: everything drawn turned over, in one place, so each app draws as
-  // it always has; the floating bar with it, black on white. Only what was drawn: the clip is
+  // it always has; the floating bar alone comes out white on black, having
+  // drawn itself turned over (chrome::floatingBarIn()). Only what was drawn: the clip is
   // `drawn`, and the rest of the screen holds an earlier draw, turned over
   // already. Gray4's levels go to their mirrors, dark to light.
   if (dark()) s.invert(darkRect());
@@ -3801,9 +3802,10 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   const Size sz = area();
   s.setShiftX(ar.x);
   s.setShiftY(ar.y);
-  // Full screen, the screen draws inside the border alone.
+  // Full screen, the screen draws inside the border alone; turned with the
+  // keyboard open, beside its strip, which has no ground of its own.
   const bool full = fullScreen();
-  s.setClip(intersect(whole, full ? chrome::borderedScreenRect(orientation(), border()) : ar));
+  s.setClip(intersect(whole, full && !stripOpen() ? chrome::borderedScreenRect(orientation(), border()) : ar));
   // With the keyboard open, a screen other than a memo (which lays itself
   // out around the keyboard) draws nothing below the keyboard's rule.
   const bool aboveKeyboard = kbBelow() && !inEditor();
@@ -3901,8 +3903,9 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   shownTime(now, time, sizeof(time));
   if (full) {
     // Full screen: nothing over the page, or the bars over it where they
-    // always are, the title row on a white band of its own height.
-    if (!fullScreenBars_) {
+    // always are, the title row on a white band of its own height. The
+    // keyboard brings the title row with it.
+    if (barsHidden()) {
       s.setClip(whole);
       s.setShiftX(0);
       s.setShiftY(0);

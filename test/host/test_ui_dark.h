@@ -72,13 +72,24 @@ void test_dark_appearance() {
     CHECK(b[static_cast<size_t>(chrome::kLauncherBarInset + 10) * kScreenW + 240] < 0x80);
     // The time is white text, on black.
     CHECK(!allBlack(b, kScreenW, {18, 8, 60, rowH - 16}));
-    // The floating bar is drawn over the screen, so it is turned over with
-    // it: black on white.
+    // The floating bar stays white on black, a 1 px white border round it.
     dark.holdHome();
     renderBoth(dark.app, dark.t, "dark-floating-bar");
     const Rect slot = dark.app.floatingBarSlotAt(0);
     const std::vector<uint8_t> f = drawnPixels(dark.app, dark.t);
-    CHECK(f[static_cast<size_t>(slot.y + slot.h / 2) * kScreenW + slot.x + 4] >= 0x80);  // the bar's black, white
+    const Rect bar = chrome::floatingBarRect({kScreenW, kScreenH});
+    const auto at = [&](const std::vector<uint8_t>& px, int x, int y) { return px[static_cast<size_t>(y) * kScreenW + x]; };
+    CHECK(at(f, slot.x + 4, slot.y + slot.h / 2) < 0x80);
+    CHECK(at(f, bar.x + bar.w / 2, bar.y) >= 0x80 && at(f, bar.x + bar.w / 2, bar.y + 1) < 0x80);
+    CHECK(at(f, bar.x, bar.y + bar.h / 2) >= 0x80 && at(f, bar.right() - 1, bar.y + bar.h / 2) >= 0x80);
+    // Inside the border it is the light one, pixel for pixel.
+    light.holdHome();
+    const std::vector<uint8_t> lf = drawnPixels(light.app, light.t);
+    bool same = true;
+    for (int y = bar.y + 12; y < bar.bottom() - 12; ++y)
+      for (int x = bar.x + 1; x < bar.right() - 1; ++x) same = same && (at(f, x, y) >= 0x80) == (at(lf, x, y) >= 0x80);
+    CHECK(same);
+    CHECK(at(lf, bar.x + bar.w / 2, bar.y) < 0x80);  // Light has no border
   }
 
   // Turned.

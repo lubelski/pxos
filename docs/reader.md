@@ -237,8 +237,8 @@ The layout (`src/ui/reader_layout.h`):
 **The place** is kept as the chapter (its spine item) and a byte offset in
 that chapter's text, never a page number. The same chapter, area and font
 always give the same pages, so the same place opens on the same page. After
-a change of Font, a turn of the device or the keyboard opening, it opens on
-the page that holds that offset.
+a change of Font, a turn of the device or, with Full screen Off, the
+keyboard opening, it opens on the page that holds that offset.
 
 **Turning pages:**
 
@@ -281,8 +281,8 @@ upright page's 440 px and centered them, which left most of the screen
 empty.
 
 Two columns need room: they are used only where the text is wider than
-the upright page's line, so with the keyboard's strip open beside a
-turned page it is one column. Upright, Turned changes nothing.
+the upright page's line, so with Full screen Off and the keyboard's strip
+open beside a turned page it is one column. Upright, Turned changes nothing.
 
 The layout is `layoutChapter()`'s `columns` and `gutter`
 (`reader_layout.h`), and `App::readerColumns()` and `readerGutter()`.
@@ -342,8 +342,11 @@ device bar and a top bar back overlaying (not shifting down) the text."
   and so does a drop on the book's line ([The strip](#the-strip)).
   Opening the book, Contents' Done or a row, and the Reader opened again
   start with them hidden.
-- **The keyboard** opened from the floating bar's Keyboard puts the page
-  back under the title row, laid out above the keyboard, until it closes.
+- **The keyboard** opened from the floating bar's Keyboard is drawn over
+  the page's foot (turned, over one end), with the title row over its top.
+  The text does not move for them, and what they cover is back when the
+  keyboard closes. Until 2026-12-25 the page was laid out again between the
+  two, which moved the text down.
 - **Sleep, the turned screen and the black border** work as on any page:
   the border is drawn over the page's top and foot, the page laid out
   inside it; a wake opens the page full screen with the bars hidden.
@@ -365,7 +368,7 @@ device bar and a top bar back overlaying (not shifting down) the text."
   bars=hidden`.
 
 The App's side is small and general: `App::fullScreen()` (the Reader's
-page while reading, with the keyboard closed), `fullScreenRect()` (the
+page while reading), `fullScreenRect()` (the
 whole screen inside the border, `chrome::borderedScreenRect()`, in the
 area's coordinates), and `fullScreenBars_`. `drawScreen()` clips the screen
 to that rect and skips the title row and the bar while they are hidden;

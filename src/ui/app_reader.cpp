@@ -546,7 +546,7 @@ Rect App::readerTextRect() const {
   const int margin = readerMargin();
   if (fullScreen()) {
     // The whole screen, a margin on every side. The bars, shown, cover its
-    // top and bottom; it does not move for them. Turned, that is the whole
+    // top and bottom, and so does the keyboard; it does not move for them. Turned, that is the whole
     // width too, in one column or two (readerColumns()).
     const Rect f = fullScreenRect();
     const int w = f.w - 2 * margin;
@@ -787,7 +787,7 @@ Refresh App::tapReader(int x, int y) {
         // Near the bottom: within 80 px of it, the device bar's thickness
         // when it was there.
         if (y < layout().titleH() || y >= f.bottom() - kReaderFootReach) return readerShowBars(true, "tap");
-        return readerTurn(x < f.x + f.w / 3 ? -1 : +1, "tap");
+        return readerTurn(x < area().w / 3 ? -1 : +1, "tap");
       }
       // The left third of the page goes back; the rest goes on.
       if (y < layout().titleH()) return Refresh::None;
