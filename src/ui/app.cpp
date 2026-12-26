@@ -1414,7 +1414,7 @@ void App::describe(char* out, size_t len) const {
       break;
     case Screen::Reader: {
       static const char* const kViews[] = {"library", "page", "contents"};
-      std::snprintf(screen, sizeof(screen), "reader:%s", kViews[static_cast<int>(readerView_)]);
+      std::snprintf(screen, sizeof(screen), "reader:%s", readerPicture_ >= 0 ? "picture" : kViews[static_cast<int>(readerView_)]);
       break;
     }
     case Screen::Datebook: {
@@ -3062,6 +3062,8 @@ Refresh App::storageChanged() {
 Refresh App::key(Key k, uint32_t nowMs) {
   nowMs_ = nowMs;
   const UseFont use(*this, screenFont());
+  // A picture's view: any key goes back to the page, and does nothing else.
+  if (readerPicture_ >= 0) return noteRefresh(closeReaderPicture("key"));
   dropContent("key");
   const Refresh was = dropScroll("key");
   return noteRefresh(moreRefresh(was, keyAny(k)));
@@ -3070,6 +3072,8 @@ Refresh App::key(Key k, uint32_t nowMs) {
 Refresh App::tap(int x, int y, uint32_t nowMs) {
   nowMs_ = nowMs;
   const UseFont use(*this, screenFont());
+  // A picture's view: a tap anywhere goes back to the page.
+  if (readerPicture_ >= 0) return noteRefresh(closeReaderPicture("tap"));
   dropContent("touch");  // the last one's lift was missed
   const Refresh was = dropScroll("touch");
   const Point p = portraitToScreen(orientation(), x, y);
@@ -3109,6 +3113,7 @@ Refresh App::keyAny(Key k) {
 Refresh App::holdHome(uint32_t nowMs) {
   nowMs_ = nowMs;
   const UseFont use(*this, screenFont());
+  if (readerPicture_ >= 0) return noteRefresh(closeReaderPicture("key"));
   dropContent("key");
   const Refresh was = dropScroll("key");
   log("ui: key bottom hold");
@@ -3733,6 +3738,14 @@ Rect App::draw(Surface& s, uint32_t nowMs, bool keepUnchanged) const {
     if (turned(orientation())) s.setShiftX((s.width() - kScreenW) / 2);
     drawSleep(s);
     s.setShiftX(0);
+    changedRow_ = -2;
+    redrawAll_ = true;  // the screen after it is drawn whole
+    return screen;
+  }
+  if (readerPicture_ >= 0) {
+    // A picture of a book's on the whole screen, over everything, as
+    // itself in Dark (docs/reader.md#pictures-in-the-text).
+    drawReaderPictureView(s);
     changedRow_ = -2;
     redrawAll_ = true;  // the screen after it is drawn whole
     return screen;
@@ -5772,6 +5785,8 @@ void App::sleep(uint32_t nowMs, int batteryPercent, bool lowBattery) {
   if (blinking_) log("ui: timer blink stop why=sleep blinks=%d", blinks_);
   blinking_ = blinkInverted_ = false;
   if (overlay_ != Overlay::None) closeOverlay("sleep");
+  // A picture's view closes: the wake is back on its page.
+  closeReaderPicture("sleep");
   // Saved as Done saves it; the memo stays open, reading. A memo that
   // could not be saved keeps its alert, which shows after a light sleep.
   // Anywhere else, the keyboard closes and the screen takes its full

@@ -56,6 +56,13 @@ void App::drawClock(Surface& s, const DateTime& now) const {
 Refresh App::tick(uint32_t nowMs) {
   nowMs_ = nowMs;
   if (asleep_ || pressedCell_ >= 0) return Refresh::None;
+  // A picture's view, in gray on the panel, is not drawn over: a fast
+  // refresh would leave its gray in traces. What a timer brings shows when
+  // it closes.
+  if (readerPicture_ >= 0) {
+    tickTimer();
+    return Refresh::None;
+  }
   // Clock's face, when the minute it shows has gone. Only the time's
   // digits change; on the hour the date may too,
   // and a full refresh clears what an hour of fast ones left.
@@ -79,6 +86,7 @@ Refresh App::tick(uint32_t nowMs) {
     const Refresh r = readerTick();
     if (r != Refresh::None) return noteRefresh(moreRefresh(r, tickTimer()));
     if (const Refresh c = readerCoverTick(); c != Refresh::None) return noteRefresh(moreRefresh(c, tickTimer()));
+    if (const Refresh p = readerPictureTick(); p != Refresh::None) return noteRefresh(moreRefresh(p, tickTimer()));
     if (const Refresh f = filesTick(); f != Refresh::None) return noteRefresh(moreRefresh(f, tickTimer()));
     sleepCoverTick();
   }

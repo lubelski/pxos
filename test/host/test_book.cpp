@@ -23,6 +23,7 @@
 #include "../../src/store/memory.h"
 #include "epub_builder.h"
 #include "fake_card.h"
+#include "picture_builder.h"
 
 using namespace book;
 using epub_builder::BookSpec;
@@ -348,19 +349,28 @@ void test_chapter_skipped_and_flattened() {
                                    "<!-- a comment <p>hidden</p> -->"
                                    "<p>Caf&eacute; &#8212; &unknown;</p>"),
                c);
-  CHECK(c.blocks.size() == 6);
-  if (c.blocks.size() != 6) return;
-  CHECK(blockText(c, 0) == "Beforeafter.");
-  CHECK(blockText(c, 1) == "Tide 6:10");
-  CHECK(blockText(c, 2) == "Wind west");
-  CHECK(blockText(c, 3) == "two  spaces\n and a tab");
-  CHECK(blockText(c, 4) == "a < b & c");
-  CHECK(blockText(c, 5) == "Café — &unknown;");
+  // The picture a block of its own, its alt text its text, between the
+  // text before it and after.
+  CHECK(c.blocks.size() == 8);
+  if (c.blocks.size() != 8) return;
+  CHECK(blockText(c, 0) == "Before");
+  CHECK(c.blocks[1].kind == BlockKind::Picture && blockText(c, 1) == "a picture");
+  CHECK(c.pictures.size() == 1 && c.source(0) == "pic.png" && !c.pictures[0].shown());
+  CHECK(blockText(c, 2) == "after.");
+  CHECK(blockText(c, 3) == "Tide 6:10");
+  CHECK(blockText(c, 4) == "Wind west");
+  CHECK(blockText(c, 5) == "two  spaces\n and a tab");
+  CHECK(blockText(c, 6) == "a < b & c");
+  CHECK(blockText(c, 7) == "Café — &unknown;");
 }
 
 void test_chapter_empty_and_broken() {
   Chapter c;
+  // A cover page: its picture, and no "no text".
   parseChapter(epub_builder::xhtml("Cover", "<div><img src=\"cover.jpg\" alt=\"Cover\"/></div>"), c);
+  CHECK(c.blocks.size() == 1 && c.blocks[0].kind == BlockKind::Picture && blockText(c, 0) == "Cover");
+  // Nothing at all: says so.
+  parseChapter(epub_builder::xhtml("Blank", "<div> </div>"), c);
   CHECK(c.blocks.size() == 1);
   CHECK(blockText(c, 0) == "(This part of the book has no text.)");
   // Not XML at all, tags that do not nest, a tag cut off: something, never
@@ -476,6 +486,60 @@ void test_book_cover() {
   CHECK(!b.coverPath().empty());
   CHECK(b.open(src));
   CHECK(b.coverPath().empty());
+}
+
+// Pictures in a chapter's text: each a block with its alt text, its path
+// made a ZIP path, and its size read from its file's first bytes, stored
+// or deflated, JPEG, PNG or GIF, and an SVG's <image>; one that is not
+// there, not a format read, or too large keeps its alt text, 0 x 0.
+void test_book_pictures() {
+  const auto halves = picture_builder::halves(64);
+  // A JPEG with a 20 KB segment before its frame: its size is found in
+  // the second, longer read.
+  const std::string jpeg = picture_builder::makeJpeg({.w = 640, .h = 480}, halves);
+  const std::string exif = jpeg.substr(0, 2) + std::string("\xFF\xE1\x50\x00", 4) + std::string(0x5000 - 2, 'x') +
+                           jpeg.substr(2);
+  BookSpec spec = threeChapters();
+  spec.files = {{"images/plate.png", picture_builder::makePng({.w = 300, .h = 450}, halves), 0},
+                {"images/photo.jpg", exif, 8},
+                {"images/moving.gif", picture_builder::makeGif({.w = 120, .h = 60}, halves), 8},
+                {"images/drawing.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"/>", 8},
+                {"images/huge.png", std::string(kMaxPictureBytes + 1, 'x'), 0}};
+  spec.chapters[1].second =
+      "<h2>Pictures</h2><p>Before <img src=\"../images/photo.jpg\" alt=\"  The  tower \"/> after.</p>"
+      "<p><img src=\"../images/moving.gif\"/></p>"
+      "<div><svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 300 450\">"
+      "<image width=\"300\" height=\"450\" xlink:href=\"../images/plate.png\"/><image xlink:href=\"../images/x.png\"/></svg></div>"
+      "<p><img src=\"../images/drawing.svg\" alt=\"A drawing\"/><img src=\"../images/gone.png\" alt=\"Gone\"/>"
+      "<img src=\"../images/huge.png\" alt=\"Huge\"/><img alt=\"no src\"/></p>";
+  const std::vector<uint8_t> bytes = makeEpub(spec);
+  MemorySource src(bytes.data(), bytes.size());
+  Book b;
+  CHECK(b.open(src));
+  Chapter c;
+  CHECK(b.loadChapter(1, c));
+  CHECK(c.pictures.size() == 6);
+  if (c.pictures.size() != 6) return;
+  std::vector<size_t> at;
+  for (size_t i = 0; i < c.blocks.size(); ++i)
+    if (c.blocks[i].kind == BlockKind::Picture) at.push_back(i);
+  CHECK(at.size() == 6);
+  CHECK(blockText(c, at[0]) == "The tower");
+  CHECK(blockText(c, at[0] - 1) == "Before" && blockText(c, at[0] + 1) == "after.");
+  CHECK(blockText(c, at[1]) == kNoAltText);
+  CHECK(c.source(0) == "OEBPS/images/photo.jpg" && c.pictures[0].width == 640 && c.pictures[0].height == 480);
+  CHECK(c.source(1) == "OEBPS/images/moving.gif" && c.pictures[1].width == 120 && c.pictures[1].height == 60);
+  // The SVG's first <image> only.
+  CHECK(c.source(2) == "OEBPS/images/plate.png" && c.pictures[2].width == 300 && c.pictures[2].height == 450);
+  CHECK(c.source(3) == "OEBPS/images/drawing.svg" && !c.pictures[3].shown() && blockText(c, at[3]) == "A drawing");
+  CHECK(c.source(4) == "OEBPS/images/gone.png" && !c.pictures[4].shown());
+  CHECK(c.source(5) == "OEBPS/images/huge.png" && !c.pictures[5].shown());
+  // Only the first bytes were read: 8 KB of each, and 128 KB of the JPEG
+  // (its whole, here) and the SVG (its whole, a few bytes).
+  CHECK(b.pictureBytesRead() < 4 * 8192 + jpeg.size() + 0x5000);
+  // The picture's file, whole, for making it.
+  store::Text file;
+  CHECK(b.readFile(std::string(c.source(1)), file, kMaxPictureBytes) && file.size() > 0);
 }
 
 void test_book_failures() {
@@ -655,6 +719,7 @@ int main() {
   test_book_open();
   test_book_contents_sources();
   test_book_cover();
+  test_book_pictures();
   test_book_failures();
   test_card_books();
   std::printf("%d checks, %d failures\n", checks, failures);

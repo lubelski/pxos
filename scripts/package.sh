@@ -136,6 +136,7 @@ fi
   "$OUT/firmware.elf" --limit 1024 'book::' --limit 1024 'ui::layoutChapter' --limit 1024 'ui::wrapText' \
   --limit 1024 'ui::App::(reader|drawReader|tapReader|sleepCoverTick|chooseSleepScreen|drawSleepPicture)' \
   --limit 1024 'ui::ReaderCovers::' --limit 1024 'ui::readOrMakeCover' --limit 1024 'picture::' \
+  --limit 1024 'ui::ReaderPictures::' --limit 1024 'ui::App::(openReaderPicture|drawReaderPicture)' \
   --limit 1024 '(DecodeJPEG|JPEGDecodeMCU|JPEGPutMCU|JPEGIDCT|DecodePNG|inflate)' \
   --path loopTask --path-limit 12288 > /dev/null
 # A web fetch's task has 16 KB (src/net/web_worker_esp32.cpp): its own

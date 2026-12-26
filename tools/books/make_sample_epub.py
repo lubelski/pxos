@@ -2,11 +2,18 @@
 """Writes a small EPUB for trying the Reader (docs/reader.md) with no real
 book: the simulator's card (sim_test.sh) and a card for the device.
 
-    python3 tools/books/make_sample_epub.py [--cover] OUT.epub
+    python3 tools/books/make_sample_epub.py [--cover] [--pictures] OUT.epub
 
 With --cover the book has a cover picture: a PNG drawn here (a lighthouse
 at dusk), named by EPUB 3's cover-image property and EPUB 2's
 <meta name="cover">, for the library's covers (docs/reader.md#covers).
+
+With --pictures it has pictures in its text, all drawn here
+(docs/reader.md#pictures-in-the-text): a wide PNG of the harbour under
+Spring's headings, a plate (the lighthouse, a tall PNG in an
+SVG, as a cover page wraps one) as a part of its own before Summer, an
+interlaced GIF of the moon in Summer, and in Autumn an SVG file, which is
+not read, with its alt text.
 
 The text is written for this project (a lighthouse keeper's year, in three
 chapters), so it can be published with it under its MIT License. The book
@@ -44,8 +51,13 @@ def paragraph(i):
     return " ".join(SENTENCES[(i * 5 + k) % len(SENTENCES)] for k in range(4))
 
 
-def chapter(title, subtitle, first, count, extra=""):
-    paras = "\n".join("<p>%s</p>" % paragraph(first + i) for i in range(count))
+def chapter(title, subtitle, first, count, extra="", picture=""):
+    """A chapter's XHTML: its headings, `picture` (a paragraph of its own),
+    `count` paragraphs, then `extra`."""
+    paras = ["<p>%s</p>" % paragraph(first + i) for i in range(count)]
+    if picture:
+        paras.insert(0, picture)
+    paras = "\n".join(paras)
     return (
         '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n'
         '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">\n'
@@ -66,6 +78,101 @@ CHAPTERS = [
     ),
     ("Autumn", "Storms", 7, 7, "<p>Last line of the log: <em>all well, the light burning.</em></p>"),
 ]
+
+
+def png(w, h, pixel):
+    """An 8-bit RGB PNG, each pixel pixel(x, y)."""
+    rows = []
+    for y in range(h):
+        row = bytearray([0])  # no filter
+        for x in range(w):
+            row += bytes(pixel(x, y))
+        rows.append(bytes(row))
+
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"".join(rows), 9)) + chunk(b"IEND", b""))
+
+
+def harbour_png(w=900, h=450):
+    """The harbour from the shore at dusk: the sky, the town's lit windows
+    along the far side, the water, and a boat at its mooring."""
+    shore = h * 55 // 100
+
+    def pixel(x, y):
+        if y < shore:
+            if shore - h // 10 <= y and (x // 18) % 4 == 1 and (y // 9) % 3 == 1:
+                return (250, 225, 150)  # a window
+            if shore - h // 8 <= y:
+                return (40, 40, 55)  # the town
+            v = 70 + 140 * y // shore
+            return (v, v * 8 // 10, min(255, v + 40))
+        bx, by = w * 62 // 100, h * 72 // 100
+        if by <= y < by + h // 14 and bx <= x < bx + w // 6 - (y - by):
+            return (25, 20, 20)  # the boat's hull
+        if bx + w // 14 <= x < bx + w // 14 + 4 and by - h // 5 <= y < by:
+            return (25, 20, 20)  # its mast
+        ripple = ((y - shore) // 7 + x // 30) % 5 == 0
+        return (120, 130, 150) if ripple else (30, 40, 70)
+
+    return png(w, h, pixel)
+
+
+def moon_gif(w=240, h=160):
+    """A full moon over the water, as an interlaced GIF of 256 grays: its LZW
+    codes all 9 bits wide, a clear code before the table would need 10."""
+    def gray(x, y):
+        dx, dy = x - w / 2, y - h / 3
+        d = (dx * dx + dy * dy) ** 0.5
+        if d < w / 8:
+            return 235
+        if y > h * 2 // 3:
+            return 200 if (y // 5) % 3 == 0 and abs(dx) < w / 6 else 20
+        return 60 if d < w / 5 else 20
+
+    rows = list(range(0, h, 8)) + list(range(4, h, 8)) + list(range(2, h, 4)) + list(range(1, h, 2))
+    codes = [256]
+    run = 0
+    for y in rows:
+        for x in range(w):
+            if run == 250:
+                codes.append(256)
+                run = 0
+            codes.append(gray(x, y))
+            run += 1
+    codes.append(257)
+    data, bits, count = bytearray(), 0, 0
+    for c in codes:
+        bits |= c << count
+        count += 9
+        while count >= 8:
+            data.append(bits & 0xFF)
+            bits >>= 8
+            count -= 8
+    if count:
+        data.append(bits & 0xFF)
+    out = bytearray(b"GIF89a" + struct.pack("<HHBBB", w, h, 0xF7, 0, 0))
+    for i in range(256):
+        out += bytes((i, i, i))
+    out += b"\x2c" + struct.pack("<HHHHB", 0, 0, w, h, 0x40) + b"\x08"
+    for at in range(0, len(data), 255):
+        piece = data[at:at + 255]
+        out += bytes([len(piece)]) + piece
+    out += b"\x00\x3b"
+    return bytes(out)
+
+
+def plate_page():
+    return (
+        '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n'
+        '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">\n'
+        "<head><title>The Light</title></head>\n<body>\n<div>"
+        '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 900">'
+        '<image width="600" height="900" xlink:href="../images/plate.png"/></svg>'
+        "</div>\n</body>\n</html>\n"
+    )
 
 
 def cover_png(w=300, h=450):
@@ -99,7 +206,8 @@ def cover_png(w=300, h=450):
 def main():
     args = sys.argv[1:]
     with_cover = "--cover" in args
-    args = [a for a in args if a != "--cover"]
+    with_pictures = "--pictures" in args
+    args = [a for a in args if a not in ("--cover", "--pictures")]
     if len(args) != 1:
         sys.stderr.write(__doc__)
         return 2
@@ -112,10 +220,35 @@ def main():
         manifest.append('<item id="cover" href="images/cover.png" media-type="image/png" properties="cover-image"/>')
         cover_meta = '<meta name="cover" content="cover"/>\n'
 
-    for i, (title, subtitle, first, count, extra) in enumerate(CHAPTERS):
+    chapters = list(CHAPTERS)
+    if with_pictures:
+        files["OEBPS/images/harbour.png"] = harbour_png()
+        files["OEBPS/images/plate.png"] = cover_png(600, 900)
+        files["OEBPS/images/moon.gif"] = moon_gif()
+        files["OEBPS/images/chart.svg"] = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">'
+            '<path d="M10 150 Q 150 20 290 150" stroke="black" fill="none"/></svg>'
+        )
+        manifest.append('<item id="harbour" href="images/harbour.png" media-type="image/png"/>')
+        manifest.append('<item id="plate" href="images/plate.png" media-type="image/png"/>')
+        manifest.append('<item id="moon" href="images/moon.gif" media-type="image/gif"/>')
+        manifest.append('<item id="chart" href="images/chart.svg" media-type="image/svg+xml"/>')
+        files["OEBPS/text/plate.xhtml"] = plate_page()
+        manifest.append('<item id="plate-page" href="text/plate.xhtml" media-type="application/xhtml+xml"/>')
+        pictures = [
+            '<p><img src="../images/harbour.png" alt="The harbour at dusk"/></p>',
+            '<p><img src="../images/moon.gif" alt="The moon over the water"/></p>',
+            '<p><img src="../images/chart.svg" alt="A chart of the bay"/></p>',
+        ]
+    else:
+        pictures = ["", "", ""]
+
+    for i, (title, subtitle, first, count, extra) in enumerate(chapters):
         cid = "ch%d" % (i + 1)
         href = "text/%s.xhtml" % cid
-        files["OEBPS/" + href] = chapter(title, subtitle, first, count, extra)
+        if with_pictures and i == 1:
+            spine.append('<itemref idref="plate-page"/>')
+        files["OEBPS/" + href] = chapter(title, subtitle, first, count, extra, pictures[i])
         manifest.append('<item id="%s" href="%s" media-type="application/xhtml+xml"/>' % (cid, href))
         spine.append('<itemref idref="%s"/>' % cid)
         nav.append('<li><a href="%s">%s</a></li>' % (href, title))
@@ -163,7 +296,7 @@ def main():
         add("META-INF/container.xml", container, zipfile.ZIP_DEFLATED)
         for name in sorted(files):
             # Pictures stored, as they are packed already; text deflated.
-            add(name, files[name], zipfile.ZIP_STORED if name.endswith(".png") else zipfile.ZIP_DEFLATED)
+            add(name, files[name], zipfile.ZIP_STORED if name.endswith((".png", ".gif")) else zipfile.ZIP_DEFLATED)
     return 0
 
 

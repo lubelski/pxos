@@ -1,6 +1,7 @@
 #include "reader_layout.h"
 
 #include <algorithm>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -27,9 +28,16 @@ int ReaderPages::pageOf(uint32_t offset) const {
   return lo < 0 ? 0 : lo;
 }
 
+const ReaderPicture* ReaderPages::pictureOf(uint32_t line) const {
+  const auto it = std::lower_bound(pictures.begin(), pictures.end(), line,
+                                   [](const ReaderPicture& p, uint32_t l) { return p.line < l; });
+  return it != pictures.end() && it->line == line ? &*it : nullptr;
+}
+
 void layoutChapter(const book::Chapter& c, const ReaderType& t, int fullWidth, int height, ReaderPages& out,
                    int columns, int gutter) {
   out.lines.clear();
+  out.pictures.clear();
   out.firstLine.clear();
   out.firstLine.push_back(0);
   const int pitch = t.line > 0 ? t.line : 1;
@@ -111,8 +119,85 @@ void layoutChapter(const book::Chapter& c, const ReaderType& t, int fullWidth, i
     y += 2 * pitch;
     opened = true;
   }
+  // The pictures before `first` (none: those blocks are headings), then
+  // each Picture block's, in order.
+  size_t pictureAt = 0;
+  // A chapter of one picture and nothing else fills its page.
+  const bool plate = c.blocks.size() == 1 && c.blocks[0].kind == book::BlockKind::Picture && !c.pictures.empty() &&
+                     c.pictures[0].shown();
   for (size_t bi = first; bi < c.blocks.size(); ++bi) {
     const book::Block& b = c.blocks[bi];
+    if (b.kind == book::BlockKind::Picture) {
+      const size_t k = pictureAt++;
+      const book::Picture* pic = k < c.pictures.size() && k <= 0xFFFF ? &c.pictures[k] : nullptr;
+      const int depth = std::min<int>(b.quote, kReaderMaxQuote);
+      inset = depth * pitch;
+      const int room = std::max(width - 2 * inset, 1);
+      if (!pic || !pic->shown()) {
+        // Its alt text, centered, as a paragraph is spaced; none, nothing.
+        if (b.len == std::strlen(book::kNoAltText) &&
+            std::memcmp(c.text.data() + b.start, book::kNoAltText, b.len) == 0)
+          continue;
+        text.assign(c.text.data() + b.start, b.len);
+        wrapText(*t.body, text, room, wrapped);
+        int gap = pageEmpty || opened ? 0 : half;
+        opened = false;
+        if (!pageEmpty && y + gap + pitch > height) {
+          newPage();
+          gap = 0;
+        }
+        y += gap;
+        const int keep = inset;
+        inset = 0;
+        for (const TextLine& l : wrapped) put(b, l, ReaderLineKind::Subtitle, pitch);
+        inset = keep;
+        y += half;
+        continue;
+      }
+      // Its own size, smaller to fit the column and the page; or, alone
+      // in its chapter, as large as they hold.
+      const int64_t iw = pic->width, ih = pic->height;
+      int w = 0, h = 0;
+      if (plate || iw > room || ih > height) {
+        if (iw * height > ih * room) {
+          w = room;
+          h = static_cast<int>(ih * room / iw);
+        } else {
+          h = height;
+          w = static_cast<int>(iw * height / ih);
+        }
+      } else {
+        w = static_cast<int>(iw);
+        h = static_cast<int>(ih);
+      }
+      w = std::clamp(w, 1, room);
+      h = std::clamp(h, 1, std::max(height, 1));
+      int gap = pageEmpty || opened ? 0 : half;
+      opened = false;
+      if (!pageEmpty && y + gap + h > height) {
+        newPage();
+        gap = 0;
+      }
+      y += gap;
+      if (plate) y = (height - h) / 2;
+      ReaderLine line;
+      line.start = b.start;
+      line.end = b.start + b.len;
+      line.y = static_cast<uint16_t>(y);
+      line.x = static_cast<uint16_t>(inset + (room - w) / 2);
+      line.kind = ReaderLineKind::Picture;
+      line.column = static_cast<uint8_t>(column);
+      ReaderPicture box;
+      box.line = static_cast<uint32_t>(out.lines.size());
+      box.picture = static_cast<uint16_t>(k);
+      box.w = static_cast<uint16_t>(w);
+      box.h = static_cast<uint16_t>(h);
+      out.lines.push_back(line);
+      out.pictures.push_back(box);
+      y += h + half;
+      pageEmpty = false;
+      continue;
+    }
     const bool heading = b.kind == book::BlockKind::Heading;
     const Font& f = heading ? *t.bold : *t.body;
     text.assign(c.text.data() + b.start, b.len);

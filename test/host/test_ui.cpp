@@ -7860,6 +7860,7 @@ void test_scroll_bar_style() {
 #include "test_ui_datebook.h"
 #include "test_ui_clock_format.h"
 #include "test_ui_reader_book.h"
+#include "test_ui_reader_text_pictures.h"
 #include "test_ui_web.h"
 #include "test_ui_drive.h"
 #include "test_ui_icon_stipple.h"
@@ -7926,6 +7927,10 @@ int main(int argc, char** argv) {
     test_reader_cover_pictures();
     test_reader_cover_failures();
     test_reader_covers_model();
+    test_reader_text_pictures();
+    test_reader_text_pictures_turned();
+    test_reader_gif_cover();
+    test_reader_pictures_model();
     test_sleep_screen_book_cover();
     test_reader_empty_and_broken();
     test_reader_black_border();
@@ -8094,6 +8099,10 @@ int main(int argc, char** argv) {
   test_reader_cover_pictures();
   test_reader_cover_failures();
   test_reader_covers_model();
+  test_reader_text_pictures();
+  test_reader_text_pictures_turned();
+  test_reader_gif_cover();
+  test_reader_pictures_model();
   test_sleep_screen_setting();
   test_sleep_screen_pictures();
   test_sleep_screen_book_cover();

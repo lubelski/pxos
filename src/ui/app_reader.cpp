@@ -320,6 +320,8 @@ void App::leaveReader() {
   // The chapter and its pages go; the book stays open, small, for coming
   // back from Preferences or the launcher.
   ReaderData& r = *rd_;
+  closeReaderPicture("leave");
+  r.pictures.keepOnly({});
   r.chapter.clear();
   r.chapter.text.shrink_to_fit();
   r.chapter.blocks.shrink_to_fit();
@@ -475,6 +477,7 @@ void App::readerList() {
   std::vector<book::BookFile> files;
   const uint32_t began = books_ ? books_->nowMs() : 0;
   r.covers.forget();
+  r.pictures.forget();
   if (!books_ || !books_->list(files)) {
     log("ui: reader list card=not_ready");
     return;
@@ -514,6 +517,7 @@ void App::readerList() {
     std::vector<uint32_t> keys;
     for (const ReaderShelfBook& b : r.shelf) keys.push_back(b.key);
     if (const int pruned = r.covers.prune(*books_, keys)) log("ui: reader covers removed=%d", pruned);
+    if (const int pruned = ReaderPictures::prune(*books_, keys)) log("ui: reader pictures removed=%d", pruned);
   }
   if (kept == 0 || !readerFiles_) return;
   std::vector<uint32_t> keys;
@@ -526,6 +530,7 @@ bool App::readerOpenBook(const ReaderShelfBook& b, uint32_t place, const char* w
   const ReaderShelfBook book = b;  // `b` may be an element of the shelf
   r.open = false;
   r.web = false;
+  r.pictures.forget();  // tried again, what failed while it was open last
   r.links.clear();
   r.chapter.clear();
   r.chapterSpine = -1;
@@ -822,6 +827,10 @@ Refresh App::tapReader(int x, int y) {
         if (st.all.contains(x, y)) return Refresh::None;
       }
       if (const int turn = readerKeyAt(x, y)) return readerTurn(turn, "side_key");
+      // A picture opens on the whole screen; with full screen's bars
+      // shown, a tap hides them first, as anywhere on the page.
+      if (!(fullScreen() && fullScreenBars_))
+        if (const int pic = readerPictureAt(x, y); pic >= 0) return openReaderPicture(pic, "tap");
       if (readerSideKeys()) {
         // Anywhere else shows the bars, or hides them, and turns nothing.
         // Full screen Off, the title row always shows.
@@ -985,6 +994,7 @@ void App::drawReader(Surface& s) const {
     const int page = p.pageOf(r.offset);
     const int indent = r.pagesIndent;
     std::string line;
+    std::vector<PictureKey> held;
     for (uint32_t i = p.begin(page); i < p.end(page); ++i) {
       const ReaderLine& ln = p.lines[i];
       line.assign(r.chapter.text.data() + ln.start, ln.end - ln.start);
@@ -1014,8 +1024,16 @@ void App::drawReader(Surface& s) const {
         case ReaderLineKind::Rule:
           s.fill({cx + (cw - kReaderRuleW) / 2, y, kReaderRuleW, kReaderRuleH}, ink);
           break;
+        case ReaderLineKind::Picture:
+          if (const ReaderPicture* box = p.pictureOf(i)) {
+            drawReaderPicture(s, ln, *box, cx + ln.x, y, ink);
+            held.push_back({picturePathKey(r.chapter.source(box->picture)), box->w, box->h});
+          }
+          break;
       }
     }
+    // Only the page's pictures stay held.
+    r.pictures.keepOnly(held);
     // A web page's links underlined: a solid line a pixel deep, two under
     // the baseline (docs/web.md).
     if (r.web) {
