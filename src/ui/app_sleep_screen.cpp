@@ -35,6 +35,7 @@ void App::dropSleepCover(const char* why) {
   if (sleepCoverKey_ != 0)
     log("ui: sleep_cover drop book=%08lx why=%s", static_cast<unsigned long>(sleepCoverKey_), why);
   sleepCover_ = {};
+  sleepGray_ = {};
   sleepCoverKey_ = 0;
   sleepCoverTried_ = 0;
 }
@@ -54,17 +55,18 @@ void App::sleepCoverTick() {
     log("ui: sleep_cover book=%08lx is=missing", static_cast<unsigned long>(want));
     return;
   }
-  picture::Bitmap pic;
-  const CoverMade m = readOrMakeCover(*books_, b.file, want, kScreenW, kScreenH, pic);
+  picture::Bitmap pic, gray;
+  const CoverMade m = readOrMakeCover(*books_, b.file, want, kScreenW, kScreenH, pic, &gray);
   const bool held = m.is == CoverMade::Is::Made || m.is == CoverMade::Is::Cached || m.is == CoverMade::Is::NotSaved;
   if (held) {
     sleepCover_ = std::move(pic);
+    sleepGray_ = std::move(gray);
     sleepCoverKey_ = want;
   }
-  log("ui: sleep_cover book=%08lx is=%s source=%s format=%s result=%s size=%dx%d shrink=%d bytes=%lu ms=%lu",
+  log("ui: sleep_cover book=%08lx is=%s source=%s format=%s result=%s size=%dx%d shrink=%d bytes=%lu gray=%d ms=%lu",
       static_cast<unsigned long>(want), coverMadeName(m.is), m.source, picture::formatName(m.format),
       picture::resultName(m.result), m.info.width, m.info.height, m.info.shrink, static_cast<unsigned long>(m.bytes),
-      static_cast<unsigned long>(m.ms));
+      held && !sleepGray_.empty() ? 1 : 0, static_cast<unsigned long>(m.ms));
 }
 
 void App::chooseSleepScreen() {
@@ -92,8 +94,10 @@ void App::chooseSleepScreen() {
 }
 
 // The picture or the cover, upright on the whole panel whatever the
-// orientation: each is 480 x 800, made for the panel held upright. Drawn
-// the same in Dark: the sleep screen is never turned over.
+// orientation: each is 480 x 800, made for the panel held upright, and the
+// surface is left upright for the glue to present it so. Drawn the same in
+// Dark: the sleep screen is never turned over. The cover in 2 bits on a
+// Gray4 surface, else in 1.
 void App::drawSleepPicture(Surface& s) const {
   s.setOrientation(Orientation::Upright);
   s.setShiftX(0);
@@ -101,7 +105,7 @@ void App::drawSleepPicture(Surface& s) const {
   s.clearClip();
   if (sleepShows_ == SleepShows::Cover) {
     s.clear(kWhite);
-    picture::draw(s, sleepCover_, 0, 0, false);
+    picture::draw(s, s.gray() && !sleepGray_.empty() ? sleepGray_ : sleepCover_, 0, 0, false);
   } else if (sleepPicture_) {
     sleepPicture_->draw(s);
   }

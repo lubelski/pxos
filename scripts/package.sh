@@ -125,7 +125,8 @@ fi
 # draw: no function of it may take more than 1 KB of that
 # (docs/reader.md, "The stack"). So too the covers' code (the sleep
 # screen's cover too), the picture code and the decoders' main steps, which
-# run there when a cover is made. And the deepest chain of calls the image
+# run there when a cover is made. (The sleep's gray pass is inlined into
+# sleepNow(), which the loopTask chain below counts.) And the deepest chain of calls the image
 # shows from the task's start (loopTask) may take at most 12 KB of the 16:
 # calls through pointers are not in that count, so it keeps 4 KB for
 # them. Checked in the built image, since the host's stacks are too large

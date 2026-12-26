@@ -116,7 +116,7 @@ a picker of three:
   Pictures is its default.
 - **Book cover**: the cover of the book last open in the Reader, the whole
   panel, cut evenly at its sides or its top and foot to the panel's shape,
-  in 1 bit, with no text over it. "Last open" is the book open in the
+  in 4-level gray ([below](#the-gray-pass)), with no text over it. "Last open" is the book open in the
   Reader, or, when none is (after a restart), the one its state names
   first: the book it was left in, wherever the device is put to sleep from,
   launcher, Memos or the Reader. With no book opened yet, a book with no
@@ -135,20 +135,75 @@ for a file, so nothing is read from the card at a sleep. With Book cover
 chosen, the App's tick makes the cover of the book last open as soon as
 it can (just after the book opens, or Book cover is chosen, or the card is
 ready after a boot): from the cache when it was made before,
-`pxos/cache/covers/<book>-480x800.bmp`, else from the book, and keeps it
-there ([reader.md](reader.md#covers)). It is held in bulk memory, 48,000
-bytes in PSRAM, until another book is opened or another choice made, and
-the sleep draws it from there. A sleep before it is made (a few seconds
+`pxos/cache/covers/<book>-480x800.bmp` and, in 2 bits,
+`<book>-480x800-gray.bmp`, else from the book, both from one read of its
+picture, and keeps them there ([reader.md](reader.md#covers)). They are
+held in bulk memory, 48,000 and 96,000 bytes in PSRAM, until another book
+is opened or another choice made, and the sleep draws from there. A cache
+holding the 1-bit file alone (kept before the gray pass) makes both again. A sleep before it is made (a few seconds
 after a boot, or with the card out) shows a picture. A book is tried once, and again
 only after another book has been open.
 
-**The gray pass to come.** The cover is 1 bit, as the panel's fast
-refresh shows it. `App::sleepCover()` hands the glue the cover the sleep
-shows, which is where a one-off 4-level gray pass at sleep would start.
+### The gray pass
+
+The firmware is Mono: every screen is 1 bit, and the gray of a cover is
+dithered. The Book cover sleep screen is the one exception, a one-off
+4-level gray refresh at sleep, the first gray this firmware puts on the
+panel. It is the same sequence CrossPoint's gray sleep cover runs through
+this FreeInk commit (`sleepGrayReady()` and `sleepGrayPass()` in
+`src/main.cpp`):
+
+1. The 1-bit cover is drawn and refreshed, full and blocking, as any sleep
+   screen is. If the gray pass does not run, or is refused, it stays.
+2. The 2-bit cover (`App::sleepGrayCover()`) is made into FreeInk's
+   absolute planes, every pixel's level in two bits (black 00, dark 10,
+   light 01, white 11, low bit first), with `ui::presentGray()`.
+3. `displayGrayscaleBase(mode)`, the two planes, `displayGrayBuffer(true)`:
+   one gray waveform, the panel's analog circuits off after it.
+4. `cleanupGrayscaleBuffers()` hands the driver the 1-bit frame back as its
+   baseline. Nothing is refreshed: the wake from light sleep redraws its
+   screen with a full refresh (`App::wake()`), and a deep sleep's wake is a
+   boot, whose first screen is a full refresh too, so the gray is always
+   cleared by a full refresh.
+
+**Direct or Absolute.** Direct activates once with the full-quality image
+waveform; Absolute is the same planes with the controller's own image
+pass. The mode is chosen at each gray sleep from what the panel's driver
+says it offers (`grayscaleCapabilities()`), Direct where it can, as
+CrossPoint does. X4 Pro batches carry one of three controllers, found at
+boot (`applyXteinkDisplayController()`, `controller=` in the `ui: boot`
+line); in this FreeInk commit the UC8179 and UC8279 drivers offer Direct,
+the SSD1677 Absolute alone. Which the owner's unit has is not recorded
+([x4-pro-bringup.md](x4-pro-bringup.md)); the `ui: sleep_gray` line says
+which mode ran. To force Absolute, change `direct` in `sleepGrayReady()`
+to `false`.
+
+**When there is no gray.** The Gray4 build draws the 2-bit cover in its own
+4-level refresh and has no gray pass. In the Mono build the pass is
+skipped, the 1-bit cover left as it is, when: the 2-bit picture could not
+be had (no memory when it was made); the panel offers neither mode
+(`why=panel`); the three 48,000-byte plane buffers, taken from PSRAM at the
+first gray sleep and kept, cannot be had (`why=memory`); or FreeInk
+refuses the pass (`why=refused`). No battery level turns it off: the
+low battery's sleep is Text already, and above that one gray waveform
+more at each sleep is not worth a sleep screen that changes with the
+battery. The pictures stay 1 bit: they are 1-bit art.
+
+**Time.** The sleep waits for the gray waveform, after the 1-bit one. The
+log line gives each part: `ui: sleep_gray mode=direct base=combined
+planes_ms=40 gray_ms=1500 cleanup_ms=10`, after the sleep's `ui: shown
+screen=sleep` (whose `call_ms` is the 1-bit refresh), or `ui: sleep_gray
+skipped why=panel`. The simulator models the call order (the absolute mode
+with its own base refresh, the gray waveform as long as a full refresh),
+not the panel: gray levels, timing and ghosting are the device's to show.
+
+**WxOS** has no gray pass: its sleep pictures are 1-bit art and it shows
+no covers, so there is nothing to gray.
 
 The log: `ui: sleep_screen choice=pictures why=preferences` when chosen;
 `ui: sleep_cover book=0a1b2c3d is=made source=meta format=jpeg result=ok
-size=600x900 shrink=1 bytes=123456 ms=640` when the cover is made (`is=`
+size=600x900 shrink=1 bytes=123456 gray=1 ms=640` when the cover is made
+(`gray=0`: no 2-bit picture) (`is=`
 also `cached`, `none`, `bad`, `failed`, `not_saved`, or `missing` for a
 book no longer on the card); and at each sleep, before its `ui: shown
 screen=sleep`, `ui: sleep_screen shows=cover choice=book_cover why=chosen

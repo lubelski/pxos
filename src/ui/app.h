@@ -603,12 +603,18 @@ class App {
   void sleep(uint32_t nowMs, int batteryPercent, bool lowBattery = false);
   bool asleep() const { return asleep_; }
   // What the sleep screen shows, asleep: Text, a sleep picture
-  // (sleepPicture()), or the book cover (sleepCover(), 480 x 800, 1 bit;
-  // what a gray pass at sleep would start from).
+  // (sleepPicture()), or the book cover (sleepCover(), 480 x 800, 1 bit,
+  // which draw() draws in Mono). sleepGrayCover() is the same cover in 2
+  // bits, upright on the panel, or null when none is held: a Gray4 build's
+  // draw() draws it, and the Mono build's glue shows it with a gray pass
+  // after the 1-bit one (docs/power.md#the-gray-pass).
   enum class SleepShows : uint8_t { Text, Picture, Cover };
   SleepShows sleepShows() const { return sleepShows_; }
   const picture::SleepPicture* sleepPicture() const { return sleepShows_ == SleepShows::Picture ? sleepPicture_ : nullptr; }
   const picture::Bitmap* sleepCover() const { return sleepShows_ == SleepShows::Cover ? &sleepCover_ : nullptr; }
+  const picture::Bitmap* sleepGrayCover() const {
+    return sleepShows_ == SleepShows::Cover && !sleepGray_.empty() ? &sleepGray_ : nullptr;
+  }
   // The book cover held for the next sleep: the key of its book, 0 for
   // none (Book cover not chosen, no book opened yet, or not made yet).
   uint32_t sleepCoverBook() const { return sleepCoverKey_; }
@@ -2168,6 +2174,7 @@ class App {
   // clock at the first sleep after a boot; 0 until then.
   uint32_t sleepShuffle_ = 0;
   picture::Bitmap sleepCover_;  // 480 x 800, 1 bit, in bulk memory: 48,000 bytes
+  picture::Bitmap sleepGray_;   // the same in 2 bits: 96,000 bytes; empty if it could not be had
   uint32_t sleepCoverKey_ = 0;    // its book's key, 0 when none is held
   uint32_t sleepCoverTried_ = 0;  // the book last tried, held or not: not again
 

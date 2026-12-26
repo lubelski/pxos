@@ -27,6 +27,9 @@ bool endsWith(const std::string& s, const char* tail) {
 std::string coverFileName(uint32_t key, int w, int h) {
   return hexKey(key) + "-" + std::to_string(w) + "x" + std::to_string(h) + ".bmp";
 }
+std::string grayCoverFileName(uint32_t key, int w, int h) {
+  return hexKey(key) + "-" + std::to_string(w) + "x" + std::to_string(h) + "-gray.bmp";
+}
 std::string noCoverFileName(uint32_t key) { return hexKey(key) + "-none"; }
 std::string badCoverFileName(uint32_t key, const char* format) { return hexKey(key) + "-bad-" + format; }
 
@@ -137,8 +140,10 @@ namespace {
 
 // Opens `file`, finds its cover picture, and makes it at w x h into `pic`:
 // Made (in `pic`, not yet kept), None, Bad or Failed, with what the log
-// says.
-CoverMade coverPicture(book::Books& books, const std::string& file, int w, int h, picture::Bitmap& pic) {
+// says. With `gray`, the same picture in 2 bits too, from the same bytes;
+// left empty when it cannot be made.
+CoverMade coverPicture(book::Books& books, const std::string& file, int w, int h, picture::Bitmap& pic,
+                       picture::Bitmap* gray = nullptr) {
   CoverMade m;
   std::unique_ptr<book::Source> src = books.open(file);
   book::Book bk;
@@ -157,6 +162,8 @@ CoverMade coverPicture(book::Books& books, const std::string& file, int w, int h
   m.result = picture::render(data, bytes.size(), w, h, picture::Fit::Fill, 1, pic, &m.info);
   if (m.result == picture::Result::NoMemory) return m;  // Failed
   m.is = m.result == picture::Result::Ok ? CoverMade::Is::Made : CoverMade::Is::Bad;
+  if (gray && m.is == CoverMade::Is::Made)
+    m.gray = picture::render(data, bytes.size(), w, h, picture::Fit::Fill, 2, *gray) == picture::Result::Ok;
   return m;
 }
 
@@ -208,18 +215,25 @@ CoverMade ReaderCovers::make(book::Books& books, const ReaderShelfBook& b) {
 }
 
 CoverMade readOrMakeCover(book::Books& books, const std::string& file, uint32_t key, int w, int h,
-                          picture::Bitmap& out) {
+                          picture::Bitmap& out, picture::Bitmap* gray) {
   CoverMade m;
   if (!books.ready()) return m;
   const uint32_t began = books.nowMs();
-  const std::string name = coverFileName(key, w, h);
-  std::vector<uint8_t> bytes;
-  if (books.readCache(kCoversFolder, name, bytes) && picture::readBmp(bytes.data(), bytes.size(), w, h, out)) {
+  const std::string name = coverFileName(key, w, h), grayName = grayCoverFileName(key, w, h);
+  std::vector<uint8_t> bytes, grayBytes;
+  const bool one = books.readCache(kCoversFolder, name, bytes) &&
+                   picture::readBmp(bytes.data(), bytes.size(), w, h, out) && out.bits == 1;
+  const bool two = !gray || (books.readCache(kCoversFolder, grayName, grayBytes) &&
+                             picture::readBmp(grayBytes.data(), grayBytes.size(), w, h, *gray) && gray->bits == 2);
+  if (one && two) {
     m.is = CoverMade::Is::Cached;
     m.bytes = bytes.size();
+    m.gray = gray != nullptr;
     m.ms = books.nowMs() - began;
     return m;
   }
+  out = {};
+  if (gray) *gray = {};
   // The library's marks: a book with none, or a bad one, is not opened.
   std::vector<std::string> names;
   books.listCache(kCoversFolder, names);
@@ -234,11 +248,13 @@ CoverMade readOrMakeCover(book::Books& books, const std::string& file, uint32_t 
     return m;
   }
   picture::Bitmap pic;
-  m = coverPicture(books, file, w, h, pic);
+  m = coverPicture(books, file, w, h, pic, gray);
   if (m.is == CoverMade::Is::None || m.is == CoverMade::Is::Bad) {
     writeMark(books, markName(key, m), markWhy(m));
   } else if (m.is == CoverMade::Is::Made) {
-    if (!writePicture(books, name, pic)) m.is = CoverMade::Is::NotSaved;
+    // The 1-bit file last: the cache has it only when both were written.
+    const bool grayKept = !m.gray || writePicture(books, grayName, *gray);
+    if (!grayKept || !writePicture(books, name, pic)) m.is = CoverMade::Is::NotSaved;
     out = std::move(pic);
   }
   m.ms = books.nowMs() - began;

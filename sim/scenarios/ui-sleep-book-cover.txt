@@ -3,8 +3,8 @@
 # (sim_test.sh makes it in --card-dir): chosen in Preferences > Display,
 # then the book opened, its cover made at the panel's size on the next tick
 # and kept in /pxos/cache/covers (sim_test.sh looks), and the power button
-# sleeps to it, the whole panel. A press wakes back to the book. Run by
-# x4sim and x4sim-gray.
+# sleeps to it, the whole panel, in gray (docs/power.md#the-gray-pass). A
+# press wakes back to the book. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1
 200:TAP:399,247
 0:WAIT:^ui: open app=Prefs
@@ -28,10 +28,13 @@
 0:WAIT:^ui: shown screen=reader:library page=1/1 overlay=none
 700:TAP:200,95
 0:WAIT:^ui: reader open book=[0-9a-f]{8} spine=1/3 place=0 why=library
-0:WAIT:^ui: sleep_cover book=[0-9a-f]{8} is=made source=meta format=png result=ok size=300x450 shrink=1 bytes=[0-9]+ ms=[0-9]+$
+0:WAIT:^ui: sleep_cover book=[0-9a-f]{8} is=made source=meta format=png result=ok size=300x450 shrink=1 bytes=[0-9]+ gray=1 ms=[0-9]+$
 700:POWER
 0:WAIT:^ui: sleep_screen shows=cover choice=book_cover why=chosen book=[0-9a-f]{8}$
 0:WAIT:^ui: shown screen=sleep
+# x4sim (Mono) then shows it in 4-level gray, over the 1-bit cover. The
+# model panel has the absolute mode only, with its own base refresh.
+# x4sim-gray draws it in gray to begin with and has no such pass.
 0:SHOT:sleep-book-cover.png
 5000:POWER
 0:WAIT:^ui: shown screen=reader:page page=1/

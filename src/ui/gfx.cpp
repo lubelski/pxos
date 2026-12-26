@@ -715,7 +715,7 @@ void presentMono(const Surface& s, uint8_t* frame, int widthBytes, const Rect& a
 
 void presentGray(const Surface& s, uint8_t* base, uint8_t* lsb, uint8_t* msb, int widthBytes) {
   const size_t n = static_cast<size_t>(widthBytes) * kPanelH;
-  std::memset(base, 0xFF, n);
+  if (base) std::memset(base, 0xFF, n);
   std::memset(lsb, 0, n);
   std::memset(msb, 0, n);
   const uint8_t* p = s.pixels();
@@ -726,7 +726,7 @@ void presentGray(const Surface& s, uint8_t* base, uint8_t* lsb, uint8_t* msb, in
       const Point np = screenToPanel(s.orientation(), x, y);
       const size_t i = static_cast<size_t>(np.y) * widthBytes + np.x / 8;
       const uint8_t bit = static_cast<uint8_t>(0x80u >> (np.x & 7));
-      if (q < 0x80) base[i] &= static_cast<uint8_t>(~bit);
+      if (base && q < 0x80) base[i] &= static_cast<uint8_t>(~bit);
       if (q == kDark || q == kWhite) lsb[i] |= bit;
       if (q == kLight || q == kWhite) msb[i] |= bit;
     }
