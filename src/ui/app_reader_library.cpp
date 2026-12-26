@@ -1,9 +1,12 @@
 // The Reader's library (docs/reader.md#the-library): the books on the card
-// as covers, in one of three orders.
+// as covers, in one of three orders. A cover is the book's picture where it
+// has one that reads (docs/reader.md#covers), else one drawn with its title
+// and author.
 #include <algorithm>
 #include <cctype>
 #include <cstring>
 
+#include "../picture/draw.h"
 #include "app.h"
 #include "fonts.h"
 #include "text_fit.h"
@@ -33,6 +36,10 @@ constexpr int kBorder = 1, kSpine = 3;
 constexpr int kTextX = 12, kTextIn = 21, kTitleTop = 33, kRuleW = 42, kRuleH = 2, kRuleRoom = 12, kAuthorFoot = 45;
 constexpr int kBarX = 21, kBarIn = 39, kBarFoot = 27;
 constexpr int kBarThick = 5, kAuthorLines = 2;
+// Over a picture, the progress bar's white plate reaches this far past it.
+constexpr int kBarPlate = 4;
+// How long one tick may spend making covers, after the first.
+constexpr uint32_t kReaderCoverBudgetMs = 1500;
 
 // A before b, A to Z, ignoring case (ASCII): less than 0, 0, or more.
 int compared(const std::string& a, const std::string& b) {
@@ -45,20 +52,9 @@ int compared(const std::string& a, const std::string& b) {
   return a.size() < b.size() ? -1 : a.size() > b.size() ? 1 : 0;
 }
 
-// One book's cover, at `r`; `far` is how far into it reading is, of
-// kReaderWhole, or 0 for a book not begun.
-void drawCover(Surface& s, const Rect& r, const LineLayout& l, const Font& body, const Font& bold,
-               const ReaderShelfBook& book, uint16_t far) {
-  if (chrome::dark()) {
-    // Dark: no shadow.
-  } else if (s.gray()) {
-    s.softShadow(r.x, r.y, r.w, r.h, 0, 1, 2, kShadow, 0.3f);
-  } else {
-    s.checker({r.right(), r.y + kShadow, kShadow, r.h - kShadow}, kBlack, kWhite);
-    s.checker({r.x + kShadow, r.bottom(), r.w, kShadow}, kBlack, kWhite);
-  }
-  s.fill(r, kBlack);
-  s.fill({r.x + kSpine, r.y + kBorder, r.w - kSpine - kBorder, r.h - 2 * kBorder}, kWhite);
+// A drawn cover's title and author, inside the frame at `r`.
+void drawCoverText(Surface& s, const Rect& r, const LineLayout& l, const Font& body, const Font& bold,
+                   const ReaderShelfBook& book) {
   const int x = r.x + l.px(kTextX), w = r.w - l.px(kTextIn);
   // The author from the foot up, then the title in what is left.
   const std::vector<std::string> author = wrapLines(body, book.author, w, kAuthorLines);
@@ -77,10 +73,41 @@ void drawCover(Surface& s, const Rect& r, const LineLayout& l, const Font& body,
     s.textCentered(body, x, w, y, line.c_str(), kBlack);
     y += l.line;
   }
+}
+
+// Inside a cover's frame, where its picture goes.
+Rect coverInside(const Rect& r) { return {r.x + kSpine, r.y + kBorder, r.w - kSpine - kBorder, r.h - 2 * kBorder}; }
+
+// One book's cover, at `r`: its picture `pic`, or drawn when null; `far`
+// is how far into it reading is, of kReaderWhole, or 0 for a book not
+// begun. The frame, spine and shadow are the same either way, so a picture
+// that arrives moves nothing.
+void drawCover(Surface& s, const Rect& r, const LineLayout& l, const Font& body, const Font& bold,
+               const ReaderShelfBook& book, uint16_t far, const picture::Bitmap* pic) {
+  if (chrome::dark()) {
+    // Dark: no shadow.
+  } else if (s.gray()) {
+    s.softShadow(r.x, r.y, r.w, r.h, 0, 1, 2, kShadow, 0.3f);
+  } else {
+    s.checker({r.right(), r.y + kShadow, kShadow, r.h - kShadow}, kBlack, kWhite);
+    s.checker({r.x + kShadow, r.bottom(), r.w, kShadow}, kBlack, kWhite);
+  }
+  s.fill(r, kBlack);
+  const Rect inside = coverInside(r);
+  const Rect bar = {r.x + l.px(kBarX), r.bottom() - l.px(kBarFoot), r.w - l.px(kBarIn), kBarThick};
+  if (pic) {
+    // Drawn turned in dark mode, which turns the screen over at the end
+    // (App::darkRect()), so it shows as it is, not as its negative. No
+    // title over it: the picture has its own.
+    picture::draw(s, *pic, inside.x, inside.y, chrome::dark());
+    if (far != 0) s.fill({bar.x - kBarPlate, bar.y - kBarPlate, bar.w + 2 * kBarPlate, bar.h + 2 * kBarPlate}, kWhite);
+  } else {
+    s.fill(inside, kWhite);
+    drawCoverText(s, r, l, body, bold, book);
+  }
   if (far == 0) return;
   // A line, thick as far as the reader is, where that is known: a square
   // of it at the least.
-  const Rect bar = {r.x + l.px(kBarX), r.bottom() - l.px(kBarFoot), r.w - l.px(kBarIn), kBarThick};
   s.fill({bar.x, bar.y + kBarThick / 2, bar.w, 1}, kBlack);
   if (far <= kReaderWhole) s.fill({bar.x, bar.y, std::max(kBarThick, bar.w * far / kReaderWhole), bar.h}, kBlack);
 }
@@ -178,12 +205,59 @@ void App::drawReaderLibrary(Surface& s) const {
   const fonts::Family& f = fonts::family(readerFont());
   const LineLayout l = layout();
   const ReaderGrid g = readerGrid();
+  // The pictures, at this font's size; only the page's are held.
+  ReaderCovers& covers = reader().covers;
+  int pw = 0, ph = 0;
+  readerCoverSize(g, pw, ph);
+  covers.setSize(pw, ph);
+  std::vector<uint32_t> shown;
   const int first = readerCurrentPage() * g.perPage();
   for (int k = 0; k < g.perPage() && first + k < static_cast<int>(r.shelf.size()); ++k) {
     const ReaderShelfBook& b = r.shelf[static_cast<size_t>(first + k)];
     const ReaderKept* kept = r.places.find(b.key);
-    drawCover(s, g.at(k), l, *f.standard, *f.bold, b, kept ? kept->far : 0);
+    const picture::Bitmap* pic = nullptr;
+    if (books_) covers.look(*books_, b.key, pic);
+    drawCover(s, g.at(k), l, *f.standard, *f.bold, b, kept ? kept->far : 0, pic);
+    shown.push_back(b.key);
   }
+  covers.keepOnly(shown);
+}
+
+// --- The covers' pictures -------------------------------------------------------------
+
+void App::readerCoverSize(const ReaderGrid& g, int& w, int& h) const {
+  const Rect inside = coverInside({0, 0, g.w, g.h});
+  w = inside.w;
+  h = inside.h;
+}
+
+Refresh App::readerCoverTick() {
+  if (screen_ != Screen::Reader || readerView_ != ReaderView::Library || readerWaiting_) return Refresh::None;
+  ReaderData& r = reader();
+  if (!r.listed || !r.covers.listed() || !books_ || !books_->ready() || r.shelf.empty()) return Refresh::None;
+  const UseFont use(*this, screenFont());
+  const ReaderGrid g = readerGrid();
+  int pw = 0, ph = 0;
+  readerCoverSize(g, pw, ph);
+  r.covers.setSize(pw, ph);
+  const uint32_t began = books_->nowMs();
+  int made = 0, shown = 0;
+  const int first = readerCurrentPage() * g.perPage();
+  for (int k = 0; k < g.perPage() && first + k < static_cast<int>(r.shelf.size()); ++k) {
+    const ReaderShelfBook& b = r.shelf[static_cast<size_t>(first + k)];
+    const picture::Bitmap* pic = nullptr;
+    if (r.covers.look(*books_, b.key, pic) != ReaderCovers::Look::Wanted) continue;
+    if (made > 0 && books_->nowMs() - began >= kReaderCoverBudgetMs) break;
+    const CoverMade m = r.covers.make(*books_, b);
+    ++made;
+    if (m.is == CoverMade::Is::Made || m.is == CoverMade::Is::NotSaved) ++shown;
+    log("ui: reader cover book=%08lx is=%s source=%s format=%s result=%s size=%dx%d shrink=%d bytes=%lu box=%dx%d ms=%lu",
+        static_cast<unsigned long>(b.key), coverMadeName(m.is), m.source, picture::formatName(m.format),
+        picture::resultName(m.result), m.info.width, m.info.height, m.info.shrink, static_cast<unsigned long>(m.bytes),
+        pw, ph, static_cast<unsigned long>(m.ms));
+  }
+  // Drawn again only for a picture: a book with none looks as it did.
+  return shown > 0 ? Refresh::Fast : Refresh::None;
 }
 
 }  // namespace ui

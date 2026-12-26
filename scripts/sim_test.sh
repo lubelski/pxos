@@ -185,6 +185,23 @@ for mode in mono gray4; do
   fi
   count "$mode/ui-reader-restart.log" '^ui: reader list ' 1
   count "$mode/ui-reader.log" '^ui: reader chapter spine=[0-9]+/3 .* result=ok$' 7
+  # The sample book has no cover: marked so, once, in the Reader's cache,
+  # the one place on the card it writes.
+  count "$mode/ui-reader.log" '^ui: reader cover book=[0-9a-f]{8} is=none ' 1
+  count "$mode/ui-reader-restart.log" '^ui: reader cover ' 0
+  # The library's covers: the sample book with its cover picture, made once
+  # and kept on the card as a BMP.
+  rm -rf "$OUT/$mode/covers-card" "$OUT/$mode/covers-flash"
+  mkdir -p "$OUT/$mode/covers-card/pxos/books"
+  python3 tools/books/make_sample_epub.py --cover "$OUT/$mode/covers-card/pxos/books/the-keepers-year.epub"
+  runin $mode $bin ui-reader-covers --card-dir "$OUT/$mode/covers-card" --flash-dir "$OUT/$mode/covers-flash"
+  count "$mode/ui-reader-covers.log" '^ui: reader cover ' 1
+  if ls "$OUT/$mode/covers-card/pxos/cache/covers/"*-*x*.bmp >/dev/null 2>&1; then
+    echo "pass  $mode/covers-card has the cover's picture in pxos/cache/covers"
+  else
+    echo "FAIL  $mode/covers-card has no cover picture in pxos/cache/covers"
+    failures=$((failures + 1))
+  fi
   # Screens whose state matches a host-test render exactly.
   for shot in launcher-page1 launcher-Main launcher-System launcher-Utilities launcher-picker app-category \
               launcher-Main-with-Fonts memos memo-long-page2 memos-menu-record \

@@ -63,6 +63,48 @@ bool CardBooks::list(std::vector<BookFile>& out) {
   return true;
 }
 
+bool isCacheName(const std::string& name) {
+  return !name.empty() && name != "." && name != ".." && name.find('/') == std::string::npos &&
+         name.find('\\') == std::string::npos;
+}
+
+namespace {
+
+std::string cachePath(const char* folder, const std::string& name = "") {
+  std::string p = std::string(kCacheFolder) + "/" + folder;
+  if (!name.empty()) p += "/" + name;
+  return p;
+}
+
+}  // namespace
+
+bool CardBooks::listCache(const char* folder, std::vector<std::string>& names) {
+  names.clear();
+  if (!ready() || !isCacheName(folder)) return false;
+  std::lock_guard<std::mutex> g(lock_);
+  return d_.listFolder(cachePath(folder).c_str(), names);
+}
+
+bool CardBooks::readCache(const char* folder, const std::string& name, std::vector<uint8_t>& out) {
+  out.clear();
+  if (!ready() || !isCacheName(folder) || !isCacheName(name)) return false;
+  std::lock_guard<std::mutex> g(lock_);
+  return d_.readWhole(cachePath(folder, name).c_str(), out, kMaxCacheFile);
+}
+
+bool CardBooks::writeCache(const char* folder, const std::string& name, const uint8_t* data, size_t len) {
+  if (!ready() || !isCacheName(folder) || !isCacheName(name) || len > kMaxCacheFile) return false;
+  std::lock_guard<std::mutex> g(lock_);
+  return d_.makeFolder(kCacheFolder) && d_.makeFolder(cachePath(folder).c_str()) &&
+         d_.writeFile(cachePath(folder, name).c_str(), data, len);
+}
+
+bool CardBooks::removeCache(const char* folder, const std::string& name) {
+  if (!ready() || !isCacheName(folder) || !isCacheName(name)) return false;
+  std::lock_guard<std::mutex> g(lock_);
+  return d_.removeFile(cachePath(folder, name).c_str());
+}
+
 std::unique_ptr<Source> CardBooks::open(const std::string& name) {
   if (!ready() || name.find('/') != std::string::npos || name == ".." || name == ".") return nullptr;
   const std::string path = std::string(kBooksFolder) + "/" + name;

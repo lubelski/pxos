@@ -1775,6 +1775,10 @@ class App {
   // The card became ready while the Reader waited for it: the library
   // listed, and the book reopened. None when nothing waited.
   Refresh readerTick();
+  // The library's covers not made yet, on the page shown: made from their
+  // books, as many as fit in kReaderCoverBudgetMs (at least one), then
+  // drawn, when any is a picture (app_reader_library.cpp, reader_covers.h).
+  Refresh readerCoverTick();
   // Opens the book the Reader was left in (readerReopenKey_), with no
   // other opened and no list. False when it is gone or does not open.
   bool readerReopenBook();
@@ -1787,6 +1791,8 @@ class App {
     Rect at(int k) const { return {x + k % cols * dx, y + k / cols * dy, w, h}; }
   };
   ReaderGrid readerGrid() const;
+  // The size a cover's picture is made at: the inside of its frame.
+  void readerCoverSize(const ReaderGrid& g, int& w, int& h) const;
   Refresh tapReaderLibrary(int x, int y);
   void drawReaderLibrary(Surface& s) const;
   // The order its books are in: the picker's choices, which one, and the

@@ -114,6 +114,8 @@ class Surface {
   // Whole pixels, no anti-aliasing.
   void fill(const Rect& r, uint8_t tone);
   void invert(const Rect& r);
+  // Row y from x across: n pixels of the tones given, those inside the clip.
+  void tones(int x, int y, const uint8_t* tones, int n);
   void checker(const Rect& r, uint8_t a, uint8_t b);
   // Half a checkerboard: `tone` where a pixel's x + y on the screen is odd,
   // checker()'s b, and the other pixels left as they are.

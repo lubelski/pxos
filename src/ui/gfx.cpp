@@ -167,6 +167,13 @@ void Surface::fill(const Rect& r, uint8_t tone) {
   for (int y = y0; y < y1; ++y) std::memset(row(y) + x0, tone, static_cast<size_t>(x1 - x0));
 }
 
+void Surface::tones(int x, int y, const uint8_t* t, int n) {
+  if (y < clip_.y || y >= clip_.bottom()) return;
+  const int x0 = std::max(x, clip_.x), x1 = std::min(x + n, clip_.right());
+  if (x0 >= x1) return;
+  std::memcpy(row(y) + x0, t + (x0 - x), static_cast<size_t>(x1 - x0));
+}
+
 void Surface::invert(const Rect& r) {
   const int x0 = std::max(r.x, clip_.x), y0 = std::max(r.y, clip_.y);
   const int x1 = std::min(r.right(), clip_.right()), y1 = std::min(r.bottom(), clip_.bottom());

@@ -7,7 +7,8 @@
 //
 // What it reads:
 //   - META-INF/container.xml, for the package document (the OPF);
-//   - the OPF: dc:title and dc:creator, the manifest and the spine;
+//   - the OPF: dc:title and dc:creator, the manifest, the spine, and
+//     where the cover picture is;
 //   - the table of contents, when asked: EPUB 3's navigation document
 //     (nav epub:type="toc"), else EPUB 2's NCX;
 //   - a chapter's XHTML, into blocks: headings (h1 to h6), paragraphs and
@@ -37,6 +38,10 @@ constexpr size_t kMaxPackageBytes = 512 * 1024;
 // The most items in a spine, and entries in a table of contents.
 constexpr int kMaxSpine = 1000;
 constexpr int kMaxContents = 2000;
+// The most bytes a cover picture may have. (It is read whole into bulk
+// memory, beside its packed bytes when it is deflated, which a JPEG
+// seldom is.)
+constexpr size_t kMaxCoverBytes = 2 * 1024 * 1024;
 
 enum class BlockKind : uint8_t { Paragraph, Heading, ListItem };
 
@@ -102,6 +107,19 @@ class Book {
   // or is larger than kMaxChapterBytes.
   bool loadChapter(int i, Chapter& out);
 
+  // The cover picture's path in the ZIP, "" when the book names none. Found
+  // as CrossPoint Reader finds it, the first of: the item EPUB 2's
+  // <meta name="cover"> names, when it is a picture; the item EPUB 3 marks
+  // "cover-image"; the first picture in the page the <guide> calls the
+  // cover (read at the first call, so opening a book does not read it).
+  // Which of the three it was is coverSource(): "meta", "cover-image",
+  // "guide" or "none".
+  const std::string& coverPath();
+  const char* coverSource() const { return coverSource_; }
+  // The file at `path` (a ZIP path) into `out`, whole, when it has at most
+  // `maxBytes`. False when it is missing, too large, or cannot be read.
+  bool readFile(const std::string& path, store::Text& out, size_t maxBytes);
+
  private:
   bool fail(const char* code, const char* sentence);
   // The spine item whose path is `path` (a ZIP path, fragment dropped), or -1.
@@ -114,6 +132,9 @@ class Book {
   const char* errorCode_ = "none";
   std::vector<std::string> spine_;
   std::string navPath_, ncxPath_;
+  std::string coverPath_, coverPage_;  // the picture, or the guide's page to find it in
+  const char* coverSource_ = "none";
+  bool coverRead_ = false;
   std::vector<ContentsEntry> contents_;
   bool contentsRead_ = false;
 };

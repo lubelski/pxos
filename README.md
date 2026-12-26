@@ -100,7 +100,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   .pio-core/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-objdump
   dist/firmware.elf --top 20` lists the largest, `--path loopTask` the
   deepest chain of calls it can follow, and `package.sh` holds the
-  Reader's code to 1 KB a function and that chain to 12 KB.
+  Reader's code, the picture code and the decoders' main steps to 1 KB a
+  function and that chain to 12 KB.
 - `./scripts/host_test.sh dist/screens` runs every host test (about 20 s
   on 12 cores) and writes the screens as PNGs; the UI tests run four times,
   with Classic, Thin, Compact and Block as the default font, the last
@@ -146,6 +147,18 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   runs, a scenario's steps run only when the firmware waits for an
   asynchronous refresh (`waitRefreshComplete()`), so a `SHOT` of the splash
   must follow the `splash start` line with no delay.
+- The picture decoders (`third_party/jpegdec/`, `third_party/pngdec/`, with
+  zlib) are built for the host tests and the simulator by
+  `scripts/build_picture_codecs_host.sh` into
+  `.pio/picture_codecs/libpxos_picture_codecs.a`, once, and again when a
+  file of `src/picture/codec_*.cpp`, `codecs.h` or the vendored sources is
+  newer; both scripts call it. The firmware compiles the two
+  `codec_*.cpp` files, which include the decoders' sources whole, and
+  PNGdec's zlib `.c` files through `build_src_filter`.
+  `test/host/picture_builder.h` writes small JPEGs (baseline or
+  progressive, gray or colour) and PNGs of every pixel type for tests, so
+  no picture file is checked in. `make_sample_epub.py --cover` adds a
+  drawn PNG cover to the sample book.
 - A file of `src/ui/` that WxOS uses goes in three lists: `env:x4pro-wx`'s
   `build_src_filter` in `platformio.ini`, `WX` in `scripts/host_test.sh`
   and `WX` in `scripts/sim_build.sh`.

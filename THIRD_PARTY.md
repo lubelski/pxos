@@ -7,8 +7,11 @@
 | ESP-IDF 5.5.5 prebuilt libs | downloaded into `.pio-core/` | The package metadata says LGPL-2.1-or-later. Upstream ESP-IDF is Apache-2.0. Not checked file by file. |
 | mbedTLS 3.6.6, the files sync's pairing and sealed sessions compile | `third_party/mbedtls/` (vendored, unmodified; `VENDORED.md` lists them, `pxos_mbedtls_config.h` is this project's) | Apache-2.0 (mbedTLS is dual-licensed Apache-2.0 or GPL-2.0-or-later; used here under Apache-2.0). See its `LICENSE`. Built into the host tests, the simulator and the desktop library; the firmware uses ESP-IDF's own build of the same version. |
 | Lua 5.4.9, its core and four libraries | `third_party/lua/` (vendored, patched; `VENDORED.md` lists the patches and what is left out) | MIT. See its `LICENSE`. Built into the firmware, the host tests and the simulator. |
+| JPEGDEC (Larry Bank, BitBank Software) at `ff585f2`, the Reader's JPEG decoder | `third_party/jpegdec/` (vendored, two patches from CrossPoint Reader; `VENDORED.md` lists the files and the patches) | Apache-2.0. See its `LICENSE`. The patches are CrossPoint Reader's (MIT, Copyright (c) 2025 CrossPoint Reader organization). Built into the firmware, the host tests and the simulator. |
+| PNGdec (Larry Bank, BitBank Software) at `24c7bf7`, the Reader's PNG decoder, with the copy of zlib 1.2.11's inflate it carries | `third_party/pngdec/` (vendored, unmodified; `VENDORED.md` lists the files) | Apache-2.0 for PNGdec; see its `LICENSE`. The zlib license for the zlib files (Copyright (C) 1995-2017 Jean-loup Gailly and Mark Adler), whose text is at the top of `src/zlib.h`. Built into the firmware, the host tests and the simulator. |
 
-The firmware binary links FreeInk, Arduino-ESP32, ESP-IDF, and Lua code. Anyone
+The firmware binary links FreeInk, Arduino-ESP32, ESP-IDF, Lua, JPEGDEC
+and PNGdec (with zlib's inflate) code. Anyone
 distributing a binary needs to ship their notices with it.
 
 The desktop programs in `desktop/` (Rust) use crates from outside this
@@ -50,7 +53,11 @@ fonts, logos or names are used.
 tests can check them: the touch mounting transform from FreeInk's
 `InputManager` (MIT, vendored above), and the Portrait rotation from
 CrossPoint Reader's `GfxRenderer` (MIT, Copyright (c) 2025 CrossPoint Reader
-organization). No other CrossPoint code is used.
+organization). Beyond that, two of CrossPoint's patches to JPEGDEC are
+applied to the vendored copy (`third_party/jpegdec/VENDORED.md`), and the
+Reader finds a book's cover the way CrossPoint's `Epub` does (the
+`<meta name="cover">` item, then `cover-image`, then the guide's cover
+page), written here. No other CrossPoint code is used.
 
 The simulator's stand-ins in `sim/include/` restate the declarations of the
 FreeInk calls the firmware makes (the `TouchPoint` and `TouchSnapshot` types,

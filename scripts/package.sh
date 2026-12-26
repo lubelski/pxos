@@ -123,7 +123,8 @@ fi
 
 # The Reader's code runs on the UI's task, 16 KB of stack, from deep inside a
 # draw: no function of it may take more than 1 KB of that
-# (docs/reader.md, "The stack"). And the deepest chain of calls the image
+# (docs/reader.md, "The stack"). So too the covers' code, the picture code
+# and the decoders' main steps, which run there when a cover is made. And the deepest chain of calls the image
 # shows from the task's start (loopTask) may take at most 12 KB of the 16:
 # calls through pointers are not in that count, so it keeps 4 KB for
 # them. Checked in the built image, since the host's stacks are too large
@@ -131,7 +132,9 @@ fi
 "$PY" -I scripts/test_stack_frames.py > /dev/null 2>&1 || { "$PY" -I scripts/test_stack_frames.py; exit 1; }
 "$PY" -I scripts/stack_frames.py .pio-core/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-objdump \
   "$OUT/firmware.elf" --limit 1024 'book::' --limit 1024 'ui::layoutChapter' --limit 1024 'ui::wrapText' \
-  --limit 1024 'ui::App::(reader|drawReader|tapReader)' --path loopTask --path-limit 12288 > /dev/null
+  --limit 1024 'ui::App::(reader|drawReader|tapReader)' --limit 1024 'ui::ReaderCovers::' --limit 1024 'picture::' \
+  --limit 1024 '(DecodeJPEG|JPEGDecodeMCU|JPEGPutMCU|JPEGIDCT|DecodePNG|inflate)' \
+  --path loopTask --path-limit 12288 > /dev/null
 # WxOS's loop task has 16 KB too (src/wx/wx_main.cpp), held to the same 12.
 "$PY" -I scripts/stack_frames.py .pio-core/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-objdump \
   "$OUT/wx/firmware.elf" --path loopTask --path-limit 12288 > /dev/null

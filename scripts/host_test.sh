@@ -64,19 +64,24 @@ MBEDTLS_LIB=.pio/mbedtls/libpxos_mbedtls.a
 ./scripts/build_lua_host.sh
 LUA="-Ithird_party/lua"
 LUA_LIB=.pio/lua/libpxos_lua.a
+# Pictures in books are decoded by the vendored JPEGDEC and PNGdec
+# (third_party/jpegdec, third_party/pngdec), built once into a library.
+./scripts/build_picture_codecs_host.sh
+PICTURE_CODECS_LIB=.pio/picture_codecs/libpxos_picture_codecs.a
 # test/host/esp stands in for the device's headers, for test_sdmmc_card.
 FLAGS="-std=c++20 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -idirafter test/host/esp $MBEDTLS $LUA"
 NOSAN="-std=c++20 -O1 -Wall -Wextra -Werror $MBEDTLS $LUA"
-export FLAGS NOSAN MBEDTLS_LIB LUA_LIB
+export FLAGS NOSAN MBEDTLS_LIB LUA_LIB PICTURE_CODECS_LIB
 
 STORE="src/store/record.cpp src/store/collection.cpp src/store/card_copy.cpp src/store/bench.cpp src/store/snapshot.cpp \
   src/store/import.cpp src/store/backups.cpp src/store/categories.cpp src/store/card_records.cpp src/store/sync.cpp src/store/outside.cpp"
 FONT_DATA="src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_data_compact.cpp src/ui/font_data_block.cpp \
   src/ui/font_data_digits.cpp src/ui/font_data_drafts.cpp src/ui/font_data_glance.cpp"
 BOOK="src/book/inflate.cpp src/book/zip.cpp src/book/xml.cpp src/book/epub.cpp src/book/card_books.cpp"
+PICTURE="src/picture/picture.cpp src/picture/draw.cpp"
 UI="src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp src/ui/marks.cpp \
   src/ui/fonts.cpp src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_data_compact.cpp src/ui/font_data_block.cpp src/ui/font_data_digits.cpp src/ui/font_data_drafts.cpp src/ui/font_data_glance.cpp src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/prefs_index.cpp src/ui/records.cpp src/ui/memos.cpp \
-  src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/card_apps.cpp src/ui/card_state.cpp src/ui/script_vm.cpp src/ui/app_cards.cpp src/ui/app_script.cpp src/ui/card_fields.cpp src/ui/app_records.cpp src/ui/app_fonts.cpp src/ui/app_reader.cpp src/ui/app_reader_bars.cpp src/ui/app_reader_library.cpp src/ui/reader_layout.cpp src/ui/reader_files.cpp src/ui/splash.cpp src/ui/datebook.cpp src/ui/app_datebook.cpp src/ui/app_sync.cpp src/ui/app_drive.cpp src/ui/files.cpp src/ui/app_files.cpp src/ui/app_scroll.cpp src/drive/drive_screens.cpp src/drive/drive_records.cpp src/drive/drive_session.cpp src/ui/app_dev.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/app_buttons.cpp src/ui/text.cpp src/ui/keyboard.cpp src/ui/wifi.cpp src/ui/app_wifi.cpp src/storage/card.cpp $STORE $BOOK"
+  src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/card_apps.cpp src/ui/card_state.cpp src/ui/script_vm.cpp src/ui/app_cards.cpp src/ui/app_script.cpp src/ui/card_fields.cpp src/ui/app_records.cpp src/ui/app_fonts.cpp src/ui/app_reader.cpp src/ui/app_reader_bars.cpp src/ui/app_reader_library.cpp src/ui/reader_covers.cpp src/ui/reader_layout.cpp src/ui/reader_files.cpp src/ui/splash.cpp src/ui/datebook.cpp src/ui/app_datebook.cpp src/ui/app_sync.cpp src/ui/app_drive.cpp src/ui/files.cpp src/ui/app_files.cpp src/ui/app_scroll.cpp src/drive/drive_screens.cpp src/drive/drive_records.cpp src/drive/drive_session.cpp src/ui/app_dev.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/app_buttons.cpp src/ui/text.cpp src/ui/keyboard.cpp src/ui/wifi.cpp src/ui/app_wifi.cpp src/storage/card.cpp $STORE $BOOK $PICTURE"
 
 # WxOS's shell (src/wx/, docs/wxos.md) and what it shares with PxOS's.
 # Every sleep picture in src/wx/pictures/ is built in.
@@ -113,6 +118,7 @@ WX="src/wx/shell.cpp src/wx/menu.cpp src/wx/parts.cpp src/wx/keyboard.cpp src/wx
     echo "test_serial_log: test/host/test_serial_log.cpp src/log/serial_log.cpp"
     echo "test_dev: test/host/test_dev.cpp src/dev/dev_command.cpp"
     echo "test_book: test/host/test_book.cpp $BOOK src/storage/card.cpp"
+    echo "test_picture: test/host/test_picture.cpp $PICTURE src/ui/gfx.cpp src/ui/fonts.cpp $FONT_DATA"
     echo "test_reader_layout: test/host/test_reader_layout.cpp src/ui/reader_layout.cpp src/ui/text.cpp src/ui/fonts.cpp \
       src/ui/gfx.cpp $FONT_DATA $BOOK"
   fi
@@ -150,7 +156,7 @@ if ! xargs -P "$JOBS" -L 1 sh -c '
   if [ "$1" = nosan ]; then f=$NOSAN; else f=$FLAGS; fi
   bin=$2
   shift 2
-  c++ $f -o "$bin" "$@" "$MBEDTLS_LIB" "$LUA_LIB" 2>"$bin.log" || { cat "$bin.log" >&2; exit 1; }
+  c++ $f -o "$bin" "$@" "$MBEDTLS_LIB" "$LUA_LIB" "$PICTURE_CODECS_LIB" 2>"$bin.log" || { cat "$bin.log" >&2; exit 1; }
 ' sh < "$OUT/links.txt"; then
   echo "host_test.sh: link failed" >&2
   exit 1
@@ -193,7 +199,7 @@ for family in $FAMILIES; do
 done
 if [ "$RENDERS" -eq 0 ]; then
   for t in test_wifi test_storage test_sdmmc_card test_store test_backups test_sync test_sync_secure test_categories test_card_records test_datebook test_store_memory test_power \
-           test_drive test_serial_log test_dev test_book test_reader_layout; do
+           test_drive test_serial_log test_dev test_book test_picture test_reader_layout; do
     start "$t" "$OUT/$t"
   done
 fi

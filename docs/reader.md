@@ -15,8 +15,8 @@ apps use, and the renders in its pull request are the review.
 
 The screens are written by the host tests as `ui-mono-reader-*.png`,
 `ui-mono-turned-...` and their Gray4 versions (`./scripts/host_test.sh
-dist/screens`), and by the simulator's `ui-reader` and `ui-reader-restart`
-cases.
+dist/screens`), and by the simulator's `ui-reader`, `ui-reader-restart`
+and `ui-reader-covers` cases.
 
 ## Where the code is
 
@@ -30,22 +30,30 @@ cases.
 | The pages | `src/ui/reader_layout.cpp` | A chapter's blocks set into pages for the area and the font. |
 | How long it is | `src/ui/reader_map.h` | The book by its chapters' sizes: how far into it a place is, and how long each entry of Contents is. |
 | The library | `src/ui/app_reader_library.cpp` | The covers, and their order. |
+| The covers' pictures | `src/ui/reader_covers.cpp` | Each book's cover made from its picture, and kept in the card's cache. |
+| Pictures | `src/picture/` | A JPEG or PNG made into a small dithered picture for a box, its BMP form, and drawing it. Shared with WxOS. |
+| The decoders | `third_party/jpegdec/`, `third_party/pngdec/` | JPEGDEC and PNGdec, vendored (each folder's `VENDORED.md`), behind `src/picture/codecs.h`. |
 | Beside and over the page | `src/ui/app_reader_bars.cpp` | The side keys, and the strip with the book's line. |
 | What it keeps | `src/ui/reader_files.h` | Every book's place and title, in internal flash. |
 | The app | `src/ui/app_reader.cpp`, `reader.h` | What is listed, the page, Contents, the taps, and where each book was left (`kReaderState`). |
 | Its icon | `src/ui/icons.cpp` | An open book from above, two lines of text on each page, in the icons' 4 px strokes. |
 | A sample book | `tools/books/make_sample_epub.py` | A three-chapter book written for this project, for the simulator's card or a device's. |
-| Tests | `test/host/test_book.cpp`, `test_reader_layout.cpp`, `test_ui_reader.h` and `test_ui_reader_book.h` (parts of `test_ui.cpp`), `epub_builder.h`; `sim/scenarios/ui-reader.txt`, `ui-reader-restart.txt` | |
+| Tests | `test/host/test_book.cpp`, `test_picture.cpp`, `test_reader_layout.cpp`, `test_ui_reader.h`, `test_ui_reader_pictures.h` and `test_ui_reader_book.h` (parts of `test_ui.cpp`), `epub_builder.h`, `picture_builder.h`; `sim/scenarios/ui-reader.txt`, `ui-reader-restart.txt`, `ui-reader-covers.txt` | |
 
-All of it is original code for this project. No third-party code is used:
-inflate, ZIP and XML are written here, not taken from miniz, uzlib or expat.
+All of it is original code for this project but the picture decoders:
+inflate, ZIP and XML are written here, not taken from miniz, uzlib or
+expat. Pictures are decoded by Larry Bank's JPEGDEC and PNGdec (Apache-2.0;
+PNGdec carries zlib's inflate, under the zlib license), as the CrossPoint
+Reader firmware does, with two of CrossPoint's patches to JPEGDEC (MIT).
+[THIRD_PARTY.md](../THIRD_PARTY.md) lists them.
 
 ## Putting books on the card
 
 Copy `.epub` files into the folder `pxos/books` on the microSD card, the
-project's own folder ([sd-card.md](sd-card.md)). The Reader makes nothing
-and writes nothing on the card: when the folder is not there, the library
-says where books go. A file whose name starts with a dot (a Mac's `._`
+project's own folder ([sd-card.md](sd-card.md)). The Reader never writes
+there, nor makes the folder: when it is not there, the library says where
+books go. The one place on the card it writes is its cache, `pxos/cache/`
+([Covers](#covers)). A file whose name starts with a dot (a Mac's `._`
 copies) is not listed. The library lists at most 200 books. A name may be
 as long as the card allows, 255 characters (before 2026-12-05 a name of
 more than 81 was silently left out).
@@ -61,7 +69,7 @@ python3 tools/books/make_sample_epub.py the-keepers-year.epub
 - **The book:** `META-INF/container.xml`, the package document it names,
   its `dc:title` and first `dc:creator`, the manifest and the spine (the
   reading order). A spine item that is not HTML (a picture) is passed
-  over.
+  over. Where its cover picture is ([Covers](#covers)).
 - **Contents:** EPUB 3's navigation document (`nav epub:type="toc"`), else
   EPUB 2's NCX. An entry that points into the middle of a chapter opens
   that chapter at its start. A book with neither lists its spine items as
@@ -104,6 +112,9 @@ A huge or broken file fails with a sentence, never a crash:
   too large to open: N KB, and the most is 1024 KB." on its page, and the
   next page turn goes on to the chapter after it.
 - At most 1,000 spine items and 2,000 contents entries.
+- A cover picture: at most 2 MB, and 8,192 px a side; a PNG at most 4,096
+  px wide (3,072 with transparency), and not interlaced or 16 bits a
+  sample. One past these is drawn as a book with no picture.
 
 One chapter is held at a time: while it is read, its compressed bytes,
 its XHTML and its text; after, its text, its blocks (12 bytes each) and
@@ -129,8 +140,9 @@ bulk memory, once per entry inflated, and the same chain is about 3 KB
 deep.
 
 `scripts/package.sh`, which every build runs, checks this in the built
-image: no function of the book code (`book::`), the layout, or the Reader's
-part of the App may take more than 1 KB of stack
+image: no function of the book code (`book::`), the layout, the Reader's
+part of the App, the covers' and pictures' code, or the decoders' main
+steps may take more than 1 KB of stack
 (`scripts/stack_frames.py`, which reads each function's `entry`
 instruction from the ELF's bytes). A function of those whose frame it
 cannot read fails the check, as does a pattern that matches no function.
@@ -189,6 +201,65 @@ folder pxos/books on the card."; with no card, or one that cannot be read,
 what Files says of it ([files.md](files.md#with-nothing-to-show)). A card that becomes ready while the library shows (just after a
 wake, when the card is checked again in the background) is listed then,
 and the book last read reopens.
+
+## Covers
+
+A book's cover in the library is its own picture, where it has one that
+reads, in the same frame as a drawn cover: the line round it, the spine and
+the shadow are the same, and the picture fills what is inside, cut evenly
+at its sides or its top and foot to the cover's shape. No title is drawn
+over it, since the picture has its own. A book begun has its progress line
+on a small white plate over the picture. In dark mode the picture is
+itself, not its negative. A book with no picture, or one that cannot be
+made into one, is drawn as before, with its title and author.
+
+The picture is found as the CrossPoint Reader finds it, the first of: the
+manifest item EPUB 2's `<meta name="cover" content="...">` names, when it is
+a picture (`image/...`); the item EPUB 3 marks `properties="cover-image"`;
+and the first `img` or SVG `image` in the page the package's `<guide>` calls
+the cover (`type="cover"`). JPEG (baseline, and progressive), PNG and GIF
+are what CrossPoint reads; GIF is not read yet, and such a book is drawn.
+
+**Made once, kept on the card.** The library is drawn at once with every
+cover drawn; then, on the App's tick, the covers of the page shown that are
+not made yet are made from their books, as many as fit in 1.5 s (at least
+one), and the page is drawn again with them, when any of them is a
+picture. Nothing moves: a picture takes the place of the drawn cover's
+inside. Each picture is kept in the Reader's
+cache on the card, `pxos/cache/covers/`, as a 1-bit BMP a computer can open,
+named by the book's key and its size (`0a1b2c3d-190x287.bmp`). A book with
+no picture is marked so (`0a1b2c3d-none`), and one whose picture cannot be
+made is too (`0a1b2c3d-bad-gif`), so neither is opened again for nothing.
+One that did not open, or ran out of memory, is tried again after a
+restart. When the library lists the card, the files of a book no longer on
+it are removed (not when the list is cut at 200 books, since the books past
+that are still there). A file cut short, by the power going as it was
+written, does not read as a picture and is made again.
+
+**At the size it is drawn.** A picture is made at its cover's size in the
+font shown, and never scaled again: a dithered picture scaled aliases. So a
+font with covers of another size makes its own the first time its library
+shows, and the files of each size are kept.
+
+**How a picture is made** (`src/picture/picture.h`). The file is read whole
+from the book into bulk memory, and decoded to gray a row at a time, at the
+smallest size still no smaller than the cover: a JPEG at a half, a quarter
+or an eighth of its size straight from the decoder, which is how a large
+one is cheap. A progressive JPEG is read only from its first scan, at an
+eighth, and brought up to the cover's size. Each row goes into a running
+average that makes the cover's rows, after the cut to its shape, and each
+of those is dithered to black and white (Atkinson's error diffusion, as the
+first Macintosh's pictures were) as it comes. Transparent pixels lie on
+white. Nothing the size of the whole picture at its own size is held: one
+row of sums, three of dither error, and for a JPEG one row of its 8 or 16
+px blocks. The decoder's own state is in bulk memory too, about 20 KB for
+a JPEG and 70 KB for a PNG, so little of it is on the stack.
+
+The log says what became of each: `ui: reader cover book=0a1b2c3d is=made
+source=meta format=jpeg result=ok size=600x900 shrink=2 bytes=123456
+box=190x287 ms=640`, `is=` one of `made`, `none`, `bad`, `failed`, or
+`not_saved` (made and shown, but the card did not take it). A tap while
+covers are being made waits for them.
 
 ## A page
 
@@ -546,12 +617,15 @@ judged on the device.
 
 ## The card
 
-Books are read on the main loop, a piece at a time, under the card's lock:
+Books, and the covers' files, are read on the main loop, a piece at a
+time, under the card's lock:
 the card copy's worker holds it for one file at a time, so a read waits at
 most for the file the worker has in hand. Books are read while the card is
 mounted and not ejected; another device's card is fine to read books from.
 On the device the reads go through FatFs (`f_lseek` and `f_read` through
-the driver's DMA buffer).
+the driver's DMA buffer). The covers' files are written there too, under
+the same lock, each whole in one call (`CardDriver::writeFile`), in
+`pxos/cache/` only.
 
 ## Checking real books
 
@@ -581,3 +655,7 @@ bottom are easy to hit and hard to hit by mistake, whether the bezel
 hides the text's outer pixels at 16 px from the top and foot without a border, and the
 ghost the device bar leaves when it hides. Turned: how two columns of 360
 px read against one of 760, and whether the 40 px gutter is enough.
+Covers: how long one takes to make (the book opened, its picture read from
+the card and decoded), the decoders' stack on the UI task (the static check
+cannot follow the calls they make through pointers), how the dither looks
+on the panel, and real books' pictures.
