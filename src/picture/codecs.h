@@ -1,6 +1,7 @@
 // The picture decoders behind one small interface (docs/reader.md,
 // "Covers"): JPEG by JPEGDEC and PNG by PNGdec, both vendored
-// (third_party/jpegdec/, third_party/pngdec/, Apache-2.0). Each gives 8-bit
+// (third_party/jpegdec/, third_party/pngdec/, Apache-2.0), and GIF's first
+// frame by this project's own codec_gif.cpp. Each gives 8-bit
 // gray, top to bottom, to a callback; everything after that (the crop, the
 // scale, the dither) is src/picture/picture.h's, in this project's own code.
 //
@@ -30,6 +31,7 @@ enum class Result : uint8_t {
   TooLarge,     // larger than kMaxSide, or a PNG wider than its line buffer
   NoMemory,     // the decoder's state could not be had
   Stopped,      // the callback said to stop
+  Short,        // measure(): the bytes given end before the size; give it more of the file
 };
 const char* resultName(Result r);  // "ok", "unsupported", "damaged", "too_large", "no_memory", "stopped"
 
@@ -60,6 +62,14 @@ Result pngHeader(const uint8_t* data, size_t len, Header& out);
 // are laid on white. False stops the decode.
 using GrayRow = bool (*)(void* user, int y, const uint8_t* px, int w);
 Result pngGray(const uint8_t* data, size_t len, GrayRow row, void* user);
+
+// GIF, its first frame (codec_gif.cpp, this project's own): gifHeader()
+// reads the size of its screen (the frame's own when the screen says 0 x
+// 0); gifGray() gives its rows as pngGray() does, white outside the frame
+// and where it is transparent. Its palette indices are held whole while it
+// works, so a frame of more than 4,194,304 pixels is TooLarge.
+Result gifHeader(const uint8_t* data, size_t len, Header& out);
+Result gifGray(const uint8_t* data, size_t len, GrayRow row, void* user);
 
 }  // namespace codec
 }  // namespace picture

@@ -237,9 +237,9 @@ void test_reader_cover_pictures() {
   CHECK(rc.card.outsideCalls == 0);
 }
 
-// A cover that cannot be made: a GIF (not read yet), a picture that is not
-// one, and a book that does not open. Each is drawn as before; the first
-// two are marked so they are not tried again.
+// A cover that cannot be made: a GIF cut off before its frame, a picture
+// that is not one, and a book that does not open. Each is drawn as before;
+// the first two are marked so they are not tried again.
 void test_reader_cover_failures() {
   ReaderCard rc;
   using Cover = epub_builder::BookSpec::Cover;
@@ -265,7 +265,7 @@ void test_reader_cover_failures() {
   logLines.clear();
   CHECK(tickCovers(r) == 0);  // nothing to draw again for: no picture
   char line[160];
-  std::snprintf(line, sizeof(line), "ui: reader cover book=%08lx is=bad source=guide format=gif result=unsupported",
+  std::snprintf(line, sizeof(line), "ui: reader cover book=%08lx is=bad source=guide format=gif result=damaged",
                 static_cast<unsigned long>(keyOfFile(rc, "gif.epub")));
   CHECK(logged(line));
   std::snprintf(line, sizeof(line), "ui: reader cover book=%08lx is=bad source=meta format=jpeg",

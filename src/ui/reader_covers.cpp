@@ -84,6 +84,17 @@ void ReaderCovers::setSize(int w, int h) {
 void ReaderCovers::list(book::Books& books) {
   names_.clear();
   books.listCache(kCoversFolder, names_);  // none: no folder yet, or it does not read
+  // A GIF marked bad before GIF was read ("unsupported") is tried again:
+  // its mark goes. One marked since was read, and stays.
+  std::vector<std::string> kept;
+  for (const std::string& n : names_) {
+    std::vector<uint8_t> why;
+    if (endsWith(n, "-bad-gif") && books.readCache(kCoversFolder, n, why) &&
+        std::string(why.begin(), why.end()).rfind("unsupported", 0) == 0 && books.removeCache(kCoversFolder, n))
+      continue;
+    kept.push_back(n);
+  }
+  names_.swap(kept);
   listed_ = true;
   const int w = w_, h = h_;
   w_ = h_ = -1;

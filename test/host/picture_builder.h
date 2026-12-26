@@ -412,4 +412,90 @@ inline std::string makePng(const PngSpec& spec, const Pattern& pattern) {
   return std::string(o.begin(), o.end());
 }
 
+// --- GIF ---------------------------------------------------------------------
+
+struct GifSpec {
+  int w = 64, h = 64;
+  bool interlaced = false;
+  int transparent = -1;  // a palette index (a gray) drawn as transparent
+  // The frame's place on a larger screen; 0 x 0 is the frame's own size.
+  int left = 0, top = 0, screenW = 0, screenH = 0;
+  bool localPalette = false;  // the palette the frame's own, not the screen's
+};
+
+// A GIF89a of one frame, its palette the 256 grays, each pixel the gray of
+// `pattern` there. Its LZW codes are all 9 bits wide, with a clear code
+// before the table would need 10: valid, if not small.
+inline std::string makeGif(const GifSpec& spec, const Pattern& pattern) {
+  std::vector<uint8_t> o = {'G', 'I', 'F', '8', '9', 'a'};
+  auto u16 = [&](int v) {
+    o.push_back(static_cast<uint8_t>(v));
+    o.push_back(static_cast<uint8_t>(v >> 8));
+  };
+  const int sw = spec.screenW ? spec.screenW : spec.w, sh = spec.screenH ? spec.screenH : spec.h;
+  u16(sw);
+  u16(sh);
+  o.push_back(spec.localPalette ? 0x00 : 0xF7);  // a global table of 256, or none
+  o.push_back(0);
+  o.push_back(0);
+  auto palette = [&] {
+    for (int i = 0; i < 256; ++i) o.insert(o.end(), {static_cast<uint8_t>(i), static_cast<uint8_t>(i), static_cast<uint8_t>(i)});
+  };
+  if (!spec.localPalette) palette();
+  if (spec.transparent >= 0)
+    o.insert(o.end(), {0x21, 0xF9, 4, 1, 0, 0, static_cast<uint8_t>(spec.transparent), 0});
+  o.push_back(0x2C);
+  u16(spec.left);
+  u16(spec.top);
+  u16(spec.w);
+  u16(spec.h);
+  o.push_back(static_cast<uint8_t>((spec.interlaced ? 0x40 : 0) | (spec.localPalette ? 0x87 : 0)));
+  if (spec.localPalette) palette();
+  o.push_back(8);  // the minimum code size
+  // The rows in the file's order.
+  std::vector<int> rows;
+  if (spec.interlaced) {
+    for (int y = 0; y < spec.h; y += 8) rows.push_back(y);
+    for (int y = 4; y < spec.h; y += 8) rows.push_back(y);
+    for (int y = 2; y < spec.h; y += 4) rows.push_back(y);
+    for (int y = 1; y < spec.h; y += 2) rows.push_back(y);
+  } else {
+    for (int y = 0; y < spec.h; ++y) rows.push_back(y);
+  }
+  std::vector<uint8_t> data;
+  uint32_t bits = 0;
+  int count = 0;
+  auto code = [&](int c) {
+    bits |= static_cast<uint32_t>(c) << count;
+    count += 9;
+    while (count >= 8) {
+      data.push_back(static_cast<uint8_t>(bits));
+      bits >>= 8;
+      count -= 8;
+    }
+  };
+  int run = 0;
+  code(256);
+  for (const int y : rows)
+    for (int x = 0; x < spec.w; ++x) {
+      if (run == 250) {
+        code(256);
+        run = 0;
+      }
+      const Rgb p = pattern(x, y);
+      code((p.r * 299 + p.g * 587 + p.b * 114) / 1000);
+      ++run;
+    }
+  code(257);
+  if (count > 0) data.push_back(static_cast<uint8_t>(bits));
+  for (size_t at = 0; at < data.size(); at += 255) {
+    const size_t n = std::min<size_t>(255, data.size() - at);
+    o.push_back(static_cast<uint8_t>(n));
+    o.insert(o.end(), data.begin() + static_cast<long>(at), data.begin() + static_cast<long>(at + n));
+  }
+  o.push_back(0);
+  o.push_back(0x3B);
+  return std::string(o.begin(), o.end());
+}
+
 }  // namespace picture_builder

@@ -10,8 +10,9 @@
 //   <key>-<w>x<h>-gray.bmp  the same in 2 bits, for the sleep screen's gray
 //   <key>-none         the book names no cover picture
 //   <key>-bad-<format> it names one that could not be made into a picture
-//                      ("bad-gif" until GIF is read; a later version that
-//                      reads more may remove these to try again)
+//                      (its reason in it: a "bad-gif" saying "unsupported",
+//                      from before GIF was read, is removed when the
+//                      folder is listed, so the cover is tried again)
 // where <key> is the book's (readerBookKey()), eight hex digits. A size is
 // made only for the size drawn: a dithered picture scaled again aliases, so
 // a font whose covers are another size makes its own. The files of a book

@@ -1,8 +1,8 @@
 // Host tests for src/picture/: pictures made here (picture_builder.h) as
-// JPEG (baseline and progressive, gray and colour) and PNG (each kind of
-// pixel), made into small pictures of 1 and 2 bits, cut and fitted to a
-// box; the BMP form they are kept in on the card; and drawing one, turned
-// for dark mode.
+// JPEG (baseline and progressive, gray and colour), PNG (each kind of
+// pixel) and GIF (its first frame), made into small pictures of 1 and 2 bits, cut and fitted to a
+// box; a picture's size read from its first bytes; the BMP form they are
+// kept in on the card; and drawing one, turned for dark mode.
 //
 // Build and run: scripts/host_test.sh
 
@@ -64,9 +64,9 @@ void test_format() {
   CHECK(formatOf(bytes(gif), 3) == Format::Unknown);
   CHECK(formatOf(nullptr, 0) == Format::Unknown);
   CHECK(std::strcmp(formatName(Format::Png), "png") == 0);
-  // GIF is known but not read yet.
+  // GIF's first bytes alone: known, and no frame to read.
   Bitmap b;
-  CHECK(make(gif, 10, 10, Fit::Fill, 1, b) == Result::Unsupported);
+  CHECK(make(gif, 10, 10, Fit::Fill, 1, b) == Result::Damaged);
   CHECK(b.empty());
   const std::string text = "<html>not a picture</html>";
   CHECK(make(text, 10, 10, Fit::Fill, 1, b) == Result::Unsupported);
@@ -143,6 +143,78 @@ void test_png() {
   // A tall picture made a row at a time: nothing its size is held.
   CHECK(make(makePng({.w = 600, .h = 2400}, rampDown(2400)), 60, 240, Fit::Fill, 1, b) == Result::Ok);
   CHECK(mean(b, 0, 0, 60, 20) < 40 && mean(b, 0, 220, 60, 240) > 215);
+}
+
+// GIF's first frame (codec_gif.cpp): as a PNG of the same pattern is,
+// interlaced or not, with its frame placed on its screen, its palette the
+// screen's or its own, a transparent colour on white, and a broken one
+// failing with a reason.
+void test_gif() {
+  Bitmap b;
+  Info info;
+  for (const bool interlaced : {false, true})
+    for (const bool local : {false, true}) {
+      const std::string gif = makeGif({.w = 60, .h = 90, .interlaced = interlaced, .localPalette = local}, halves(60));
+      CHECK(make(gif, 30, 45, Fit::Fill, 1, b, &info) == Result::Ok);
+      CHECK(info.format == Format::Gif && info.width == 60 && info.height == 90);
+      CHECK(showsHalves(b));
+    }
+  // Interlaced, row by row: a ramp down comes out a ramp down, every row
+  // where it belongs (2 bits, a box the picture's own size).
+  CHECK(make(makeGif({.w = 16, .h = 64, .interlaced = true}, rampDown(64)), 16, 64, Fit::Fill, 2, b) == Result::Ok);
+  CHECK(mean(b, 0, 0, 16, 8) < 60 && mean(b, 0, 56, 16, 64) > 195);
+  for (int y = 8; y < 64; y += 8) CHECK(mean(b, 0, y - 8, 16, y) <= mean(b, 0, y, 16, y + 8) + 10);
+  // Its frame in the middle of a white screen twice its size.
+  const std::string placed =
+      makeGif({.w = 20, .h = 20, .left = 10, .top = 10, .screenW = 40, .screenH = 40}, [](int, int) { return gray(0); });
+  CHECK(make(placed, 40, 40, Fit::Fill, 1, b, &info) == Result::Ok);
+  CHECK(info.width == 40 && info.height == 40);
+  CHECK(mean(b, 0, 0, 40, 8) == 255 && mean(b, 12, 12, 28, 28) == 0);
+  // Its transparent gray (black here) on white.
+  CHECK(make(makeGif({.w = 20, .h = 20, .transparent = 0}, [](int, int) { return gray(0); }), 20, 20, Fit::Fill, 1, b) ==
+        Result::Ok);
+  CHECK(mean(b, 0, 0, 20, 20) == 255);
+  // Cut short in its codes: what came is a picture; cut before them, damaged.
+  const std::string gif = makeGif({.w = 40, .h = 40}, halves(40));
+  CHECK(make(gif.substr(0, gif.size() - 400), 20, 20, Fit::Fill, 1, b) == Result::Ok);
+  CHECK(make(gif.substr(0, 791), 20, 20, Fit::Fill, 1, b) == Result::Damaged);
+  // Codes that do not hold together.
+  std::string bad = gif;
+  for (size_t i = 13 + 768 + 11; i < bad.size() - 2; i += 7) bad[i] = static_cast<char>(0xFF);
+  const Result r = make(bad, 20, 20, Fit::Fill, 1, b);
+  CHECK(r == Result::Ok || r == Result::Damaged);
+}
+
+// A picture's size from its first bytes (measure()): as a chapter's
+// pages are laid out, before it is made.
+void test_measure() {
+  int w = 0, h = 0;
+  Format f = Format::Unknown;
+  const std::string jpeg = makeJpeg({.w = 120, .h = 80}, halves(120));
+  CHECK(measure(bytes(jpeg), jpeg.size(), w, h, f) == Result::Ok && f == Format::Jpeg && w == 120 && h == 80);
+  CHECK(measure(bytes(jpeg), 10, w, h, f) == Result::Short);
+  // A JPEG with a large segment first (a camera's thumbnail): short of its
+  // frame until enough of it is given.
+  std::string exif = jpeg.substr(0, 2) + std::string("\xFF\xE1\x40\x00", 4) + std::string(0x4000 - 2, 'x') + jpeg.substr(2);
+  CHECK(measure(bytes(exif), 8192, w, h, f) == Result::Short);
+  CHECK(measure(bytes(exif), exif.size(), w, h, f) == Result::Ok && w == 120 && h == 80);
+  const std::string png = makePng({.w = 33, .h = 77}, halves(33));
+  CHECK(measure(bytes(png), 24, w, h, f) == Result::Ok && f == Format::Png && w == 33 && h == 77);
+  CHECK(measure(bytes(png), 20, w, h, f) == Result::Short);
+  const std::string gif = makeGif({.w = 45, .h = 12}, halves(45));
+  CHECK(measure(bytes(gif), 20, w, h, f) == Result::Ok && f == Format::Gif && w == 45 && h == 12);
+  // A GIF whose screen says 0 x 0: its frame's size, further in.
+  std::string zero = gif;
+  zero[6] = zero[7] = zero[8] = zero[9] = 0;
+  CHECK(measure(bytes(zero), 20, w, h, f) == Result::Short);
+  CHECK(measure(bytes(zero), zero.size(), w, h, f) == Result::Ok && w == 45 && h == 12);
+  // Not read: SVG, and anything else.
+  const std::string svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"/>";
+  CHECK(measure(bytes(svg), svg.size(), w, h, f) == Result::Unsupported && f == Format::Unknown);
+  CHECK(measure(bytes(svg), 4, w, h, f) == Result::Short);
+  // Too large either way.
+  const std::string huge = makePng({.w = 9000, .h = 1}, halves(9000)).substr(0, 24);
+  CHECK(measure(bytes(huge), huge.size(), w, h, f) == Result::TooLarge);
 }
 
 void test_fit() {
@@ -242,6 +314,8 @@ int main() {
   test_jpeg_baseline();
   test_jpeg_progressive();
   test_png();
+  test_gif();
+  test_measure();
   test_fit();
   test_failures();
   test_bmp();

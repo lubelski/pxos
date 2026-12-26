@@ -83,7 +83,7 @@ FONT_DATA="src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_da
 BOOK="src/book/inflate.cpp src/book/zip.cpp src/book/xml.cpp src/book/epub.cpp src/book/card_books.cpp"
 # The picture code (src/picture/), both shells': decoding, drawing, and the
 # sleep pictures, every one in src/picture/sleep/ built in.
-PICTURE="src/picture/picture.cpp src/picture/draw.cpp src/picture/sleep_pictures.cpp $(echo src/picture/sleep/*.cpp)"
+PICTURE="src/picture/picture.cpp src/picture/codec_gif.cpp src/picture/draw.cpp src/picture/sleep_pictures.cpp $(echo src/picture/sleep/*.cpp)"
 WEB="src/web/html_page.cpp src/web/web_pages.cpp"
 UI="src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp src/ui/marks.cpp \
   src/ui/fonts.cpp src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_data_compact.cpp src/ui/font_data_block.cpp src/ui/font_data_digits.cpp src/ui/font_data_drafts.cpp src/ui/font_data_glance.cpp src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/prefs_index.cpp src/ui/records.cpp src/ui/memos.cpp \
