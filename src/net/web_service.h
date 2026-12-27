@@ -16,6 +16,11 @@
 // The password is never logged: the join's line is the same as a sync's,
 // and the URL's path and query are never logged either (a link may carry a
 // token); only the host and the file the body went to.
+//
+// An API's call (docs/instapaper.md) goes the same way, with a bearer
+// token for its header and its answer kept in memory for the main loop
+// (WebRequest::toMemory, takeBody()) in place of a page on the card. The
+// token is overwritten once the fetch ends.
 #pragma once
 
 #include <atomic>
@@ -46,6 +51,24 @@ struct WebFns {
   uint32_t (*nowMs)() = nullptr;
 };
 
+// What to fetch, and how (WebService::start).
+struct WebRequest {
+  std::string url;
+  bool gzip = true;  // ask for gzip, else identity
+  // A radio this fetch turns on is left on after it (the Browser's, which
+  // turns it off itself, docs/browser.md); else it is turned off again.
+  bool keepRadio = false;
+  // The device's clock now, read by the main loop, for the certificates'
+  // dates (WebTransport::open); kNoClock checks none.
+  int64_t clockSeconds = kNoClock;
+  // An API's token (WebFetchOptions::bearer): https only. The service
+  // overwrites its copy when the fetch ends; the caller wipes its own.
+  std::string bearer;
+  const char* accept = nullptr;  // WebFetchOptions::accept
+  // The body kept in memory for takeBody(), not written to the card.
+  bool toMemory = false;
+};
+
 class WebService {
  public:
   WebService(WebFns fns, WebTransport& transport) : fns_(fns), transport_(transport) {}
@@ -60,6 +83,12 @@ class WebService {
   // (WebTransport::open); kNoClock checks none.
   bool start(const std::string& url, bool gzip, const char*& refused, bool keepRadio = false,
              int64_t clockSeconds = kNoClock);
+  // The same for any request. Refused ("url") as well for a bearer token
+  // with a URL that is not https.
+  bool start(WebRequest&& request, const char*& refused);
+  // The main loop, after a fetch toMemory ended well: its body, once.
+  // False when there is none.
+  bool takeBody(WebBody& out);
   // The main loop: the fetch running, or waiting, stops as soon as it can
   // (before the next connection or read; a join at its next wait), and
   // ends with the reason "cancelled".
@@ -87,7 +116,7 @@ class WebService {
   struct Done {
     bool ok = false;
     const char* reason = "none";
-    std::string file;  // where the body went, kWebFolder/<name>
+    std::string file;  // where the body went, kWebFolder/<name>; empty for one kept in memory
     size_t written = 0;
     WebFetchReport fetch;
     JoinReport join;
@@ -107,11 +136,12 @@ class WebService {
   std::atomic<bool> cancel_{false};
   std::atomic<Step> step_{Step::Idle};
   // Set by start() before the job is handed over; read by the worker.
-  std::string url_;
-  bool gzip_ = true;
-  bool keepRadio_ = false;
-  int64_t clockSeconds_ = kNoClock;
+  WebRequest request_;
   Done last_;
+  // A body kept in memory: written by the worker before the service goes
+  // idle, taken by the main loop after.
+  WebBody body_;
+  bool hasBody_ = false;
 };
 
 }  // namespace net

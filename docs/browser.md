@@ -39,7 +39,9 @@ Books say. The pages live on the card, and the Browser has nothing to
 show without it.
 
 Go to… sits at the foot of the lists, as New does in Memos, and in the
-Options menu. On a page it is in the Page menu.
+Options menu, with Font…, Preferences…, Instapaper… (the Instapaper
+account's token, [instapaper.md](instapaper.md)) and About. On a page it
+is in the Page menu.
 
 ## A page
 
@@ -204,6 +206,7 @@ network's name.
 | `src/net/web_service.h`, `.cpp`, `web_fetch.cpp` | Cancel, the steps, the radio kept |
 | `src/main.cpp` (`serviceBrowser()`) | the fetch started, its steps and end told to the app, the radio's time |
 | `src/ui/icons.cpp` | its icon, a globe: a circle, a meridian and the equator |
+| `src/ui/app_instapaper.cpp` | Options > Instapaper… ([instapaper.md](instapaper.md)) |
 | `test/host/test_ui_browser.h`, `test_web_page.cpp`, `test_web.cpp` | the host tests |
 
 ## In the simulator
@@ -257,6 +260,7 @@ link suits a finger on the panel, and how the lists and the ribbon read.
 
 ## What comes next
 
+- Instapaper's saved articles as a list here ([instapaper.md](instapaper.md#what-comes-next)).
 - Pictures on web pages: a page shows none yet. A book's pictures are
   drawn by the Reader's page code (`reader_pictures.h`), which a web page
   could use once its pictures are fetched with it.

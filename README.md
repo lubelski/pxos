@@ -86,6 +86,10 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   command that measures it: [docs/serial-log.md](docs/serial-log.md).
 - Drive, the card shown to a computer as a USB drive, by a firmware image
   of its own in `app1`: [docs/drive.md](docs/drive.md).
+- Web pages fetched over the device's own Wi-Fi, and the Browser that
+  reads them: [docs/web.md](docs/web.md), [docs/browser.md](docs/browser.md).
+  Instapaper's token, the fetch that carries it, and the JSON reader:
+  [docs/instapaper.md](docs/instapaper.md).
 - Licenses of bundled code: [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ## Working in this repo
@@ -158,6 +162,17 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   and run one scenario by hand with `.pio/sim/x4sim --script-file
   sim/scenarios/NAME.txt --card-dir DIR --flash-dir DIR` from an empty
   folder, which gets its shots and log.
+- A test that handles a secret uses an obvious placeholder (Instapaper's
+  is `test-token-not-real`, its account `reader@example.test`) and lists
+  it in `kOwnersWords` in `test_ui.cpp`, so any log line holding it fails
+  the UI tests, with a `count ... 0` in `sim_test.sh` for the simulator's
+  log. A web API is modelled in `sim/web_model.cpp` (its host also named
+  in `ModelTransport::open()`), and in the host tests by
+  `FakeTransport`, whose `requests` keep each request's bytes for a
+  header to be checked. A tap that closes a menu or dialog refreshes
+  full on every fifth close (`kFullRefreshEveryNthClose`), so a test
+  that opens one through a menu checks for `!= Refresh::None`, not
+  `Fast`.
 - The host UI tests are one binary built from `test/host/test_ui.cpp`,
   which includes the `test_ui_*.h` parts in order; a part that uses
   another's helpers (the Reader's `BookRig`) comes after it. Run one

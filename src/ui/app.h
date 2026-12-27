@@ -70,6 +70,9 @@
 
 namespace web {
 class Pages;
+class InstapaperAccount;
+class TokenFile;
+struct Account;
 }
 
 namespace ui {
@@ -598,6 +601,29 @@ class App {
   // The Browser is on screen and awake: main.cpp keeps the radio it joined
   // on only while it is (docs/browser.md, "Wi-Fi").
   bool browserShown() const { return screen_ == Screen::Browser && !asleep_; }
+
+  // --- Instapaper (app_instapaper.cpp, docs/instapaper.md) ---
+  // The account's token (kept in NVS on the device) and the card's file it
+  // may be left in. None (the default): Browser > Options > Instapaper…
+  // says there is nowhere to keep one. Both must outlive the App.
+  void setInstapaper(web::InstapaperAccount* account, web::TokenFile* file) {
+    instapaperAccount_ = account;
+    instapaperFile_ = file;
+  }
+  // Looks for the token's file on the card (at boot, `why` "boot", and when
+  // the dialog opens) and keeps what it found for the dialog to say. Logs
+  // "ui: instapaper token file result=... why=..." when there was a file.
+  void instapaperLookAtCard(const char* why);
+  // A check of the token: main.cpp takes it once, then runs GET
+  // /api/2/me with the token and answers with instapaperChecked(), or
+  // answers at once with a refusal (a Failed check, `failure` saying why).
+  bool takeInstapaperCheck();
+  // How it went: `account` when Accepted, `failure`'s reason (and status,
+  // network) when Failed. Fast when the dialog shows it, else None.
+  Refresh instapaperChecked(uint8_t check, const web::Account& account, const WebFetchEnd& failure);
+  // The dialog's status lines, for the tests.
+  std::string instapaperStatusText() const;
+
   // The open alert's headline, for the tests.
   const std::string& alertHeadline() const { return alertHeadline_; }
   // The links on the page shown, for the tests: each one's box on the
@@ -728,6 +754,9 @@ class App {
     // opens it (docs/without-the-device-bar.md).
     FloatingBar,
     WebAddress,  // the Browser's Go to…: an address, with the keyboard below
+    // Browser > Options > Instapaper…: whether a token is kept, a check of
+    // it, Set Token…, Clear; and the token typed, with the keyboard below.
+    Instapaper, InstapaperToken,
   };
   enum class PopupKind : uint8_t {
     AutoSleep, Button, TextOption, Lowercase, KeyboardLayout, Orientation,
@@ -1386,7 +1415,8 @@ class App {
   // category's name, Wi-Fi's), whose keyboard opens and closes with it; the
   // space bar takes its place there.
   bool kbHasHide() const {
-    return overlay_ != Overlay::NameCategory && overlay_ != Overlay::WifiText && overlay_ != Overlay::WebAddress;
+    return overlay_ != Overlay::NameCategory && overlay_ != Overlay::WifiText && overlay_ != Overlay::WebAddress &&
+           overlay_ != Overlay::InstapaperToken;
   }
   Refresh closeKeyboard(const char* why);
   // Sets kbOpen_ and keeps each screen's first item on its page.
@@ -2637,7 +2667,31 @@ class App {
   mutable std::unique_ptr<BrowserData> browser_;
   mutable std::unique_ptr<ReaderData> webRd_;
   int browserPrefs_ = -1, browserState_ = -1;
-  bool webKbOpened_ = false;  // the Go to… dialog opened the keyboard
+  bool webKbOpened_ = false;  // the Go to… dialog opened the keyboard (or Instapaper's token)
+
+  // --- Instapaper (app_instapaper.cpp) ---
+  Refresh openInstapaper();
+  Rect instapaperRect() const;
+  Rect instapaperButton(int i) const;  // Set Token…, Check, Clear, Done
+  Refresh tapInstapaper(int x, int y);
+  Refresh instapaperCheck(const char* why);
+  void drawInstapaper(Surface& s) const;
+  Refresh openInstapaperToken();
+  Rect instapaperTokenRect() const;
+  Rect instapaperTokenField() const;
+  Rect instapaperTokenButton(int i) const;  // Save, Cancel
+  Refresh tapInstapaperToken(int x, int y);
+  Refresh instapaperTokenKey(const keyboard::Key& k);
+  Refresh instapaperTokenSave();
+  // Back to the Instapaper dialog, the field wiped and its keyboard closed.
+  Refresh closeInstapaperToken();
+  void drawInstapaperToken(Surface& s) const;
+  // The token's field overwritten and emptied: on every way its dialog
+  // closes (Home, a sleep, an overlay closed).
+  void wipeInstapaperField();
+  InstapaperData instapaper_;
+  web::InstapaperAccount* instapaperAccount_ = nullptr;
+  web::TokenFile* instapaperFile_ = nullptr;
 
   // The Reader.
   book::Books* books_ = nullptr;

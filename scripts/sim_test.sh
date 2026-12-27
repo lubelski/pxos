@@ -1169,6 +1169,29 @@ else
   echo "FAIL  browser Recent missing or wrong: $recent"
   failures=$((failures + 1))
 fi
+# Instapaper (ui-instapaper, docs/instapaper.md): the placeholder token
+# left on the card taken at boot and its file removed, checked against the
+# model's Instapaper and accepted, another typed, saved, checked and not
+# accepted, then cleared. Neither token, nor the account's name, nor the
+# API's path is in the log, and each authorized fetch says only auth=1.
+mkdir -p "$OUT/web/card-5/pxos"
+printf 'test-token-not-real\r\n' >"$OUT/web/card-5/pxos/instapaper-token.txt"
+runin web x4sim ui-instapaper --flash-dir "$OUT/web/flash-5" --card-dir "$OUT/web/card-5"
+for secret in test-token-not-real reader@example.test rongtoken RONGTOKEN /api/2 Bearer secret "Placeholder Net"; do
+  count web/ui-instapaper.log "$secret" 0
+done
+count web/ui-instapaper.log '^ui: web fetch start host=www\.instapaper\.com tls=1 .* auth=1$' 2
+count web/ui-instapaper.log ' auth=sent$' 2
+# Nor where its keys were tapped: the ten that typed it each kb=1.
+count web/ui-instapaper.log '^ui: tap seq=[0-9]+ kb=1 t=' 10
+count web/ui-instapaper.log '^ui: instapaper check ended result=accepted ' 1
+count web/ui-instapaper.log '^ui: instapaper check ended result=not_accepted ' 1
+if [ -e "$OUT/web/card-5/pxos/instapaper-token.txt" ]; then
+  echo "FAIL  the card's Instapaper token file was not removed"
+  failures=$((failures + 1))
+else
+  echo "pass  the card's Instapaper token file removed once taken"
+fi
 if ls "$OUT/web/card/pxos/web/" | grep -q '\.tmp$'; then
   echo "FAIL  a temporary file was left in web/card/pxos/web/"
   failures=$((failures + 1))

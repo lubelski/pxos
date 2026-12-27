@@ -95,6 +95,7 @@
 #include "net/web_service.h"
 #include "net/web_transport.h"
 #include "net/web_worker.h"
+#include "web/instapaper.h"
 #include "web/web_pages.h"
 #include "ui/app.h"
 #include "ui/config.h"
@@ -1373,14 +1374,15 @@ int64_t webClockSeconds() {
 }
 
 // Why a fetch cannot start now, or null: one user of the radio at a time,
-// and of the heap's low-water mark; Wi-Fi Off means off, as for Sync.
-const char* webRefusal() {
+// and of the heap's low-water mark; Wi-Fi Off means off, as for Sync. An
+// API call kept in memory (`needCard` false) needs no card.
+const char* webRefusal(bool needCard = true) {
   if (webService.busy()) return "busy";
   if (wifiService.busy()) return "radio_busy";
   if (benchRunning) return "bench";
   if (!wifiService.enabled()) return "wifi_off";
   if (!wifiCredentials().set()) return "no_network";
-  if (cardCopy.ejected() || !card.status().mounted) return "no_card";
+  if (needCard && (cardCopy.ejected() || !card.status().mounted)) return "no_card";
   return nullptr;
 }
 
@@ -1401,6 +1403,53 @@ void releaseBrowserRadio(const char* why) {
   const uint32_t offMs = net::radioIsOn() ? wifiOff() : 0;
   serial_log::print("ui: browser radio off why=%s ms=%lu\n", why, static_cast<unsigned long>(offMs));
 }
+
+// Instapaper (web/instapaper.h, docs/instapaper.md): the account's token,
+// kept in NVS under its own key, never in the settings record, a snapshot,
+// a backup or the card's copy. No serial command takes it or prints it.
+constexpr const char* kNvsInstapaperToken = "ip-token";
+
+class NvsTokenStore : public web::TokenStore {
+ public:
+  bool load(std::string& token) override {
+    token = nvsText(kNvsInstapaperToken, web::kTokenMaxBytes);
+    return !token.empty();
+  }
+  bool save(std::string_view token) override {
+    if (token.empty() || token.size() > web::kTokenMaxBytes) return false;
+    return nvs.putBytes(kNvsInstapaperToken, token.data(), token.size()) == token.size();
+  }
+  void clear() override { nvs.remove(kNvsInstapaperToken); }
+};
+
+// The card's web::kTokenFile, under the card's lock (the card copy's
+// worker shares the card), and only while a card is in and not ejected.
+class CardTokenFile : public web::TokenFile {
+ public:
+  Read read(std::string& text, size_t max) override {
+    std::lock_guard<std::mutex> g(cardCopy.lock());
+    if (cardCopy.ejected() || !card.status().mounted) return Read::Missing;
+    storage::CardDriver& d = card.driver();
+    size_t bytes = 0;
+    if (!d.fileSize(web::kTokenFile, bytes)) return Read::Missing;
+    if (bytes > max) return Read::TooLarge;
+    std::vector<uint8_t> data;
+    if (!d.readWhole(web::kTokenFile, data, max)) return Read::Failed;
+    text.assign(reinterpret_cast<const char*>(data.data()), data.size());
+    std::fill(data.begin(), data.end(), 0);
+    return Read::Ok;
+  }
+  bool remove() override {
+    std::lock_guard<std::mutex> g(cardCopy.lock());
+    if (cardCopy.ejected() || !card.status().mounted) return false;
+    return card.driver().removeFile(web::kTokenFile);
+  }
+};
+
+NvsTokenStore instapaperTokens;
+CardTokenFile instapaperTokenFile;
+web::InstapaperAccount instapaperAccount(instapaperTokens);
+bool instapaperChecking = false;  // a check the App asked for is running
 
 // The web commands. Every line starting "web" ends here, and the URL is
 // never echoed: a link may carry a token. The fetch's own lines give the
@@ -2879,6 +2928,67 @@ void serviceBrowser() {
   }
 }
 
+// Instapaper's check (docs/instapaper.md): GET /api/2/me with the token,
+// run as the Browser's fetches are, its answer kept in memory and read
+// here. The token is read from NVS for the request and wiped after; it is
+// in no log line, no error and no report.
+void serviceInstapaper() {
+  auto shown = [](ui::Refresh r) {
+    if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
+  };
+  if (app->takeInstapaperCheck()) {
+    const char* why = webRefusal(false);
+    net::WebRequest q;
+    if (!why) {
+      q.url = web::kInstapaperMeUrl;
+      q.keepRadio = true;  // as the Browser's: the dialog is over it
+      q.clockSeconds = webClockSeconds();
+      q.bearer = instapaperAccount.token();
+      q.accept = "application/json";
+      q.toMemory = true;
+      if (q.bearer.empty()) why = "no_token";
+    }
+    if (!why && webService.start(std::move(q), why)) {
+      net::setWaitHook([] { return webService.cancelled(); });
+      if (!startWebWorker(webService)) {
+        webService.drop();
+        why = "task";
+      }
+    }
+    web::wipe(q.bearer);
+    if (why) {
+      serial_log::print("ui: instapaper check refused reason=%s\n", why);
+      ui::WebFetchEnd e;
+      e.reason = why;
+      e.network = wifiCredentials().network;
+      shown(app->instapaperChecked(static_cast<uint8_t>(web::Check::Failed), web::Account(), e));
+    } else {
+      instapaperChecking = true;
+      autoSleep.activity(millis());
+    }
+  }
+  if (instapaperChecking && !webService.busy()) {
+    instapaperChecking = false;
+    const net::WebService::Done& d = webService.last();
+    if (d.radioKept) browserRadio = true;
+    browserRadioSince = millis();
+    net::WebBody body;
+    webService.takeBody(body);
+    web::Account account;
+    const web::Check c =
+        web::checkOf(d.ok, d.reason, d.fetch.status,
+                     std::string_view(reinterpret_cast<const char*>(body.data()), body.size()), account);
+    ui::WebFetchEnd e;
+    e.ok = d.ok;
+    e.reason = d.reason;
+    e.status = d.fetch.status;
+    e.certOutOfDate = e.reason == "tls" && net::certOnlyOutOfDate(d.fetch.tlsFlags);
+    e.network = wifiCredentials().network;
+    shown(app->instapaperChecked(static_cast<uint8_t>(c), account, e));
+    autoSleep.activity(millis());
+  }
+}
+
 void webOpenCommand(std::string_view arg, uint32_t now) {
   std::string name(arg);
   if (arg.find("://") != std::string_view::npos) {
@@ -3307,6 +3417,11 @@ void setup() {
   app->setWifi(&wifiService);
   app->setBooks(&cardBooks);
   app->setWebPages(&webPages);
+  // Instapaper's token, and a file of it left on the card (after a share
+  // with a computer, which restarts into this boot): taken now.
+  instapaperAccount.load();
+  app->setInstapaper(&instapaperAccount, &instapaperTokenFile);
+  if (!resumed) app->instapaperLookAtCard("boot");
   app->setReaderFiles(&storeFiles);
   app->setFiles(&deviceFiles);
   {
@@ -3602,6 +3717,7 @@ void loop() {
   pollWebWorker(webService);
   if (webService.takeCardFailed()) cardCopy.recheck();
   serviceBrowser();
+  serviceInstapaper();
   if (wifiService.service(millis())) {
     const ui::Refresh r = app->wifiChanged();
     if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());

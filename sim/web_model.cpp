@@ -29,6 +29,15 @@
 //                                          certificate (mbedTLS's -0x2700,
 //                                          flags 0x1)
 //   https://slow.example.test/...         connects, then never answers
+//   https://www.instapaper.com/api/2/me   Instapaper's account check
+//                                          (docs/instapaper.md): 200 with a
+//                                          placeholder account for the
+//                                          placeholder token
+//                                          "test-token-not-real" as a
+//                                          bearer, 401 for any other or
+//                                          none, as the real API answers.
+//                                          The only real name here, and
+//                                          only ever answered by this model
 //   any other host                        does not resolve
 //
 // A lookup takes 25 ms, a TCP connection 45, a handshake 850, the first
@@ -71,6 +80,18 @@ std::string serve(const std::string& host, bool tls, const std::string& request)
   const bool gzip = request.find("Accept-Encoding: gzip") != std::string::npos;
   const std::string article(web_pages::kArticle, web_pages::kArticleBytes);
   const std::string html = "Content-Type: text/html; charset=utf-8\r\n";
+  if (host == "www.instapaper.com") {
+    const std::string jsonType = "Content-Type: application/json; charset=UTF-8\r\n";
+    const bool placeholder = request.find("\r\nAuthorization: Bearer test-token-not-real\r\n") != std::string::npos;
+    if (!tls || target != "/api/2/me") return response("404 Not Found", "Content-Length: 0\r\n", "");
+    if (!placeholder) {
+      const std::string denied = "{\"error\": {\"code\": 401, \"message\": \"Authentication failed\"}}";
+      return response("401 Unauthorized", jsonType + "Content-Length: " + std::to_string(denied.size()) + "\r\n",
+                      denied);
+    }
+    const std::string me = "{\"id\": 1, \"username\": \"reader@example.test\", \"premium\": false}";
+    return response("200 OK", jsonType + "Content-Length: " + std::to_string(me.size()) + "\r\n", me);
+  }
   if (host != "pages.example.test") return response("404 Not Found", "Content-Length: 0\r\n", "");
   if (!tls) {
     if (target == "/old") return response("301 Moved Permanently", "Location: https://pages.example.test/article\r\nContent-Length: 0\r\n", "");
@@ -147,7 +168,8 @@ class ModelTransport : public WebTransport {
     sim::advance(kDnsMs);
     r.dnsMs = kDnsMs;
     const bool known =
-        url.host == "pages.example.test" || url.host == "expired.example.test" || url.host == "slow.example.test";
+        url.host == "pages.example.test" || url.host == "expired.example.test" || url.host == "slow.example.test" ||
+        url.host == "www.instapaper.com";
     if (!known) {
       r.reason = "dns";
       return nullptr;

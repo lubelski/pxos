@@ -462,11 +462,10 @@ Rect App::browserCancelButton() const {
   return {area().w - l.px(16) - r.w, r.y, r.w, r.h};
 }
 
-void App::browserFailed(const WebFetchEnd& e) {
-  const std::string host = hostOf(browser().fetchUrl);
-  const std::string site = host.empty() ? std::string("The site") : host;
+void fetchFailureWords(const WebFetchEnd& e, const std::string& site, std::string& headline, std::string& body) {
   const std::string& why = e.reason;
-  std::string headline = "Page not loaded", body = "Something went wrong. Try again.";
+  headline = "Page not loaded";
+  body = "Something went wrong. Try again.";
   if (why == "no_network") {
     headline = "No Wi-Fi network";
     body = "Choose one in Preferences > Wi-Fi.";
@@ -521,6 +520,14 @@ void App::browserFailed(const WebFetchEnd& e) {
     headline = why == "url" ? "Not an address" : "Too many redirects";
     body = why == "url" ? "Type an address like example.com." : site + " sent the page on too many times.";
   }
+}
+
+void App::browserFailed(const WebFetchEnd& e) {
+  const std::string host = hostOf(browser().fetchUrl);
+  const std::string site = host.empty() ? std::string("The site") : host;
+  const std::string& why = e.reason;
+  std::string headline, body;
+  fetchFailureWords(e, site, headline, body);
   log("ui: browser failed reason=%s status=%d", why.c_str(), e.status);
   openAlert("Browser", headline.c_str(), body.c_str());
 }
@@ -574,6 +581,8 @@ bool App::browserMenuItem(const char* name, Refresh& r) {
   r = Refresh::None;
   if (std::strcmp(name, "Go to…") == 0) {
     r = openWebAddress();
+  } else if (std::strcmp(name, "Instapaper…") == 0) {
+    r = openInstapaper();
   } else if (std::strcmp(name, "Save Page") == 0) {
     browserSetSaved(true);
     r = Refresh::Fast;  // the title row's ribbon

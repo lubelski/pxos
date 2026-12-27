@@ -34,6 +34,10 @@ struct WebFetchEnd {
   bool certOutOfDate = false;  // "tls" for the certificate's dates alone (net::certOnlyOutOfDate)
 };
 
+// A fetch that failed, in plain words: its alert's headline and body
+// (docs/browser.md, "Fetching"), `site` the host it was for.
+void fetchFailureWords(const WebFetchEnd& e, const std::string& site, std::string& headline, std::string& body);
+
 struct BrowserData {
   std::vector<web::ListEntry> entries[kBrowserLists];
   bool listsRead = false;   // read since the Browser opened
@@ -59,6 +63,28 @@ struct BrowserData {
   uint32_t reloadPlace = 0;
   // The Go to… dialog's field.
   std::string address;
+};
+
+// Browser > Options > Instapaper… (app_instapaper.cpp, docs/instapaper.md):
+// what its dialog says, the check main.cpp runs for it, and the token's
+// field while it is typed. The token itself is web::InstapaperAccount's;
+// nothing here holds it but the field, wiped when its dialog closes.
+struct InstapaperData {
+  // What the status lines say: the last thing that happened.
+  enum class Note : uint8_t {
+    None, Saved, Cleared, FileTaken, FileTakenNotRemoved, FileProblem, TypedProblem, Checking, Checked
+  };
+  Note note = Note::None;
+  uint8_t file = 0;   // web::FileResult, for FileProblem
+  uint8_t typed = 0;  // web::TokenResult, for TypedProblem
+  uint8_t check = 0;  // web::Check, for Checked
+  std::string username;  // the account's, when accepted: shown, never logged
+  WebFetchEnd failure;   // why a check got no answer (web::Check::Failed)
+  // The check: asked for, and taken by main.cpp (takeInstapaperCheck()).
+  bool checkWanted = false;
+  bool checkTaken = false;
+  // The token's field, while its dialog is open.
+  std::string field;
 };
 
 // The Browser's preferences, the Reader's list with its own values

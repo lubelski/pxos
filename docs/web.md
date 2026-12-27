@@ -205,6 +205,29 @@ The framework's mbedTLS speaks TLS 1.2, not 1.3 (its `sdkconfig` turns
 1.3 off), and keeps its record buffers in internal RAM, 16 KB each way.
 Almost every site still takes 1.2.
 
+### A bearer token
+
+An API that takes a token, such as Instapaper's
+([instapaper.md](instapaper.md)), is fetched with one in
+`WebFetchOptions::bearer` (from `main.cpp`, `WebRequest::bearer`). The
+fetch adds `Authorization: Bearer <token>`, and keeps it:
+
+- **To TLS.** A token with an `http://` URL is refused before any
+  connection, `reason=auth`, as is one a header line cannot carry (empty,
+  a space or control character, more than 512 bytes).
+- **To the origin.** It goes on each hop whose scheme, host and port are
+  the URL's. The first redirect anywhere else (another host or port, or
+  https to http) drops it, for that hop and every one after, even one that
+  comes back to the host.
+- **Out of every log.** The start line adds `auth=1`, each hop line
+  `auth=sent` or `auth=dropped`, and nothing else says it. The request's
+  bytes are wiped once written, and the service's copy after the fetch.
+
+`WebFetchOptions::accept` replaces the `Accept` header (an API asks for
+`application/json`). A fetch for an API keeps its answer in memory, not
+on the card (`WebRequest::toMemory`): the done line says `file=memory`,
+and the caller takes the body with `WebService::takeBody()`.
+
 ### Limits
 
 | | |
@@ -223,11 +246,11 @@ Every fetch logs, in order:
 
 | Line | When |
 |---|---|
-| `ui: web fetch start host= tls=0\|1 encoding=gzip\|identity dates=checked\|unchecked` | the task starts; `dates` says whether certificates' dates are checked (the clock vouched for) |
+| `ui: web fetch start host= tls=0\|1 encoding=gzip\|identity dates=checked\|unchecked [auth=1]` | the task starts; `dates` says whether certificates' dates are checked (the clock vouched for); `auth=1` with a token |
 | `ui: heap when=web_before ...` | before the join |
 | `ui: wifi join ok= reason= radio_ms= joined_ms= address_ms= rssi= disconnect_reason=` | a join of its own, then `ui: heap when=web_joined` |
 | `ui: heap when=web_connected` | after each connection and its handshake: TLS's buffers are in use |
-| `ui: web hop n= host= tls= status= reason= dns_ms= tcp_ms= tls_ms= first_byte_ms= body_ms= wire_bytes=` | each request, a redirect included |
+| `ui: web hop n= host= tls= status= reason= dns_ms= tcp_ms= tls_ms= first_byte_ms= body_ms= wire_bytes= [auth=sent\|dropped]` | each request, a redirect included; `auth=` with a token, whether this hop carried it |
 | `ui: web hop n= host= tls= status=0 reason=dns\|connect\|tls dns_ms= tcp_ms= tls_ms= tls_error= tls_flags=` | a connection that failed |
 | `ui: heap when=web_body` | the whole body in PSRAM |
 | `ui: wifi off ms=` | after a join of its own |
@@ -239,7 +262,8 @@ Every fetch logs, in order:
 hops; `first_byte_ms` is the last hop's, from the request sent to the
 first byte back. `wire_bytes` counts everything received (heads, chunk
 lines and the body as sent), `sent_bytes` the body as sent, and `written`
-what went to the card. `ms` runs from the task's start, the join included.
+what went to the card. `file=` is the page's path, `memory` for an
+answer kept in memory, or `none`. `ms` runs from the task's start, the join included.
 The heap lines are the device's (`ui: heap when=` as elsewhere,
 [sync.md](sync.md)); the simulator does not print them.
 
@@ -249,6 +273,7 @@ The heap lines are the device's (`ui: heap when=` as elsewhere,
 |---|---|
 | `no_network`, `join` | no network set, or the join failed (its own line says why) |
 | `url` | the URL did not parse |
+| `auth` | a token with an `http://` URL, or one a header cannot carry ([A bearer token](#a-bearer-token)) |
 | `dns`, `connect`, `tls` | the lookup, the TCP connection, or the handshake failed; `tls_error` is mbedTLS's code (`-1`: the handshake passed 10 s), `tls_flags` its certificate check's flags (`0x8` not trusted, `0x1` expired, `0x200` not yet valid, `0x4` the name does not match; the two dates only with `dates=checked`) |
 | `send`, `timeout`, `closed` | the request could not be sent; nothing came for 15 s, or the hops passed 90 s; the server closed before the head or the body was whole |
 | `head` | the response head did not parse or passed 16 KB |
@@ -381,7 +406,8 @@ a few seconds, and a typical article of 50 to 300 KB well under one.
 | File | What |
 |---|---|
 | `src/net/web_fetch.h`, `.cpp`, `web_fetch_chunked.h` | URLs, the request, the response head, chunks, gzip, redirects: `webFetch()`, with no Arduino in it |
-| `src/net/web_service.h`, `.cpp` | the radio around a fetch, and the card write through a function `main.cpp` gives it |
+| `src/net/web_service.h`, `.cpp` | the radio around a fetch, and the card write through a function `main.cpp` gives it, or the answer kept in memory |
+| `src/web/json.h`, `.cpp`, `src/web/instapaper.h`, `.cpp` | the JSON reader, and Instapaper ([instapaper.md](instapaper.md)) |
 | `src/net/web_transport_esp32.cpp` | the device's connections: `Network.hostByName`, `NetworkClient`, and `NetworkClientSecure` with the root bundle |
 | `src/net/web_worker_esp32.cpp` | the device's task |
 | `src/net/root_bundle*.{h,cpp}`, `scripts/make_root_bundle.py` | the roots, and the certificate check against them (`root_bundle_mbedtls.cpp` the device's callback) |
@@ -411,7 +437,9 @@ relative redirect), `/loop`, `/missing` (404), `/huge`, `/brotli`,
 `/lamps` (an article with links), `/item?id=101` (the same article, the
 list's first link), `/story` (a redirect to `/lamps`),
 `https://expired.example.test/` (a certificate that fails),
-`https://slow.example.test/` (connects, then silence), and any other name
+`https://slow.example.test/` (connects, then silence),
+`https://www.instapaper.com/api/2/me` (Instapaper's check, for a
+placeholder token, [instapaper.md](instapaper.md)), and any other name
 fails to resolve. The scenarios `ui-web-fetch` and
 `ui-web-fetch-no-network` run every one, and `ui-web-open` fetches the
 list and the article and opens them in the Browser. `sim_test.sh` checks
