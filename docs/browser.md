@@ -129,7 +129,7 @@ A fetch that fails says why in plain words, in an alert:
 | `dns` | Site not found. No site answers to <host>. Check the address. |
 | `connect` | Connection refused. <host> did not let PxOS connect. |
 | `tls` | Certificate not accepted. <host>'s certificate could not be checked, so the page was not loaded. |
-| `tls`, for the certificate's dates alone | Certificate out of date. <host>'s certificate is not valid on this device's date. Check the date in Preferences > General. |
+| `tls`, for the certificate's dates alone | Certificate out of date. <host>'s certificate is not valid on this device's date. Check the date in Preferences > Date and Time. |
 | `timeout`, `closed` | No answer. <host> stopped answering. Try again. |
 | `status` 404 | Page not found. <host> has no page at this address. |
 | `status`, other | The site said no. <host> answered with error <n>. |

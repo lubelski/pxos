@@ -32,7 +32,7 @@ The screens are written by the host tests as `ui-mono-clock*.png`,
 - **The time is the organizer's clock**, the clock chip's
   ([power.md](power.md#the-clock)): read at boot, at every wake and once a
   minute, counted on from there with the chip's `millis()`.
-- **12 or 24 hours.** Preferences > General has the choice, a toggle
+- **12 or 24 hours.** Preferences > Date and Time has the choice, a toggle
   beside Set Time's field, **12-hr** (the default) or **24-hr**
   ([below](#12-or-24-hours)). On the 24-hour clock the face shows the
   time alone ("13:30"), with no am or pm. The date's form has no setting.
@@ -40,7 +40,7 @@ The screens are written by the host tests as `ui-mono-clock*.png`,
   was put off), the face says "Clock not set" and "Options > Set
   Time… sets it.", and the minute does not move it.
 - **Options:** Set Time…, Set Date…, About. Set Time and Set Date are
-  Preferences > General's own dialogs, opened over the face; OK sets the
+  Preferences > Date and Time's own dialogs, opened over the face; OK sets the
   clock and the chip, as there. While the clock is not set, either asks
   for the time and then the date, as the first start does.
 - **Taps on the face** do nothing. The keyboard opens over it as on any
@@ -48,7 +48,7 @@ The screens are written by the host tests as `ui-mono-clock*.png`,
 
 ## 12 or 24 hours
 
-Preferences > General > Set Time has the clock beside its field: a
+Preferences > Date and Time > Set Time has the clock beside its field: a
 toggle of **12-hr** and **24-hr**, 12-hr by default (owner, 2026-12-11:
 "we also need a 12/24 option in prefs somewhere. I'm a 12p man"). Palm
 OS kept it in Preferences > Formats; PxOS has no Formats panel, and

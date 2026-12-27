@@ -480,7 +480,7 @@ The layout (`src/ui/reader_layout.h`):
   the black border; with Full screen Off, 12 px (at Classic's line) under
   the title row and above the area's foot.
 - **No black border at the left and right**, as the device is held,
-  whatever Preferences > Display says (`App::border()`): the page, and what
+  whatever Preferences > Screen says (`App::border()`): the page, and what
   shows over it, goes to the screen's edges there. The top's and the foot's
   stay. The library and Contents keep all four.
 
@@ -674,7 +674,7 @@ drawing: the strip, the title row, the floating bar, menus and dialogs draw
 over the page as they do on a light one, shadows and fills included. On a
 black page a menu's Mono shadow, which is black, cannot be seen, so the menu
 shows as a white box with its border. Contents and the library stay light.
-With the system's Appearance Dark (Preferences > Display,
+With the system's Appearance Dark (Preferences > Screen,
 [display.md](display.md#appearance)) every page is dark, as this one,
 whatever Page says, and the bars, menus and dialogs over it are dark too.
 Page chooses only with Light. Books draws the page light then, and
@@ -792,7 +792,7 @@ A page turn is one fast refresh, as any change on screen is, and so is
 showing or hiding full screen's bars; leaving the
 Books is a full one, and every fifth menu or dialog closed is full, as
 everywhere ([launcher.md](launcher.md)). There is no full refresh after a
-number of page turns: the Full refresh action (Preferences > Buttons) clears
+number of page turns: the Full refresh action (Preferences > Keyboard and Buttons > Side Buttons) clears
 ghosts by hand. Whether reading wants one every so many turns is to be
 judged on the device.
 

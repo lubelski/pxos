@@ -111,7 +111,7 @@ The same rules, named in `LineLayout`:
   apart. The lower-left buttons sit on the [action bar](#the-action-bar),
   8 px above the area's foot or the keyboard's rule.
 - **A framed field** that a tap opens something from (`chrome::fieldRow`:
-  Preferences > General's Set Time and Set Date, Event Details' Time and
+  Preferences > Date and Time's Set Time and Set Date, Event Details' Time and
   Note, Task Details' Note) draws the buttons' 1 px border alone,
   `chrome::buttonBorder()`, with no fill (owner, 2026-12-08). Fields typed
   into (Wi-Fi's password, a category's name) keep their 3 px rounded
@@ -283,7 +283,7 @@ with no scroll bar.
 - **Which screens:** the Memos list, a memo and every note, Tasks,
   Datebook, a card app's records, Restore, Timer, Fonts, a card app's
   script screen when it has buttons, an open Preferences panel and
-  Books' Contents. The launcher, Preferences' index, Calc, Clock, Files,
+  Books' Contents. The launcher, Preferences' first screen, Calc, Clock, Files,
   Drive and Books' page have none. Sync's Wi-Fi… stays in its page,
   under the sentence it answers (beside the log, turned), so it has none
   (chosen by default).
@@ -303,16 +303,24 @@ with no scroll bar.
 
 ## Preferences' form
 
-Every Preferences panel but Buttons is one form (`App::formTop()`,
-`formBlockTop()` and the sizes beside them in `app.cpp`), each size
-Classic's scaled by the line. A row is one of three kinds:
+Every Preferences panel but Wi-Fi, Storage and the Side Buttons and
+Floating Bar pages is one form, a table of rows and section headings
+(`App::prefsForm()`, `FormLine`, drawn by `App::drawForm()` in
+`src/ui/app_preferences.cpp`; the sizes, `formBlockTop()` and those
+beside it, in `app.cpp`), each size Classic's scaled by the line. A row
+is one of four kinds:
 
 - **A row with a control** (a picker, or a framed field that opens a
   dialog, as Set Time's) is **stacked**: its label on its own line from
   the left margin, its control under it, full width.
 - **A row that only shows a value** (most of Storage, Wi-Fi's network,
-  General's battery) is **one line**: its label from the margin, its value
+  Power's battery) is **one line**: its label from the margin, its value
   on the same line in a column.
+- **A row that opens a page** (Screen's Black border and Floating bar,
+  Keyboard and Buttons' Side buttons) is **one line**: its label from the
+  margin and, at the right, a chevron pointing right with the page's
+  value before it, as a row of Preferences' first screen
+  (`chrome::opensRow()`). Its whole band is the target.
 - **A row for a setting that is on or off** is **one line** too: its label
   at the margin and a toggle at the right ([Toggles](#toggles)).
 
@@ -348,31 +356,38 @@ from, one line for anything that is only read.
 - **Buttons in a panel** (Storage's, Wi-Fi's) are a row of buttons from
   the left margin (`chrome::rowButton()`), with no label, the row's own
   height (chosen by default).
-- **A group** (Display's Black border) is headed as the Buttons panel's
+- **A section** (Screen's Appearance, Frontlight and Layout; Keyboard and
+  Buttons' Keyboard and Buttons) is headed as the Side Buttons page's
   groups are: Bold from the margin, a 2 px rule under it to the right
-  margin (chosen by default; the index draws its rule beside the name).
+  margin (chosen by default; the first screen draws its rule beside the
+  name).
 - **The form is as wide as the area** in every orientation, from its left,
-  as the index is (`formW()`); Done stays at the area's left margin. The
-  Buttons panel keeps its 480 px layout, centered turned (`prefsDx()`)
-  (chosen by default).
+  as the first screen is (`formW()`); Done stays at the area's left
+  margin. The Side Buttons page keeps its 480 px layout, centered turned
+  (`prefsDx()`) (chosen by default).
 - **A panel taller than its window** pages by the window less 52 px
   (Classic's). Storage pages by its two parts, the card and the store,
   where the window holds each whole (upright with the keyboard closed, in
   Classic and Compact), and otherwise scrolls the same way with a rule
-  between the parts. General is one page upright in every font.
+  between the parts. Screen, the tallest form, takes two pages upright
+  (one at Compact's line).
 - **The space between rows** was 14 px after a box and 52 px a line (9 and
   35 at Compact's) until 2026-12-09, when the owner asked for "more space
-  between form nodes". 22 and 60 are the most that keep General one page
-  upright at Classic's line.
-- **The index's lines of names** are at least 56 px in every font
-  (`kIndexNamesMinH`): 56 at Classic's line (was 48) and Compact's (was 44)
-  (chosen by default).
+  between form nodes". 22 and 60 were the most that kept General, the
+  panel before Date and Time and Power, one page upright at Classic's line.
+- **The first screen's rows** are at least 56 px in every font
+  (`kIndexRowMinH`): 56 at Classic's line and Compact's (chosen by
+  default).
+- **A found setting** (from the first screen's search) is marked with a
+  2 px rounded outline in the gap round its row (`App::formRowMark()`),
+  which moves nothing and changes no weight, until the next tap or key.
 - `App::prefsControlAt(i)` gives the open panel's control `i` as drawn,
   for the tests and scenarios to tap.
 
 ### Toggles
 
-Dev Mode (General), Light (Light) and Wi-Fi (Wi-Fi) are each a toggle: an
+Appearance (Screen), Light (Screen), Dev Mode (Developer) and Wi-Fi
+(Wi-Fi) are each a toggle, Appearance's words Light and Dark: an
 elongated frame holding two words, **No** and **Yes**, the one selected
 white on a black block (`chrome::toggle()`). The owner, 2026-12-09, after
 seeing a checkbox on the device: "what if we do a elongated [ no | yes ]
@@ -393,7 +408,7 @@ that which is selected is never in doubt.
 - **Only the block moves.** The halves are the same size and the words
   keep their places, font and weight in both states. There is no line
   between the words, which could be read as part of the selection.
-- **The words** are `chrome::kToggleWords`. General's clock is a toggle
+- **The words** are `chrome::kToggleWords`. Date and Time's clock is a toggle
   of its own words, **12-hr** and **24-hr**, with no label: it sits beside
   Set Time's field, in the field's height, its target from 16 px left of
   its frame to the area's right ([clock.md](clock.md#12-or-24-hours)).
@@ -404,7 +419,7 @@ that which is selected is never in doubt.
   runs to the area's right edge. A change is logged
   `ui: toggle name=<name> on=<0|1>`.
 
-Show lowercase letters (Keyboard) is a picker of Yes and No, since its
+Show lowercase letters (Keyboard and Buttons) is a picker of Yes and No, since its
 label does not fit beside a toggle at Classic's line. Books' Full
 screen, in its own Preferences dialog, is a picker of Off and On. All of
 them were pickers until a checkbox was tried on 2026-12-09.
@@ -417,14 +432,16 @@ them were pickers until a checkbox was tried on 2026-12-09.
 
 A panel's name at the right of its title row is a picker
 (`chrome::titlePicker()`, as Memos' category picker): a tap opens a popup
-of every panel, in the index's order and with its names, the panel shown
-chosen; a choice goes straight to that panel's first page, and the panel
+of the eight panels, in the first screen's order and with its names, the
+panel shown chosen (a page's panel, on a page); a choice goes straight to that panel's first page, and the panel
 shown closes the popup and leaves the page as it was
 (`PopupKind::PrefsPanel`, logged `ui: prefs panel=<name> from=picker`).
 Until then the name was there as plain text that took no tap. The owner,
 2026-12-08: "the upper right should be a dropdown picker to allow
 switching between pref panes", which is what the title row's upper right
-is for ([design-notes.md](design-notes.md)). The index has no picker.
+is for ([design-notes.md](design-notes.md)). The first screen has no
+picker. A name too long to sit beside the tab is cut with an ellipsis
+(`App::prefsTitleName()`): "Keyboard…" upright at Classic's line.
 
 ## The touch floor
 
@@ -435,9 +452,9 @@ so its text stays in the middle. At Compact's line the floor sets:
 
 - the title row's band (35 by the line, 44), so the title row is 48 px;
 - a list row in Memos, Tasks and Restore (41, 44);
-- the Preferences index's lines of names (32, 44);
+- the Preferences first screen's rows (56 at every line);
 - a picker's and a field's hit area (37, 44);
-- the Buttons panel's push buttons (44 at every line) and its rows (52 at
+- the Side Buttons page's push buttons (44 at every line) and its rows (52 at
   Classic's line, 48 at least for their tiles);
 - the Storage panel's buttons (37, 44);
 - every command button (37, 44; over the keyboard 35, 44);
@@ -458,7 +475,7 @@ above.
 
 ## The black border
 
-Preferences > Display ([display.md](display.md)) lays the interface out
+Preferences > Screen ([display.md](display.md)) lays the interface out
 inside a black border whose width is set for each of the panel's edges:
 Off, 4, 8 or 12 px (`Settings::border`, by `Edge`). The edges are the
 device's, so turned each keeps its width: `chrome::heldBorder()` gives the

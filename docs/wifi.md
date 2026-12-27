@@ -13,7 +13,8 @@ the simulator models the radio and the networks in range
 
 ## The panel
 
-Under Device on Preferences' index, after Storage. From the top:
+Under Connection on Preferences' first screen, where its row shows Off,
+On or Joined (never the network's name). From the top:
 
 - **Wi-Fi**, a toggle, No or Yes. Yes scans at once. No hides
   the list and stops nothing in flight; the Sync app does not turn the

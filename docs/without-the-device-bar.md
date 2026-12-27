@@ -101,7 +101,7 @@ floating bar's Keyboard opens it anywhere.
 ### The home button and the floating bar
 
 The capacitive button below the glass becomes the one home button. Today
-it is one more control in Preferences > Buttons; in this mode it stops
+it is one more control in Preferences > Keyboard and Buttons > Side Buttons; in this mode it stops
 being reassignable. The device bar goes away entirely, not kept as an
 option: asked whether today's bar should stay as a setting, the owner said
 "go away entirely". The owner: "the X4's capaciativbe button could become
@@ -152,7 +152,7 @@ Built 2026-12-25. The choices the build made, each the session's reading:
   adds a second row over the first, which does not move, holding every
   action the slots do not. That the second row fills itself, with nothing
   to set, is the session's reading.
-- **Its panel:** Preferences > Floating Bar, in the Personal section
+- **Its panel:** Preferences > Screen > Floating Bar, in the Personal section
   between Buttons and Keyboard (the index is alphabetical). It draws the
   bar as it will look; a tap on a slot lists its actions. Preferences >
   Buttons keeps the two side buttons and shows the home button's tap and

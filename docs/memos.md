@@ -59,7 +59,7 @@ simulator unchanged.
 - **Turned**, the keyboard is a strip of 62 x 48 px keys beside the text,
   always A to Z, with a Tab key that types four spaces
   ([orientation.md](orientation.md#the-keyboard-strip)).
-- **Alphabetical.** Preferences > Keyboard, Layout, Alphabetical, puts the
+- **Alphabetical.** Preferences > Keyboard and Buttons, Layout, Alphabetical, puts the
   letters in A to Z order as Palm OS's keyboard did (owner's direction,
   2026-11-29: "in palmOS the keyboard took on a abc sequence keyboard could
   we build that?"), on the same grid with the same key sizes: A to J on the
@@ -70,7 +70,7 @@ simulator unchanged.
   letters in the chosen order.
 - **Capitals or lower case on the keys.** By default the letter keys show
   capitals whether shift is on or not; shift decides only what is typed,
-  and its own key shows whether it is on. Preferences > Keyboard, "Show
+  and its own key shows whether it is on. Preferences > Keyboard and Buttons, "Show
   lowercase letters", On, shows lower case while shift is off and capitals
   while it is on, as phones do. It is saved with the other settings.
 - **How the keys look.** One grid under the dock's 4 px black rule: a 1 px
@@ -462,7 +462,7 @@ format any more.
 - **Icons for shift, delete, space and return,** where the design writes
   words (owner's direction, 2026-11-29).
 - **Capitals on the keys** by default, whatever shift is doing. The design
-  draws lower case. Preferences > Keyboard brings lower case back.
+  draws lower case. Preferences > Keyboard and Buttons brings lower case back.
 - **Symbols** are not drawn in the design ("symbols the same way"). The
   layout puts `[ ] { } # % ^ * + =` in the top row and `_ \ | ~ < > "`, a
   backtick and `@` in the second, and shares the numbers layout's third
@@ -537,16 +537,16 @@ format any more.
 - The icons on shift, delete, space and return: whether each reads at a
   glance, and whether the white arrow on the black shift key reads.
 - Shift: one capital, then off; tapped twice, off with no capital.
-- Preferences > Keyboard, Show lowercase letters: Off shows capitals on the
+- Preferences > Keyboard and Buttons, Show lowercase letters: Off shows capitals on the
   keys, On shows lower case and capitals with shift. It stays after a
   restart.
-- Preferences > Keyboard, Layout, Alphabetical: A to J, K to S, T to Z on
+- Preferences > Keyboard and Buttons, Layout, Alphabetical: A to J, K to S, T to Z on
   the same grid; whether it is quicker to find letters on than QWERTY.
 - The Keyboard slot on the launcher, the list and Preferences: the screen
   shrinks above the keys. On the launcher a letter jumps to the page of the
   first app with that letter; on the list, a letter starts a memo; in
   Preferences, keys do nothing, the index's six names stay where they
-  were, and Down scrolls the Buttons panel.
+  were, and Down scrolls the Side Buttons page.
 - Done with the keyboard up: the list, on the memo's page. The Keyboard
   slot instead closes the keyboard and stays in the memo.
 - Done, then reset the device: the edit is still there.
@@ -557,5 +557,5 @@ format any more.
   buttons, the scroll arrows.
 - Typing fast: how many letters arrive. Compare with the refresh probe's
   lost-tap counts.
-- Preferences > Buttons: put an action on two controls; try to take Home
+- Preferences > Keyboard and Buttons > Side Buttons: put an action on two controls; try to take Home
   off the bottom button (the alert), then put Home on a slot first.

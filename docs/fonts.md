@@ -698,8 +698,8 @@ it drew as the empty box.
 
 | Text | Drawn in |
 |---|---|
-| Title tab, dialog and alert titles, menu bar titles, the title row's picker and value, form labels ("Font:"), Tasks' headings, Preferences' index headings | The screen's font's Bold: Memos' and Tasks' own Font, else the default font |
-| Menu and popup items, picker values, command buttons, alert text, Preferences' index names, Clock's date, Timer's captions, the build id | The screen's font's Standard |
+| Title tab, dialog and alert titles, menu bar titles, the title row's picker and value, form labels ("Font:"), Tasks' headings, Preferences' first screen headings | The screen's font's Bold: Memos' and Tasks' own Font, else the default font |
+| Menu and popup items, picker values, command buttons, alert text, Preferences' first screen's rows, Clock's date, Timer's captions, the build id | The screen's font's Standard |
 | The keyboard's keys (and the device bar's time until it went: "12:59" in Bold is wider than an 80 px slot) | The default font's Standard |
 | The launcher's labels, the floating bar's labels | Compact's Standard, whatever the default font is |
 | Calc's keys and its pending operation, Sync's button | The default font's Bold (Large Bold until 2026-12-03) |

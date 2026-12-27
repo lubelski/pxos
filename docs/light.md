@@ -9,17 +9,19 @@ read from FreeInk's board profile, as the text says.
 
 ## What it does
 
-- **Preferences > Light** has three rows, a toggle and two pickers:
+- **Preferences > Screen > Frontlight** has three rows, a toggle and two pickers:
   - **Light**, No or Yes.
   - **Brightness:** 1 to 5, dimmest to brightest.
   - **Warmth:** Coolest, Cool, Neutral, Warm, Warmest.
 
   A choice takes effect at once, so the person sees what they chose.
-  Choosing a brightness or a warmth also turns the light on. The panel is
-  under Device on Preferences' index, after General.
+  Choosing a brightness or a warmth also turns the light on. The three
+  rows are the Frontlight section of Preferences > Screen, under Display
+  and input on Preferences' first screen; a Light panel of their own until
+  2026-12-27.
 - **The Light action** turns the light on or off at the brightness and
   warmth the panel holds. Any control can have it: a bar slot, a side
-  button or the bottom button (Preferences > Buttons). Its icon is a sun.
+  button or the bottom button (Preferences > Keyboard and Buttons > Side Buttons). Its icon is a sun.
   No control has it by default. It changes nothing on the screen, and an
   open menu or dialog stays open.
 - **Holding the power button 2 s** does the same, as Palm handhelds'
@@ -101,7 +103,7 @@ with it off, is what would settle it (`ui: battery` lines, minutes apart).
 
 | Line | When | Fields |
 |---|---|---|
-| `ui: light set` | the App changes the light: a Light panel choice, the Light action, the power button's hold | `on`, `brightness` (1 to 5), `warmth` (the name), `why` (`preferences`, `bar`, `button`, `power_button`) |
+| `ui: light set` | the App changes the light: a Frontlight choice in Preferences > Screen, the Light action, the power button's hold | `on`, `brightness` (1 to 5), `warmth` (the name), `why` (`preferences`, `bar`, `button`, `power_button`) |
 | `ui: light on=` | the board's light is set: at boot, at a wake, after any change | `on`, `brightness`, `warmth` (1 to 5), `cool_duty`, `warm_duty`, `full`, `permille`, `ok` (the PWM attached), `why` (`boot`, `wake`, `change`) |
 | `ui: light off why=sleep` | the light was on and the device sleeps | none |
 | `ui: input power press=long held_ms=2000` | the power button's hold | as in [power.md](power.md) |
@@ -116,7 +118,7 @@ with it off, is what would settle it (`ui: battery` lines, minutes apart).
 | Setting it on the board | `power::setLight()` in `src/power/frontlight.h`, which both PxOS's and WxOS's glue call |
 | Setting it from Preferences, sleep and wake | `applyLight()` and the power button in `src/main.cpp` |
 | WxOS's light: the device's menu's Light, the hold | `Shell::toggleLight()` and the Light layer in `src/wx/shell.cpp`, `applyLight()` in `src/wx/wx_main.cpp` ([wxos.md](wxos.md#light)) |
-| The panel, the action, the icon | `App::toggleLight()`, the Light panel in `src/ui/app.cpp`; `drawLightIcon()` in `src/ui/icons.cpp`; `test_ui.cpp` (`test_light`) |
+| The panel, the action, the icon | `App::toggleLight()`, the Screen panel's Frontlight rows in `src/ui/app_preferences.cpp`; `drawLightIcon()` in `src/ui/icons.cpp`; `test_ui.cpp` (`test_light`) |
 | The settings | `Settings::lightOn`, `lightBrightness`, `lightWarmth`, format 7, in `src/ui/settings.h` |
 
 ## What only the device can tell
@@ -133,7 +135,7 @@ with it off, is what would settle it (`ui: battery` lines, minutes apart).
 
 ## What to try on the device
 
-1. Preferences > Light > Light: On. `ui: light on=1 brightness=3 warmth=3
+1. Preferences > Screen > Light: On. `ui: light on=1 brightness=3 warmth=3
    cool_duty=184 warm_duty=184 ...`, and the panel lights.
 2. Brightness 1 and 5, Warmth Coolest and Warmest: each at once, and each
    with its `ui: light on=` line.
@@ -142,4 +144,4 @@ with it off, is what would settle it (`ui: battery` lines, minutes apart).
    sleep when it is let go. Hold again: on.
 4. A short press: the device sleeps, the light off (`ui: light off
    why=sleep`). Press again: it comes back on (`why=wake`).
-5. Give a bar slot the Light action in Preferences > Buttons and tap it.
+5. Give a bar slot the Light action in Preferences > Screen > Floating Bar and tap it.

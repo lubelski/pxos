@@ -1,7 +1,12 @@
 # Display
 
-Preferences > Display holds the screen's own settings: the appearance,
-Light or Dark ([below](#appearance)), and the black border.
+Preferences > Screen holds the screen's own settings: under Appearance,
+the appearance, Light or Dark ([below](#appearance)), the orientation
+([orientation.md](orientation.md)) and the sleep screen; under
+Frontlight, the light ([light.md](light.md)); and under Layout, the black
+border and the floating bar, each a row that opens a page of its own.
+Until 2026-12-27 the appearance, the sleep screen and the black border
+were a Display panel, and the light a Light panel.
 
 ## The black border
 
@@ -19,15 +24,13 @@ Checked in the host tests and the simulator only; not yet on the device.
 
 ### What it does
 
-- **Preferences > Display** has "Black border:" on a line of its own,
-  under Appearance, then four rows, **Top:**, **Bottom:**, **Left:** and
-  **Right:**, each a picker of Off, 4 px, 8 px and 12 px. Every edge is Off by default.
-  Display is under Device on Preferences' index, first (Display, General,
-  Light, Storage, Wi-Fi); the panel picker lists it there too. It sits with
-  Light, the screen's other panel. "Bottom border:" in Block's Bold is
-  wider than any panel's label column, so the heading names the border
-  once and the rows name the edges, as the Keyboard panel's "Show
-  lowercase letters:" has a line of its own.
+- **Preferences > Screen > Black Border** is a page of four rows,
+  **Top:**, **Bottom:**, **Left:** and **Right:**, each a picker of Off,
+  4 px, 8 px and 12 px. Every edge is Off by default. The Screen panel's
+  Black border row, under Layout, opens it and shows Off, the width all
+  four edges share, or Custom. "Bottom border:" in Block's Bold is wider
+  than any panel's label column, so the page names the border once and
+  the rows name the edges.
 - **The edges are the device's own,** named as it is held upright. The
   bezel is physical, so when the screen turns each edge keeps its width
   and the interface's inset follows it: held right edge up, the device's
@@ -98,13 +101,13 @@ it and a tap goes to what is drawn where it lands.
 
 ## Sleep screen
 
-Display's second line, under Appearance: Sleep screen, a picker of Text
-(the default), Pictures and Book cover, for what the panel shows while the
-device sleeps. [power.md](power.md#the-sleep-screen) says what each draws
-and when the cover is made. It is a picker on its label's line, as
-Appearance's toggle is on its own, so the panel stays one page upright in
-every font: as a stacked row (its label over its box) it ran 8 to 28 px
-past the window. It is stored: format 16 adds a byte at the record's end
+Screen's third row, under Appearance after Orientation: Sleep screen, a
+picker of Text (the default), Pictures and Book cover, for what the panel
+shows while the device sleeps. [power.md](power.md#the-sleep-screen) says
+what each draws and when the cover is made. Since 2026-12-27 it is a
+stacked row, its label over its box, as every picker on the panel is;
+until then it sat on its label's line so the Display panel stayed one
+page. The Screen panel pages. It is stored: format 16 adds a byte at the record's end
 (53 bytes), and an older record loads Text. A snapshot's settings have
 `sleep-screen: Text`, `Pictures` or `Book cover`.
 
@@ -120,7 +123,7 @@ Checked in the host tests and the simulator only, not yet on the device.
 
 ### What it does
 
-- **Preferences > Display > Appearance** is a toggle of Light (the
+- **Preferences > Screen > Appearance** is a toggle of Light (the
   default) and Dark, the panel's first row, above the Black border group.
   Choosing the other one redraws the whole screen once with a full
   refresh, so the panel leaves no ghost of the other appearance. A restore

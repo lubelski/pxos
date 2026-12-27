@@ -25,7 +25,7 @@ in the SDK and the framework, and the text says which.
 - **The frontlight is off while the device sleeps**, its pins held low
   through both stages, and comes back on at the wake if it was on.
 - **The sleep screen**, by default, is white on black, the whole screen,
-  and drawn with a full refresh; Preferences > Display > Sleep screen can
+  and drawn with a full refresh; Preferences > Screen > Sleep screen can
   make it a picture instead ([below](#the-sleep-screen)). Its fonts are fixed, whatever the default font is
   (the owner, 2026-12-03: "the Date as one line, in classic regardless of
   system setting ... then the rest of the sleep screen should be in
@@ -68,15 +68,15 @@ in the SDK and the framework, and the text says which.
   the firmware boots, reads where it was from RTC memory, and goes straight
   back: the launcher's page (on the category it showed, which the
   launcher keeps itself, as `as-launcher`), the memo list's page, a memo
-  on the page it was read on with the keyboard closed, Preferences' index
-  or one of its panels. A record from before 2026-12-01 on a placeholder
+  on the page it was read on with the keyboard closed, Preferences' first
+  screen or one of its panels. A record from before 2026-12-01 on a placeholder
   app (screen 4) comes back to the launcher. The sleep record decides that screen; each
   app's own record of where it was left, written as it goes to sleep,
   decides where an app opens later
   ([launcher.md](launcher.md#where-each-app-was-left)). A memo deleted since opens the list. The boot skips the
   card check, but for one that goes [back to a card
   app](#back-to-a-card-app).
-- **Auto-sleep.** Preferences > General has an "Auto-sleep" row: 1, 2, 5
+- **Auto-sleep.** Preferences > Power has an "Auto-sleep" row: 1, 2, 5
   and 10 minutes, and Never. The default is 2 minutes. Any touch or button
   starts the wait again. It does not fire while the charger's STAT line
   says charging (charging counts as activity, so unplugging starts the
@@ -94,7 +94,7 @@ in the SDK and the framework, and the text says which.
 
 - **The clock** is the clock chip's (below, "The clock").
 - **The battery** is read at boot, at every wake and once a minute: the
-  launcher's bar, Preferences > General's Battery row, an alert at 10%
+  launcher's bar, Preferences > Power's Battery row, an alert at 10%
   and a sleep at 3% (below, "The battery").
 
 The row was "Auto-off after:" and offered 1, 2, 3 and 5 minutes and Never.
@@ -103,7 +103,7 @@ format is the same.
 
 ## The sleep screen
 
-Preferences > Display has Sleep screen, on its own line under Appearance,
+Preferences > Screen has Sleep screen, on its own line under Appearance,
 a picker of three:
 
 - **Text**, the default: the date and the rest, white on black, as above.
@@ -310,11 +310,14 @@ to draw or refresh:
    the clock to the millisecond, the cause, the chip's time, the timer,
    the battery and whether the low-battery alert has been shown, with a
    CRC (`power::encodeSleepRecord`, 48 bytes, version 2). Every
-   Preferences panel comes back, the Keyboard panel too, which version 1
-   refused, and so does Preferences' index: the panel's byte keeps the
-   panel last open and sets its top bit (0x80) for the index. A record
-   written before the index never sets it and restores the panel, as it
-   did, so the record's size and version did not change. When the
+   Preferences panel comes back, and so does Preferences' first screen:
+   the panel's byte keeps the panel last open and sets its top bit (0x80)
+   for the first screen. A record written before the index (the first
+   screen's forerunner) never sets it and restores the panel, as it did,
+   so the record's size and version did not change. Since 2026-12-27 the
+   byte holds the panel's number plus 9 (9 to 19); 0 to 8 are the nine
+   panels before then and wake on the panel that now holds their settings
+   ([launcher.md](launcher.md#preferences-first-screen)). When the
    placeholder apps went (2026-12-01), screen 4 and the byte after the
    panel's, which held the placeholder's app number, were retired, again
    with no change of size or version: the byte is written 0 and read and
@@ -419,7 +422,7 @@ and restarts, on a crystal.
   asleep, from the RTC timer.
 - **When the chip answers without a good time** (VL set: its supply
   dropped; STOP set; or registers that are not a date), the clock is not
-  set. The time shows as "--:--" and Preferences > General says "Not set".
+  set. The time shows as "--:--" and Preferences > Date and Time says "Not set".
   The boot asks for it the way Palm did on its first start: Set Time,
   then Set Date, and only once both are confirmed is the chip written.
   Cancel leaves the clock not set; a tap on either field in Preferences,
@@ -482,7 +485,7 @@ level read.
   two, three quarters, full from 88%. A small lightning bolt after it while
   charging. A question mark in the empty tank when the level is not known,
   never a level ([launcher.md](launcher.md#the-launchers-bar)).
-- Preferences > General has a read-only Battery row: "87%", "87%,
+- Preferences > Power has a read-only Battery row: "87%", "87%,
   charging", "Charging" or "Unknown".
 - The launcher or that row asks for a refresh only when what it shows
   changes, and only with nothing drawn over the screen.
@@ -814,7 +817,7 @@ touch controller's restart takes no time there.
 11. The battery: `ui: gauge ...` and `ui: battery percent=...` at boot.
     Note `has_profile`, `source`, `soc` and `volt_percent`. The icon's
     fill should match the level. Plug the charger in: `ui: charging=1`
-    and the bolt beside the icon at once; Preferences > General says
+    and the bolt beside the icon at once; Preferences > Power says
     "NN%, charging".
 12. Low battery, if a run down is practical: at 10%, one "Battery low"
     alert (`ui: battery low`); at 3%, `ui: battery critical`, then

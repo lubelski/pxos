@@ -13,7 +13,7 @@ Checked in the host tests and the simulator; not yet on the device.
 
 ## Turning it on
 
-**Preferences > General > Dev Mode**, a toggle, the last row of the
+**Preferences > Developer > Dev Mode**, a toggle, the last row of the
 panel, under Battery. The label is "Dev Mode" on screen (owner,
 2026-12-08: "let's rename this to 'Dev Mode'"). Off by default.
 
@@ -206,7 +206,7 @@ moment pixel for pixel, and that the panel's screens are the host tests'.
 | Carrying them out: the touch queue, settle, the frame | `devCommand()`, `serviceDev()`, `devSendShot()` in `src/main.cpp` |
 | `dev hang`, `dev crash` | `devBreak()` in `src/main.cpp` |
 | `dev open`, `dev home` | `App::devOpenApp()`, `App::devHome()` in `src/ui/app_dev.cpp` |
-| The switch | `Settings::developerMode` (`src/ui/settings.h`), the General panel in `src/ui/app.cpp`, tested in `test_ui.cpp` (`test_settings_format`, the Auto-sleep picker's test) |
+| The switch | `Settings::developerMode` (`src/ui/settings.h`), the Developer panel in `src/ui/app_preferences.cpp`, tested in `test_ui.cpp` (`test_settings_format`, the Auto-sleep picker's test) |
 | The Mac's side | `scripts/device.py`, tested offline by `scripts/test_device.py` |
 
 ## Later: over Wi-Fi
@@ -223,7 +223,7 @@ than holding the cable.
 
 Not yet done. With the device claimed:
 
-1. Flash a build with this change. Preferences > General: the row shows
+1. Flash a build with this change. Preferences > Developer: the row shows
    Off. Choose On; the log says `ui: developer_mode on why=preferences`.
 2. `device.py status` answers `mode=on`. `device.py --out DIR "shot a"`
    saves `DIR/a.png`, the screen as it is; note the `ms=` of `ui: dev shot
@@ -231,7 +231,7 @@ Not yet done. With the device claimed:
 3. `device.py "open Sync" settle` and `"tap 240 128"`: Sync starts as from
    a finger. `press left`, `right`, `bottom` and `bottom-long` do what the
    buttons do.
-4. Turn the screen (Preferences > General > Orientation), take a shot,
+4. Turn the screen (Preferences > Screen > Orientation), take a shot,
    and tap a point read off it: the tap lands there.
 5. Off again: every command but status is refused.
 6. On the cable, with developer mode on: the log says `ui: developer_mode
