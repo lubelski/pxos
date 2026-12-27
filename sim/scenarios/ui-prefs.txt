@@ -1,16 +1,16 @@
-# Preferences: Set Time, Auto-sleep, and the Buttons panel, whose choice then
-# changes what a side key does. Settings changes are saved to (simulated) NVS.
-# Run by x4sim and x4sim-gray.
+# Preferences: Set Time, Auto-sleep, and the Side Buttons page, whose choice
+# then changes what a side key does. Settings changes are saved to
+# (simulated) NVS. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:159,370
 0:WAIT:^ui: open app=Prefs
 0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none refresh=fast n=3 
 0:SHOT:prefs-index.png
-# The index: General opens.
-200:TAP:300,111
-0:WAIT:^ui: prefs panel=general from=index
-0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none refresh=fast n=4 
-0:SHOT:prefs-general.png
+# The first screen: Date and Time, under System, opens.
+200:TAP:200,475
+0:WAIT:^ui: prefs panel=date_time from=index
+0:WAIT:^ui: shown screen=prefs:date_time page=1/1 overlay=none refresh=fast n=4 
+0:SHOT:prefs-date-time.png
 # Set Time opens with the minutes selected.
 200:TAP:80,137
 0:WAIT:^ui: dialog open name=set_time
@@ -26,30 +26,41 @@
 0:SHOT:set-time-edited.png
 200:TAP:374,588
 0:WAIT:^ui: set_time 10:41 pm
-0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none refresh=fast n=9 
+0:WAIT:^ui: shown screen=prefs:date_time page=1/1 overlay=none refresh=fast n=9 
 0:WAIT:^ui: settings saved bytes=53 ok=1
-# Auto-sleep: the popup opens with 2 minutes over the row, pick 5 minutes.
-700:TAP:230,367
-0:WAIT:^ui: popup open kind=auto_sleep
-0:WAIT:^ui: shown .*overlay=popup refresh=fast n=10 
-0:SHOT:auto-sleep-popup.png
-200:TAP:115,426
-0:WAIT:^ui: popup choose="5 minutes"
-0:WAIT:^ui: shown .*overlay=none refresh=fast n=11 
-0:WAIT:^ui: settings saved bytes=53 ok=1
-0:SHOT:prefs-general-edited.png
-# Done goes back to the index, which opens the Buttons panel.
+# Done, then Power: Auto-sleep's popup opens with 2 minutes over the row:
+# pick 5 minutes.
 700:TAP:81,766
-0:WAIT:^ui: prefs done panel=general
-0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none refresh=fast n=12 
-200:TAP:80,322
-0:WAIT:^ui: prefs panel=buttons from=index
-0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none refresh=fast n=13 
+0:WAIT:^ui: prefs done panel=date_time
+0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none refresh=fast n=10 
+200:TAP:200,531
+0:WAIT:^ui: prefs panel=power from=index
+0:WAIT:^ui: shown screen=prefs:power page=1/1 overlay=none refresh=fast n=11 
+200:TAP:230,137
+0:WAIT:^ui: popup open kind=auto_sleep
+0:WAIT:^ui: shown .*overlay=popup refresh=fast n=12 
+0:SHOT:auto-sleep-popup.png
+200:TAP:115,196
+0:WAIT:^ui: popup choose="5 minutes"
+0:WAIT:^ui: shown .*overlay=none refresh=fast n=13 
+0:WAIT:^ui: settings saved bytes=53 ok=1
+0:SHOT:prefs-power-edited.png
+# Done goes back to the first screen: Keyboard and Buttons, then its Side
+# buttons row, opens the Side Buttons page.
+700:TAP:81,766
+0:WAIT:^ui: prefs done panel=power
+0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none refresh=fast n=14 
+200:TAP:200,387
+0:WAIT:^ui: prefs panel=keyboard from=index
+0:WAIT:^ui: shown screen=prefs:keyboard page=1/1 overlay=none refresh=fast n=15 
+200:TAP:240,424
+0:WAIT:^ui: prefs panel=buttons from=row
+0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none refresh=fast n=16 
 0:SHOT:prefs-buttons.png
 # Left button's row, under Side buttons: Page up -> Home, the first item.
 200:TAP:240,141
 0:WAIT:^ui: popup open kind=button control=0
-0:WAIT:^ui: shown .*overlay=popup refresh=fast n=14 
+0:WAIT:^ui: shown .*overlay=popup refresh=fast n=17 
 0:SHOT:button-popup-side.png
 200:TAP:123,46
 0:WAIT:^ui: popup choose="Home"
@@ -57,5 +68,5 @@
 # The Left key now goes to the launcher, leaving Preferences: a full refresh.
 700:KEY:LEFT
 0:WAIT:^ui: key left action="Home"
-0:WAIT:^ui: shown screen=launcher .*refresh=full n=16 
+0:WAIT:^ui: shown screen=launcher .*refresh=full n=19 
 0:QUIT

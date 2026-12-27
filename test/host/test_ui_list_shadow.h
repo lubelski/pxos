@@ -11,13 +11,15 @@ void test_list_shadow() {
     int control;                   // Preferences' control tapped, else -1, the title's picker
     int rule;                      // the item a rule is drawn above, or 0
   };
-  constexpr int kAction = 100;  // the Buttons panel's bottom button, for its list of actions
+  constexpr int kAction = 100;  // the Side Buttons page's bottom button, for its list of actions
   static const Case kCases[] = {
       {"memos-categories", 1, 0, -1, 0, -1, 4}, {"memos-menu", 1, 0, -1, 1, -1, 0},
       {"memo-menu", 1, 0, 0, 1, -1, 0},         {"memo-categories", 1, 0, 2, 0, -1, 0},
-      {"memo-options", 1, 0, 2, 2, -1, 0},      {"prefs-panels", 3, 3, -1, 0, -1, 0},
-      {"prefs-general-menu", 3, 0, -1, 1, -1, 0}, {"prefs-auto-sleep", 3, 0, -1, 0, 2, 0},
-      {"prefs-black-border", 3, 7, -1, 0, 3, 0}, {"prefs-buttons-actions", 3, 1, -1, 0, kAction, 0},
+      // Preferences' panels as the sleep record holds them, their number
+      // plus 9: Storage, Date and Time, Power, Black Border, Side Buttons.
+      {"memo-options", 1, 0, 2, 2, -1, 0},      {"prefs-panels", 3, 15, -1, 0, -1, 0},
+      {"prefs-date-time-menu", 3, 13, -1, 1, -1, 0}, {"prefs-auto-sleep", 3, 14, -1, 0, 0, 0},
+      {"prefs-black-border", 3, 19, -1, 0, 3, 0}, {"prefs-buttons-actions", 3, 17, -1, 0, kAction, 0},
       {"launcher-options", 0, 0, -1, 2, -1, 0},
   };
   int leftmost = 480;

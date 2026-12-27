@@ -5,8 +5,8 @@
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:159,370
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
-# The index opens the Text panel.
-200:TAP:290,378
+# The first screen opens the Text panel.
+200:TAP:200,331
 0:WAIT:^ui: prefs panel=text from=index
 0:WAIT:^ui: shown screen=prefs:text page=1/1 overlay=none refresh=fast n=4 
 0:SHOT:prefs-text.png

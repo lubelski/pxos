@@ -4,11 +4,11 @@
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:159,370
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
-200:TAP:300,111
-0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none .*n=4 
+200:TAP:200,475
+0:WAIT:^ui: shown screen=prefs:date_time page=1/1 overlay=none .*n=4 
 # 24-hr again: already chosen, nothing changes. Then 12-hr.
-200:TAP:400,137
-200:TAP:260,137
+200:TAP:406,137
+200:TAP:269,137
 0:WAIT:^ui: toggle name=clock on=0$
 0:WAIT:^ui: time_format 12-hour why=preferences$
 0:WAIT:^ui: settings saved bytes=53 ok=1$

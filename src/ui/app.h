@@ -259,14 +259,40 @@ class App {
   Point tapPoint(const Rect& r) const;
   Rect lowerLeftButtonAt(int i) const;
   // The open Preferences panel's control `i`, as drawn (in the app area,
-  // the panel's page and turned offset counted), or an empty rect: General's
-  // Set Time, Set Date, Auto-sleep, Orientation, Dev Mode, then the clock's
-  // toggle beside Set Time (12-hour or 24-hour); Text's Default
-  // font; Light's three; Keyboard's Layout and Show lowercase letters;
-  // Display's Top, Bottom, Left, Right; Storage's Test card, Eject, Import…,
-  // Restore…, Restart…; Wi-Fi's picker, Scan, Other…, Forget, then its
-  // networks' rows.
+  // the panel's page and turned offset counted), or an empty rect: a
+  // form's rows that take a tap, top to bottom (Screen's Appearance,
+  // Orientation, Sleep screen, Light, Brightness, Warmth, Black border,
+  // Floating bar; Keyboard and Buttons' Layout, Show lowercase letters,
+  // Side buttons; Date and Time's Set Time, Set Date, then the clock's
+  // toggle; Power's Auto-sleep; Text's Default font; Developer's Dev Mode;
+  // Black Border's Top, Bottom, Left, Right); Storage's Test card, Eject,
+  // Import…, Restore…, Restart…; Wi-Fi's switch, Scan, Other…, Forget,
+  // then its networks' rows.
   Rect prefsControlAt(int i) const;
+  // Preferences' forms' rows (app_preferences.cpp, "Preferences' forms" below).
+  enum class PrefsRow : uint8_t {
+    Appearance, Orientation, SleepScreen, Light, Brightness, Warmth, BlackBorder, FloatingBar,  // Screen
+    DefaultFont,                                                                            // Text
+    KeyboardLayout, Lowercase, SideButtons,                                                 // Keyboard and Buttons
+    SetTime, SetDate,                                                                       // Date and Time
+    AutoSleep, Battery,                                                                     // Power
+    DeveloperMode,                                                                          // Developer
+    BorderTop, BorderBottom, BorderLeft, BorderRight,                                       // Black Border
+    Count
+  };
+  enum class FormKind : uint8_t {
+    Picker,     // stacked: the label, a picker under it
+    Toggle,     // one line: the label, a toggle at the right
+    Value,      // one line: the label and a value that is only read
+    TimeField,  // stacked: Set Time's field, the clock's toggle beside it
+    DateField,  // stacked: Set Date's field
+    Opens,      // one line: the label, a value and a chevron; opens a page
+  };
+  // One line of a form: a section's heading (its text), or a row.
+  struct FormLine {
+    const char* heading;
+    PrefsRow row;
+  };
   // Its control `i` when that is a toggle: where word `w` (0 off, 1 on) is
   // tapped, and the control itself. Empty for any other.
   Rect prefsToggleWordAt(int i, int w) const;
@@ -306,7 +332,7 @@ class App {
   // The middle of `r`, a rect in the app area, on the screen as it is held
   // (as tapSeen() in the tests takes it).
   Point screenPoint(const Rect& r) const;
-  // How the screen is held (Preferences > General > Orientation).
+  // How the screen is held (Preferences > Screen > Orientation).
   Orientation orientation() const { return settings_.orientation; }
   // What the action icons show: how the screen is held, where Rotation
   // turns it, and whether the keyboard is open.
@@ -315,10 +341,10 @@ class App {
   // area; empty past its count).
   bool floatingBarOpen() const { return overlay_ == Overlay::FloatingBar; }
   Rect floatingBarSlotAt(int i) const;
-  // Preferences > Buttons' side button `c`'s row (or the home button's,
-  // which opens nothing), or Preferences > Floating Bar's slot `c`'s tile,
+  // Preferences > Keyboard and Buttons > Side Buttons' side button `c`'s row (or the home button's,
+  // which opens nothing), or Preferences > Screen > Floating Bar's slot `c`'s tile,
   // as laid out, in the app area (where tapPoint() takes them); and the
-  // Floating Bar panel's slot count's push button `i` (0 for 4 slots).
+  // Floating Bar page's slot count's push button `i` (0 for 4 slots).
   // Empty when not shown.
   Rect buttonsControlAt(Control c) const;
   Rect floatSlotsButtonAt(int i) const;
@@ -353,15 +379,15 @@ class App {
   bool hasPendingStep() const { return pressedCell_ >= 0; }
 
   const Settings& settings() const { return settings_; }
-  // Preferences > General's 12-hour or 24-hour clock, which every time of
+  // Preferences > Date and Time's 12-hour or 24-hour clock, which every time of
   // day on screen follows (clock.h).
   TimeFormat timeFormat() const { return settings_.timeFormat; }
-  // Preferences > Display > Appearance is Dark (docs/display.md#appearance).
+  // Preferences > Screen > Appearance is Dark (docs/display.md#appearance).
   bool dark() const { return settings_.appearance == Appearance::Dark; }
   // Dark, what App::draw() turns over after drawing: the whole screen.
   // The black border is drawn after, so it stays black.
   Rect darkRect() const;
-  // The panels Preferences' index and its panel picker list,
+  // The panels Preferences' first screen and its panel picker list,
   // organizerPrefsCatalog() unless set. The host tests set a longer one to
   // see the index fill; each entry opens one of the panels there are.
   // `c` must outlive the App.
@@ -448,7 +474,7 @@ class App {
   // until OK): the firmware holds auto-sleep off.
   bool timerAlerting() const { return blinking_; }
   // The frontlight's pulse, in step with the blinks: on (at full
-  // brightness, whatever Preferences > Light holds) while the screen shows
+  // brightness, whatever Preferences > Screen > Frontlight holds) while the screen shows
   // inverted. The firmware puts the light back when it ends.
   bool timerLightPulse() const { return blinking_ && blinkInverted_; }
 
@@ -499,7 +525,7 @@ class App {
   // Turns the light on or off at the brightness and warmth Preferences >
   // Light holds, as the Light action and a 2 s hold of the power button
   // do. The firmware sets the board's light from settings() after each
-  // change. Fast when Preferences > Light is on screen with nothing over
+  // change. Fast when Preferences > Screen > Frontlight is on screen with nothing over
   // it, else None.
   Refresh toggleLight(const char* why, uint32_t nowMs);
 
@@ -704,7 +730,7 @@ class App {
   // it, and stays open with the keyboard closed (an empty one is thrown
   // away, back to the list, as Done does); any menu, popup or dialog
   // closes. Until wake(), draw() shows the sleep screen
-  // (Preferences > Display > Sleep screen; app_sleep_screen.cpp): Text,
+  // (Preferences > Screen > Sleep screen; app_sleep_screen.cpp): Text,
   // the time it went to sleep, `batteryPercent` (-1 when not read), and
   // how to wake it; Pictures, a sleep picture; or Book cover, the cover of
   // the book last open in the Reader, made before the sleep, or a picture
@@ -813,23 +839,17 @@ class App {
     // Fonts' two pickers: the family (each in itself, as the default font
     // picker's), and the style or display digits.
     FontFamily, FontStyle,
-    BlackBorder,  // Preferences > Display's, an edge's width (control: Edge)
+    BlackBorder,  // Preferences > Screen's, an edge's width (control: Edge)
     PrefsPanel,     // Preferences' title picker: every panel, in the index's order
     RecordField,    // a card app's record: a field's choice, or its date (control: the field)
     ReaderOrder,    // the Reader's library: the order its books are in
-    SleepScreen,    // Preferences > Display's: Text, Pictures or Book cover
+    SleepScreen,    // Preferences > Screen's: Text, Pictures or Book cover
     BrowserList,    // the Browser's title picker: Recent, Saved or Bookmarks
   };
-  // Preferences' settings with a toggle: General's Dev Mode, Light's and
-  // Wi-Fi's switches, General's 12-hour or 24-hour clock, and Display's
-  // Appearance, Light or Dark.
+  // Preferences' settings with a toggle: Developer's Dev Mode, Screen's
+  // Light (the frontlight) and Wi-Fi's switch, Date and Time's 12-hour or
+  // 24-hour clock, and Screen's Appearance, Light or Dark.
   enum class Toggle : uint8_t { DeveloperMode, Light, Wifi, Clock, Appearance };
-  // The Display panel's Sleep screen line, under Appearance's (its text
-  // top, and its picker's box at the right), and its black border row for
-  // edge `e`, under that and the group's heading (its box's text top).
-  int sleepScreenTop() const;
-  Rect sleepScreenBox() const;
-  int borderRowTop(int e) const;
   // Such a row: the label from the margin, the control at the right, its
   // right edge the pickers' boxes'. The clock's has no label of its own:
   // its control sits beside Set Time's field, under Set Time's label, in
@@ -853,32 +873,114 @@ class App {
   void drawToggle(Surface& s, Toggle t) const;
   // A tap on the row: a word selects it, the label flips.
   Refresh tapToggle(Toggle t, int x);
-  // The sleep record stores the panel's number: a new one goes at the end.
-  enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage, Keyboard, Light, Wifi, Display, FloatingBar, Count };
+  // Preferences' panels (docs/launcher.md, "Preferences' first screen"):
+  // the eight the first screen lists, then the three pages a panel's row
+  // opens, each from its parent panel (prefsParent()). The sleep record
+  // and the app's state store a panel's number plus kResumeOldPrefsPanels
+  // (storedPrefsPanel()): 0 to 8 are the nine panels' numbers from before
+  // the eight (General to Floating Bar, until 2026-12-27), and read as the
+  // panel that holds what each held (prefsPanelFromStored()). A new panel
+  // goes at the end.
+  enum class PrefsPanel : uint8_t {
+    Wifi, Screen, Text, Keyboard, DateTime, Power, Storage, Developer,  // the first screen's
+    Buttons, FloatingBar, BlackBorder,                                  // pages a panel opens
+    Count
+  };
   static constexpr int kPrefsPanelCount = static_cast<int>(PrefsPanel::Count);
+  static constexpr int kPrefsTopPanels = 8;  // the first screen's
+  // The panel a page opens from (Keyboard and Buttons for Buttons, Screen
+  // for Floating Bar and Black Border); a panel's is itself.
+  static PrefsPanel prefsParent(PrefsPanel p);
+  static uint8_t storedPrefsPanel(PrefsPanel p) {
+    return static_cast<uint8_t>(kResumeOldPrefsPanels + static_cast<int>(p));
+  }
+  static PrefsPanel prefsPanelFromStored(uint32_t n);
   // Preferences shows panel `p`, not its index.
   bool onPanel(PrefsPanel p) const { return screen_ == Screen::Prefs && !prefsIndex_ && prefsPanel_ == p; }
   // The sleep record takes the screens and panels there are, and no others
   // (power::decodeSleepRecord). One that is added must be counted in
   // resume.h, or a deep sleep on it wakes to the launcher.
   static_assert(static_cast<int>(Screen::Count) == kResumeScreens, "count the new screen in resume.h");
-  static_assert(kPrefsPanelCount == kResumePrefsPanels, "count the new Preferences panel in resume.h");
+  static_assert(kResumeOldPrefsPanels + kPrefsPanelCount == kResumePrefsPanels,
+                "count the new Preferences panel in resume.h");
   static_assert(static_cast<int>(Screen::Script) == kResumeCardFirst &&
                 static_cast<int>(Screen::RecordNote) == kResumeCardLast);
-  // Opens a panel from the index or the panel picker, or goes back to the
-  // index (Done). Fast.
+  // Opens a panel from the first screen, the panel picker, a panel's row
+  // or a search result; Done goes back to the panel a page opened from, or
+  // from a panel to the first screen. Fast.
   Refresh openPrefsPanel(int panel, const char* from);
   Refresh prefsDone();
   // Default on the Buttons, Floating Bar or Text panel: their shipped choices.
   Refresh prefsDefault();
-  // The index laid out for the area as it is now (prefs_index.h).
+  // The first screen's list (or the search's results) laid out for the area
+  // as it is now (prefs_index.h), under the search field.
   PrefsIndexLayout prefsIndexLayout() const;
-  // The index's first line on screen, and the page that shows it in the
+  // The list's first line on screen, and the page that shows it in the
   // layout as it is now: the keyboard and turning keep it in view.
   int prefsIndexFirstLine() const;
   void showPrefsIndexLine(int line);
-  // The name a panel goes by: the catalog's.
+  // The name a panel goes by: the catalog's, or a page's own.
   const char* prefsPanelName(PrefsPanel p) const;
+  // The open panel's name as its title row's picker shows it: whole where
+  // it fits beside the "Preferences" tab, else cut with an ellipsis
+  // ("Keyboard and Buttons" upright).
+  std::string prefsTitleName() const;
+  // A panel's most telling value, at the right of its row on the first
+  // screen: Wi-Fi's state (never the network's name), the appearance, the
+  // default font, the keyboard's layout, the clock's, the auto-sleep time,
+  // the card's state, Dev Mode's.
+  std::string prefsPanelValue(PrefsPanel p) const;
+
+  // --- Preferences' forms (app_preferences.cpp) ---
+  // Every panel but Wi-Fi, Storage and the Buttons and Floating Bar pages is
+  // a form: a list of rows under section headings (docs/layout.md,
+  // "Preferences' form"). A row is one setting, by what it sets; its kind
+  // follows (formKind()). A row of kind Opens opens a page.
+  static FormKind formKind(PrefsRow r);
+  // The open panel's form, or nullptr (n 0) for a panel drawn its own way.
+  const FormLine* prefsForm(int& n) const;
+  // Each of the open form's lines: its text top (a heading's; a stacked
+  // row's label's; a one-line row's line), and the form's foot.
+  std::vector<int> formTops() const;
+  int formTopOf(PrefsRow r) const;  // the open form's row `r`, or -1
+  // Row `r`'s box (a picker's, a field's), its whole band for a one-line
+  // row, at text top `top`.
+  Rect formRowBox(PrefsRow r, int top) const;
+  // What the found mark outlines (prefsMark_): the whole row, its label and
+  // control, inside the space between it and the rows beside it.
+  Rect formRowMark(PrefsRow r, int top) const;
+  void drawForm(Surface& s, const DateTime& now) const;
+  Refresh tapForm(int x, int y);
+  // A row's value as a row that opens a page shows it, and as a search
+  // result shows it ("" for none).
+  std::string prefsRowValue(PrefsRow r) const;
+  // The open form's targets in order, for prefsControlAt(): each row's box
+  // or band, then the clock's toggle beside Set Time's field.
+  int formControls(Rect* out, int max) const;
+
+  // --- Preferences' search (app_preferences.cpp) ---
+  // The field under the first screen's title row: a tap opens the keyboard,
+  // and anything typed on the first screen goes into it. While it holds
+  // text the list is the settings that match, by their names and a few
+  // other words each (kPrefsSearch), under a heading per panel and
+  // section; a result opens its panel (or page) with the setting in view
+  // and marked until the next touch. Never logged: only how many match.
+  Rect prefsSearchField() const;
+  Rect prefsSearchClear() const;  // the × that empties it, while it holds text
+  int prefsSearchBottom() const;  // the list's window starts here
+  void drawPrefsSearchField(Surface& s) const;
+  Refresh tapPrefsSearchField(int x, int y);
+  Refresh prefsSearchKey(const keyboard::Key& k);
+  // The results for prefsSearch_, as a catalog the list lays out: indexes
+  // into kPrefsSearch.
+  void findPrefsResults() const;
+  const PrefsCatalog& prefsListCatalog() const;
+  Refresh openPrefsResult(int result);
+  // Where search entry `e` is on its panel (before the panel's page and
+  // turned offset), for the found mark and to bring it into view.
+  Rect prefsSpotRect(int e) const;
+  // Search entry `e`'s value, as its result shows it ("" for none).
+  std::string prefsSpotValue(int e) const;
   // A panel's buttons, in the area's coordinates, in its form's lower
   // left as a memo's are: Done, then Default on the Buttons, Floating Bar
   // and Text panels. The panel shows through a window above them.
@@ -1081,7 +1183,7 @@ class App {
   // line or the cursor's line in view, the keyboard open. A menu or popup
   // closes; a dialog stays, centered again. One full refresh.
   Refresh turnTo(ui::Orientation o, const char* why);
-  // Preferences > Display: the black border's widths, the area laid out
+  // Preferences > Screen > Black Border: the black border's widths, the area laid out
   // inside them, each list keeping its first item. One full refresh.
   Refresh setBorder(const Border& b, const char* why);
   // What turnTo() and setBorder() keep on screen while the area
@@ -1101,7 +1203,7 @@ class App {
   // The app area on the screen before the strip takes its part: the whole
   // area, or inside the black border (chrome::borderedAreaRect()).
   Rect wholeAreaRect() const;
-  // The black border: Preferences > Display's, but that a book's page has
+  // The black border: Preferences > Screen > Black Border's, but that a book's page has
   // none at the left and right, as the device is held (docs/reader.md).
   Border border() const;
   // Full screen: the screen drawn over the whole screen inside the black
@@ -1233,11 +1335,9 @@ class App {
   void formRowLabel(Surface& s, int top, const char* label) const;
   int formHeadingH() const;       // what a group's heading and its rule add
   Rect formBox(int top) const;    // a field's or picker's box, for a row at `top`
-  int generalTop(int row) const;
-  // General's Set Time field: the row's box, short of the clock's toggle
-  // beside it (Toggle::Clock).
-  Rect setTimeBox() const;  // General's row `row`: Battery's and Dev Mode's line, the others' box text
-  int lightTop(int row) const;    // the Light panel's row `row`: Light's line, the others' box text
+  // Date and Time's Set Time field: the row's box, short of the clock's
+  // toggle beside it (Toggle::Clock).
+  Rect setTimeBox() const;
   // A field's or picker's text: 16 px into its box.
   int formValueX() const { return formControlX() + 16; }
   // A value row's value: one column on every panel, after the widest of
@@ -1273,7 +1373,7 @@ class App {
   bool storagePaged() const;
   int storeAppRows(Storage::AppRecords* apps) const;
   int snapshotRowsPerPage() const;
-  // --- Preferences > Buttons and Floating Bar (app_buttons.cpp) ---
+  // --- Preferences > Keyboard and Buttons > Side Buttons and Floating Bar (app_buttons.cpp) ---
   // Each panel in its form's coordinates (before prefsDx() and
   // prefsShift()). Buttons: the side buttons under a heading, a row each
   // (its action's tile and name), then the home button's, which takes no
@@ -1420,6 +1520,13 @@ class App {
   void drawSnapshots(Surface& s) const;
   void drawBusy(Surface& s) const;
   void drawPrefs(Surface& s, const DateTime& now) const;
+  // The first screen: the search field, then the panels (or the results).
+  void drawPrefsFirstScreen(Surface& s) const;
+  // The card's state, as Storage's first row and its row on the first
+  // screen show it: Ready, No card, Ejected...
+  const char* cardStateName() const;
+  // A touch takes the found mark away: Fast when it was showing.
+  Refresh dropPrefsMark();
   void drawStorage(Surface& s) const;
   void drawOverlay(Surface& s) const;
   void drawSetTime(Surface& s) const;
@@ -2232,7 +2339,7 @@ class App {
 
   // --- Clock (app_clock.cpp, docs/clock.md) ---
   void drawClock(Surface& s, const DateTime& now) const;
-  // Set Time and Set Date, as Preferences > General opens them; while the
+  // Set Time and Set Date, as Preferences > Date and Time opens them; while the
   // clock is not known, both in turn (askForClock).
   Refresh openSetTime(const char* from);
   Refresh openSetDate(const char* from);
@@ -2301,10 +2408,22 @@ class App {
   int appCatRow_ = 0;
   int memosPage_ = 0;
   // Preferences: the panel open, or last open while the index shows.
-  PrefsPanel prefsPanel_ = PrefsPanel::General;
+  PrefsPanel prefsPanel_ = PrefsPanel::DateTime;
   bool prefsIndex_ = true;
-  int prefsPage_ = 0;  // the index's page, or how far a panel taller than its window is scrolled
+  int prefsPage_ = 0;  // the list's page, or how far a panel taller than its window is scrolled
   const PrefsCatalog* prefsCatalog_ = nullptr;
+  // The search: what is typed (never logged), and the results it finds,
+  // kept as the catalog the list lays out (findPrefsResults()).
+  std::string prefsSearch_;
+  mutable std::string prefsResultsFor_ = "\x01";  // what the results were found for
+  mutable std::vector<std::string> prefsResultHeadings_;
+  mutable std::vector<const char*> prefsResultHeadingPtrs_;
+  mutable std::vector<PrefsEntry> prefsResults_;
+  mutable PrefsCatalog prefsResultsCatalog_{};
+  // The search entry a result opened, marked on its panel until the next
+  // touch, or -1.
+  int prefsMark_ = -1;
+  mutable std::string prefsWifiShown_;  // Wi-Fi's value as the first screen last drew it
   // The panel picker: the catalog's names in the index's order, and the
   // panel each opens.
   std::vector<const char*> prefsPickerItems_;
@@ -2313,7 +2432,7 @@ class App {
   Overlay overlay_ = Overlay::None;
   int openMenu_ = 0;
   PopupKind popupKind_ = PopupKind::AutoSleep;
-  int popupControl_ = 0;  // the Buttons panel's control, or the Text panel's option
+  int popupControl_ = 0;  // the Side Buttons page's control, or the Text panel's option
   Rect popupBox_ = {0, 0, 0, 0};
   int popupItemH_ = 60;  // its rows' height (chrome::popupItemHeight)
 

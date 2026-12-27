@@ -1,6 +1,6 @@
 # Each app reopens where it was left (docs/launcher.md, "Where each app was
 # left"). Memos: the long memo on page 2, Home, Memos again. Then, left as
-# it was, nothing is written. Preferences: the index, Light, Home,
+# it was, nothing is written. Preferences: the first screen, Screen, Home,
 # Preferences again. sim_test.sh counts the NVS writes: one per app whose
 # place changed. Run by x4sim. The simulator's NVS lasts one run, and the host
 # tests cover a restart.
@@ -26,16 +26,16 @@
 0:WAIT:^ui: app state save app=memos memo=00000003 .* changed=0 why=home
 0:WAIT:^ui: shown screen=launcher .*refresh=full n=9 
 1700:TAP:159,370
-0:WAIT:^ui: app state load app=prefs panel=general index=1
+0:WAIT:^ui: app state load app=prefs panel=date_time index=1
 0:WAIT:^ui: shown screen=prefs:index .*n=11 
-200:TAP:80,159
-0:WAIT:^ui: prefs panel=light from=index
-0:WAIT:^ui: shown screen=prefs:light .*n=12 
+200:TAP:200,275
+0:WAIT:^ui: prefs panel=screen from=index
+0:WAIT:^ui: shown screen=prefs:screen .*n=12 
 700:HOME
-0:WAIT:^ui: app state save app=prefs panel=light index=0 changed=1 why=home
+0:WAIT:^ui: app state save app=prefs panel=screen index=0 changed=1 why=home
 0:WAIT:^ui: shown screen=launcher .*refresh=full n=13 
 0:WAIT:^ui: app state written app=prefs key=as-prefs bytes=18 ok=1
 1700:TAP:159,370
-0:WAIT:^ui: app state load app=prefs panel=light index=0
-0:WAIT:^ui: shown screen=prefs:light page=1/1 overlay=none refresh=fast n=15 
+0:WAIT:^ui: app state load app=prefs panel=screen index=0
+0:WAIT:^ui: shown screen=prefs:screen page=1/2 overlay=none refresh=fast n=15 
 0:QUIT

@@ -184,9 +184,6 @@ Refresh pickPanel(Rig& r, int k) {
   return r.tap(p.x, p.y);
 }
 
-// A place on a Preferences panel (or Restore's list): Classic's `y`, laid
-// out for the tests' font's line, as App::prefsY().
-int prefsY(int y) { return lay().below(y); }
 
 constexpr int kWidthBytes = probe::kPanelW / 8;
 constexpr size_t kFrameBytes = static_cast<size_t>(kWidthBytes) * probe::kPanelH;
@@ -405,7 +402,7 @@ void test_clock() {
   CHECK(std::strcmp(buf, "12:05 am") == 0);
   formatTime({2026, 11, 29, 21, 41, 0}, TimeFormat::TwelveHour, buf, sizeof(buf));
   CHECK(std::strcmp(buf, "9:41 pm") == 0);
-  // The two clocks (Preferences > General): midnight, half past, noon, half
+  // The two clocks (Preferences > Date and Time): midnight, half past, noon, half
   // past, an afternoon and the last minute, whole, as digits alone, and as
   // an hour alone (Datebook's week).
   CHECK(std::strcmp(amPm(0), "am") == 0 && std::strcmp(amPm(11), "am") == 0 && std::strcmp(amPm(12), "pm") == 0 &&
@@ -494,7 +491,7 @@ void test_settings_format() {
   CHECK(kSettingsBytesV3 == 30 && kSettingsBytesV4 == 31 && kSettingsBytesV5 == 34 && kSettingsBytesV6 == 36);
   CHECK(kSettingsBytesV7 == 39 && kSettingsBytesV8 == 40 && kSettingsBytesV9 == 41 && kSettingsBytesV10 == 44);
   CHECK(kSettingsBytesV14 == 52 && kSettingsBytesV15 == 52 && kSettingsBytes == 53);
-  CHECK(!d.showLowercase);  // Preferences > Keyboard: off by default
+  CHECK(!d.showLowercase);  // Preferences > Keyboard and Buttons: off by default
   uint8_t bytes[kSettingsBytes];
   encodeSettings(s, bytes);
   Settings back = d;
@@ -718,7 +715,7 @@ void test_settings_format() {
       CHECK(decodeSettings(wb, sizeof(wb), back) && back == was);
     }
   }
-  // The black border (Preferences > Display): the four bytes before
+  // The black border (Preferences > Screen > Black Border): the four bytes before
   // developer mode's, each
   // edge's width in pixels (top, bottom, left, right), off by default; a
   // width not offered is refused.
@@ -806,7 +803,7 @@ void test_settings_format() {
       CHECK(applySettingsText(old.data(), old.size(), applied) && applied.border == Border::all(on ? 8 : 0));
     }
   }
-  // Developer mode (Preferences > General, docs/developer-mode.md): the
+  // Developer mode (Preferences > Developer, docs/developer-mode.md): the
   // last byte, off by default; a value past 1 is refused. Format 10 (44
   // bytes) is format 11 without it, and loads with it off. It is not in
   // the settings file, so a restore leaves it as it was.
@@ -856,7 +853,7 @@ void test_settings_format() {
     applied = f;
     CHECK(applySettingsText(text.data(), text.size(), applied) && applied.developerMode);
   }
-  // The clock (Preferences > General, docs/clock.md): the byte before the
+  // The clock (Preferences > Date and Time, docs/clock.md): the byte before the
   // appearance, 0 for the 12-hour clock (the default) and 1 for the 24-hour
   // one; a value past 1 is refused. Format 12 (50 bytes) is format 13 without it, and
   // loads with the 12-hour clock. The settings file names it in the
@@ -918,7 +915,7 @@ void test_settings_format() {
     CHECK(applySettingsText(before.data(), before.size(), applied) && applied.timeFormat == TimeFormat::TwentyFourHour);
     CHECK(applySettingsText(odd.data(), odd.size(), applied) && applied.timeFormat == TimeFormat::TwentyFourHour);
   }
-  // The appearance (Preferences > Display, docs/display.md): the last
+  // The appearance (Preferences > Screen, docs/display.md): the last
   // byte, 0 for Light (the default) and 1 for Dark; a value past 1 is
   // refused. Format 13 (51 bytes) is format 14 without it, and loads Light.
   // The settings file names it in the panel's words, and a restore takes
@@ -1395,7 +1392,7 @@ struct Rig {
     if (!ok && std::getenv("PXOS_TEST_WHERE")) std::fprintf(stderr, "  at: want \"%s\" got \"%s\"\n", prefix, where().c_str());
     return ok;
   }
-  // A tap on a panel's name on Preferences' index, upright with the
+  // A tap on a panel's name on Preferences' first screen, upright with the
   // keyboard closed (indexName()).
   Refresh panel(const char* name);
   // A tap at (x, y) on the screen as it is held.
@@ -1472,26 +1469,29 @@ const std::vector<LauncherApp>& longLauncher() {
   return apps;
 }
 
-// The middle of panel `name` on Preferences' index (prefs_index.h) in an
-// area `areaW` wide whose window ends at `bottom`, `cols` names to a line:
-// by default upright with the keyboard closed. In the area's coordinates.
-Point indexName(const char* name, int areaW = 480, int cols = 2, int bottom = 800,
-                const PrefsCatalog& c = organizerPrefsCatalog()) {
-  const PrefsIndexLayout l = layoutPrefsIndex(c, areaW, cols, lay().titleH(), bottom, lay());
-  for (int i = 0; i < static_cast<int>(l.lines.size()); ++i)
-    for (int k = 0; k < l.lines[static_cast<size_t>(i)].count; ++k) {
-      const int e = l.order[static_cast<size_t>(l.lines[static_cast<size_t>(i)].first + k)];
-      if (std::strcmp(c.entries[e].name, name) != 0) continue;
-      const Rect r = l.nameRect(i, k);
-      return {r.x + 40, r.y + r.h / 2};
-    }
+// Where Preferences' list starts: under the search field, which stands
+// px(8) under the title row, a field's height, then px(4)
+// (App::prefsSearchBottom()).
+int prefsListTop() { return lay().titleH() + lay().px(8) + lay().tapH(56) + lay().px(4); }
+// The search field's middle, upright.
+Point prefsSearchAt() { return {200, lay().titleH() + lay().px(8) + lay().tapH(56) / 2}; }
+// Preferences' list (prefs_index.h) in an area `areaW` wide whose window
+// ends at `bottom`: by default upright with the keyboard closed.
+PrefsIndexLayout prefsList(int areaW = 480, int bottom = 800, const PrefsCatalog& c = organizerPrefsCatalog()) {
+  return layoutPrefsIndex(c, areaW, prefsListTop(), bottom, lay());
+}
+// The middle of panel `name`'s row on Preferences' first screen, laid out
+// as prefsList(), toward its left. In the area's coordinates.
+Point indexName(const char* name, int areaW = 480, int bottom = 800, const PrefsCatalog& c = organizerPrefsCatalog()) {
+  const PrefsIndexLayout l = prefsList(areaW, bottom, c);
+  for (int i = 0; i < static_cast<int>(l.lines.size()); ++i) {
+    const IndexLine& line = l.lines[static_cast<size_t>(i)];
+    if (line.heading || std::strcmp(c.entries[l.order[static_cast<size_t>(line.place)]].name, name) != 0) continue;
+    const Rect r = l.rowRect(i);
+    return {r.x + 60, r.y + r.h / 2};
+  }
   CHECK(false);
   return {0, 0};
-}
-
-Refresh Rig::panel(const char* name) {
-  const Point p = indexName(name);
-  return tap(p.x, p.y);
 }
 
 // Centers of things on screen, from the design.
@@ -1529,7 +1529,7 @@ int formBlockTop(int stacked = 0, int values = 0) {
 int formBoxTop(int blockTop) { return blockTop + formLabelH() + lay().px(12) + lay().tapPad(56); }
 int formTop(int row) { return formBoxTop(formBlockTop(row)); }
 // A toggle's row at `top`: its band, the middle of which is its line's.
-int formToggleBottom(int top) { return top + fonts::kBold.lineHeight / 2 - formValueH() / 2 + formValueH(); }
+[[maybe_unused]] int formToggleBottom(int top) { return top + fonts::kBold.lineHeight / 2 - formValueH() / 2 + formValueH(); }
 [[maybe_unused]] int formHeadingH() { return fonts::kBold.lineHeight + lay().px(4) + 2 + lay().px(14); }
 // The middle of the open panel's control `i` (App::prefsControlAt()), in
 // the coordinates tap() takes: General's Set Time, Set Date, Auto-sleep,
@@ -1574,16 +1574,15 @@ bool storagePaged(int windowBottom) {
 int storagePages(int windowBottom) {
   return storagePaged(windowBottom) ? 2 : panelPages(storagePanelBottom(), windowBottom);
 }
-// General's pages, its last row Dev Mode's toggle, after four stacked
-// rows and Battery's line.
-int generalPages(int windowBottom) {
-  return panelPages(formToggleBottom(formBlockTop(4, 1)), windowBottom);
+// Date and Time's pages, its last row Set Date's box, under Set Time's.
+int dateTimePages(int windowBottom) {
+  return panelPages(formTop(1) - lay().px(12) - lay().tapPad(56) + lay().tapH(56) + lay().px(8), windowBottom);
 }
 // A panel's window upright with the keyboard closed: from the title row to
 // 8 px above Done.
 int uprightWindow() { return actionBarTop(); }
-std::string generalAt(int windowBottom, const char* rest) {
-  return "screen=prefs:general page=1/" + std::to_string(generalPages(windowBottom)) + rest;
+std::string dateTimeAt(int windowBottom, const char* rest) {
+  return "screen=prefs:date_time page=1/" + std::to_string(dateTimePages(windowBottom)) + rest;
 }
 std::string storageAt(int page, int pages, const char* rest) {
   return "screen=prefs:storage page=" + std::to_string(page) + "/" + std::to_string(pages) + rest;
@@ -1629,6 +1628,23 @@ Refresh tapCtl(Rig& r, int i) {
   }
   const Point p = prefsCtl(i);
   return r.tap(p.x, p.y);
+}
+
+// The pages a panel's row opens: from which panel, by its control.
+struct PrefsPageRow {
+  const char* page;
+  const char* panel;
+  int control;  // the row's control on the panel (App::prefsControlAt())
+};
+constexpr PrefsPageRow kPrefsPageRows[] = {
+    {"Side Buttons", "Keyboard and Buttons", 2}, {"Floating Bar", "Screen", 7}, {"Black Border", "Screen", 6}};
+
+Refresh Rig::panel(const char* name) {
+  // A page: its panel, then its row, paging the panel to it.
+  for (const PrefsPageRow& p : kPrefsPageRows)
+    if (std::strcmp(name, p.page) == 0) return panel(p.panel) == Refresh::Fast ? tapCtl(*this, p.control) : Refresh::None;
+  const Point p = indexName(name);
+  return tap(p.x, p.y);
 }
 
 void test_launcher_paging_and_open() {
@@ -1776,13 +1792,13 @@ void test_prefs_general() {
   r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));  // Prefs
   r.after();
   CHECK(r.at("screen=prefs:index"));
-  CHECK(r.panel("General") == Refresh::Fast);
-  CHECK(r.at("screen=prefs:general"));
-  renderBoth(r.app, r.t, "prefs-general");
+  CHECK(r.panel("Date and Time") == Refresh::Fast);
+  CHECK(r.at("screen=prefs:date_time"));
+  renderBoth(r.app, r.t, "prefs-date-time");
 
   // Set Time: minutes start selected; up, switch to hour, down, pm, OK.
   CHECK(r.tap(prefsCtl(0).x, prefsCtl(0).y) == Refresh::Fast);
-  CHECK(r.at(generalAt(uprightWindow(), " overlay=set_time").c_str()));
+  CHECK(r.at(dateTimeAt(uprightWindow(), " overlay=set_time").c_str()));
   renderBoth(r.app, r.t, "set-time");
   CHECK(tapDialog(r, 420, 400) == Refresh::Fast);  // up: 9:42
   CHECK(tapDialog(r, 90, 450) == Refresh::Fast);   // hour
@@ -1816,7 +1832,7 @@ void test_prefs_general() {
 
   // Set Date: day selected first; month up across a short month clamps the day.
   CHECK(r.tap(prefsCtl(1).x, prefsCtl(1).y) == Refresh::Fast);
-  CHECK(r.at(generalAt(uprightWindow(), " overlay=set_date").c_str()));
+  CHECK(r.at(dateTimeAt(uprightWindow(), " overlay=set_date").c_str()));
   renderBoth(r.app, r.t, "set-date");
   tapDialog(r, 420, 400);                          // day 30
   tapDialog(r, 420, 400);                          // day 1 (Nov has 30)
@@ -1831,24 +1847,26 @@ void test_prefs_general() {
   const DateTime stored = fromSeconds(r.app.settings().clockSeconds);
   CHECK(stored.year == 2027 && stored.month == 10 && stored.day == 1 && stored.hour == 12 && stored.minute == 42);
 
-  // Auto-sleep popup, opening over its value; pick Never.
+  // Power's Auto-sleep popup, opening over its value; pick Never.
   r.app.takeSettingsChanged();
-  CHECK(r.tap(prefsCtl(2).x, prefsCtl(2).y) == Refresh::Fast);
-  CHECK(r.at(generalAt(uprightWindow(), " overlay=popup").c_str()));
+  CHECK(r.tap(81, 756) == Refresh::Fast);  // Done
+  CHECK(r.panel("Power") == Refresh::Fast);
+  CHECK(r.tap(prefsCtl(0).x, prefsCtl(0).y) == Refresh::Fast);
+  CHECK(r.at("screen=prefs:power page=1/1 overlay=popup"));
   renderBoth(r.app, r.t, "auto-sleep-popup");
   // The current choice (2 minutes, index 1) sits over the row: Never is 3
   // rows below. Close 5: a full refresh.
-  CHECK(r.tap(kPopupX(), kPopupItem(formTop(2), 1, 4, 8)) == Refresh::Full);
+  CHECK(r.tap(kPopupX(), kPopupItem(formTop(0), 1, 4, 8)) == Refresh::Full);
   CHECK(r.app.settings().autoSleepMinutes == 0);
   CHECK(r.app.takeSettingsChanged());
   // A tap outside a popup closes it and changes nothing.
-  CHECK(r.tap(prefsCtl(2).x, prefsCtl(2).y) == Refresh::Fast);
+  CHECK(r.tap(prefsCtl(0).x, prefsCtl(0).y) == Refresh::Fast);
   CHECK(r.tap(40, 600) == Refresh::Fast);  // close 1 after the full one
   CHECK(r.app.settings().autoSleepMinutes == 0);
 }
 
-// Preferences > Buttons' parts, where the App lays them out (app_buttons.cpp):
-// a side button's row on the Buttons panel, or a slot of the bar on the
+// Preferences > Keyboard and Buttons > Side Buttons' parts, where the App lays them out (app_buttons.cpp):
+// a side button's row on the Side Buttons page, or a slot of the bar on the
 // Floating Bar panel, and that panel's slot count's push buttons (0 for 4
 // slots). An action in the open action list is its item: the list holds
 // the actions the control offers (controlActions()), in their order.
@@ -1888,7 +1906,7 @@ void test_prefs_buttons() {
   // The index opens the panel: the side buttons, each a row with its
   // action's icon, and the home button, which says what it does and is
   // set nowhere.
-  CHECK(r.panel("Buttons") == Refresh::Fast);
+  CHECK(r.panel("Side Buttons") == Refresh::Fast);
   CHECK(r.at("screen=prefs:buttons page=1/1"));
   renderBoth(r.app, r.t, "prefs-buttons");
   // Every row keeps the touch floor; the floating bar's slots are on their
@@ -1938,7 +1956,7 @@ void test_prefs_buttons() {
   CHECK(logged("ui: key bottom action=\"Home\""));
 }
 
-// Preferences > Floating Bar: its slot count as push buttons, then the bar
+// Preferences > Screen > Floating Bar: its slot count as push buttons, then the bar
 // as it opens, each slot a control with its action list.
 void test_prefs_floating_bar() {
   using A = ButtonAction;
@@ -2551,12 +2569,13 @@ void test_prefs_text() {
   CHECK(tapLowerLeft(r, 1) == Refresh::None);
   fonts::useFamily(testFamily);
 
-  // The panel picker switches panels, in the index's order: Display,
-  // General, Light, Storage, Wi-Fi, Buttons, Floating Bar, Keyboard, Text.
-  CHECK(pickPanel(r, 1) != Refresh::None);  // General (fast, or full on a 5th close)
-  CHECK(r.at("screen=prefs:general"));
-  CHECK(logged("ui: prefs panel=general from=picker"));
-  CHECK(pickPanel(r, 8) != Refresh::None);  // Text
+  // The panel picker switches panels, in the first screen's order: Wi-Fi,
+  // Screen, Text, Keyboard and Buttons, Date and Time, Power, Storage,
+  // Developer.
+  CHECK(pickPanel(r, 4) != Refresh::None);  // Date and Time (fast, or full on a 5th close)
+  CHECK(r.at("screen=prefs:date_time"));
+  CHECK(logged("ui: prefs panel=date_time from=picker"));
+  CHECK(pickPanel(r, 2) != Refresh::None);  // Text
   CHECK(r.at("screen=prefs:text"));
 }
 
@@ -3367,7 +3386,7 @@ int inkIn(const Surface& s, const Rect& r) {
 
 // The dividers at the second row's ends, the icons on Shift, Delete, Space
 // and Return in both render modes, and what the letter keys show under
-// Preferences > Keyboard's "Show lowercase letters".
+// Preferences > Keyboard and Buttons's "Show lowercase letters".
 void test_keyboard_drawing() {
   using keyboard::Layout;
   using keyboard::Shift;
@@ -3671,22 +3690,22 @@ void test_memo_typing() {
   CHECK(logged("ui: keyboard open cursor=111"));
 }
 
-// Preferences > Keyboard: one row, "Show lowercase letters", Off by
+// Preferences > Keyboard and Buttons: "Show lowercase letters", Off by
 // default, and the keyboard in a memo following it.
 void test_prefs_keyboard() {
   TestStore store;
   MemoRig r(&store);
   r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));  // Prefs
   r.after();
-  CHECK(r.panel("Keyboard") == Refresh::Fast);
+  CHECK(r.panel("Keyboard and Buttons") == Refresh::Fast);
   CHECK(logged("ui: prefs panel=keyboard from=index"));
   CHECK(r.at("screen=prefs:keyboard page=1/1 overlay=none"));
   CHECK(!r.app.settings().showLowercase);
   renderBoth(r.app, r.t, "prefs-keyboard");
   // Layout first, then Show lowercase letters, its label on a line of its
-  // own and its picker under it, Yes and No. Its popup opens with No over
-  // the row.
-  CHECK(r.tap(200, 400) == Refresh::None);  // below the rows: nothing
+  // own and its picker under it, Yes and No; then the Buttons section's
+  // Side buttons. Its popup opens with No over the row.
+  CHECK(r.tap(200, r.app.prefsControlAt(2).bottom() + 40) == Refresh::None);  // below the rows: nothing
   CHECK(r.tap(prefsCtl(1).x, prefsCtl(1).y) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=lowercase control=0"));
   renderBoth(r.app, r.t, "lowercase-popup");
@@ -3987,36 +4006,37 @@ void test_sleep() {
     Rig r;
     r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
     r.after();
-    r.panel("General");
-    CHECK(r.tap(prefsCtl(2).x, prefsCtl(2).y) == Refresh::Fast);
+    r.panel("Power");
+    CHECK(r.tap(prefsCtl(0).x, prefsCtl(0).y) == Refresh::Fast);
     CHECK(logged("ui: popup open kind=auto_sleep control=0"));
     renderBoth(r.app, r.t, "auto-sleep-picker");
     // 10 minutes: two rows below 2 minutes.
-    r.tap(kPopupX(), kPopupItem(prefsY(260), 1, 3, 8));
+    r.tap(kPopupX(), kPopupItem(formTop(0), 1, 3, 8));
     CHECK(r.app.settings().autoSleepMinutes == 10);
-    renderBoth(r.app, r.t, "prefs-general-10-minutes");
+    renderBoth(r.app, r.t, "prefs-power-10-minutes");
   }
   {
-    // Developer mode (docs/developer-mode.md): off by default, a toggle
-    // on a line under Battery's. A tap on its label flips it, saved and
-    // logged; a tap on a word selects that one, and the one already
+    // Developer mode (docs/developer-mode.md): off by default, a toggle,
+    // the Developer panel's one row. A tap on its label flips it, saved
+    // and logged; a tap on a word selects that one, and the one already
     // selected does nothing.
     Rig r;
     r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
     r.after();
-    r.panel("General");
-    CHECK(r.at(generalAt(uprightWindow(), " overlay=none").c_str()));
+    r.panel("Developer");
+    CHECK(r.at("screen=prefs:developer page=1/1 overlay=none"));
+    renderBoth(r.app, r.t, "prefs-developer");
     CHECK(!r.app.settings().developerMode);
     r.app.takeSettingsChanged();
-    CHECK(r.tap(prefsCtlShown(r, 4).x, prefsCtlShown(r, 4).y) == Refresh::Fast);
+    CHECK(r.tap(prefsCtlShown(r, 0).x, prefsCtlShown(r, 0).y) == Refresh::Fast);
     CHECK(r.app.settings().developerMode);
     CHECK(logged("ui: toggle name=developer_mode on=1"));
     CHECK(logged("ui: developer_mode on why=preferences"));
     CHECK(r.app.takeSettingsChanged());
-    CHECK(r.at("screen=prefs:general page=") && r.where().find(" overlay=none") != std::string::npos);
-    renderBoth(r.app, r.t, "prefs-general-developer-mode-on");
+    CHECK(r.at("screen=prefs:developer page=1/1 overlay=none"));
+    renderBoth(r.app, r.t, "prefs-developer-mode-on");
     // The words: Yes, already selected; then No, to each end of its target.
-    const Rect no = r.app.prefsToggleWordAt(4, 0), yes = r.app.prefsToggleWordAt(4, 1);
+    const Rect no = r.app.prefsToggleWordAt(0, 0), yes = r.app.prefsToggleWordAt(0, 1);
     for (const Point p : {Point{yes.x, yes.y}, Point{yes.right() - 1, yes.bottom() - 1}}) {
       CHECK(r.tap(p.x, p.y) == Refresh::None);
       CHECK(r.app.settings().developerMode && !r.app.takeSettingsChanged());
@@ -4352,25 +4372,28 @@ void test_keyboard_anywhere() {
   CHECK(r.where() == "screen=memo:11/11 page=1/1 overlay=none kb=letters");
   r.key(Key::BottomButton);  // an empty memo is thrown away
 
-  // Preferences, from the Options menu: the keyboard stays open and keys
-  // do nothing. A menu draws over the keyboard as over any screen.
+  // Preferences, from the Options menu: the keyboard stays open and types
+  // into the first screen's search; on a panel keys do nothing. A menu
+  // draws over the keyboard as over any screen.
   CHECK(r.menuTap() == Refresh::Fast);
   renderBoth(r.app, r.t, "launcher-keyboard-menu");
   r.tap(150, 26);  // Options
   CHECK(tapMenu(r, 0) != Refresh::None);
-  // Its index: the six names fit above the keyboard, where they are at
-  // full height.
-  CHECK(r.where() == "screen=prefs:index page=1/1 overlay=none kb=letters");
-  renderBoth(r.app, r.t, "prefs-index-keyboard");
+  // Its first screen pages above the keyboard, at full height.
+  CHECK(r.at("screen=prefs:index page=1/") && r.where().find("kb=letters") != std::string::npos);
+  CHECK(r.press(keyOf('w')) == Refresh::Fast);  // a search, Wi-Fi's
+  CHECK(r.at("screen=prefs:search page=1/1"));
+  CHECK(r.press(kDel) == Refresh::Fast);  // empty again: the first screen
+  CHECK(r.at("screen=prefs:index page=1/"));
+  CHECK(r.panel("Date and Time") == Refresh::Fast);
+  CHECK(r.where() == dateTimeAt(actionBarTop(true), " overlay=none kb=letters"));
+  renderBoth(r.app, r.t, "prefs-keyboard-open");
   CHECK(r.press(keyOf('a')) == Refresh::None);
   CHECK(logged("ui: kb ignored screen=prefs"));
-  CHECK(r.press(kShift) == Refresh::None);
-  CHECK(r.panel("General") == Refresh::Fast);
-  CHECK(r.where() == generalAt(actionBarTop(true), " overlay=none kb=letters"));
-  renderBoth(r.app, r.t, "prefs-keyboard-open");
-  // The Buttons panel fits above it; the right button's list opens over
-  // its row there.
-  CHECK(pickPanel(r, 5) != Refresh::None);  // Buttons, the sixth
+  // The Side Buttons page fits above it; the right button's list opens
+  // over its row there.
+  CHECK(r.tap(81, actionBarTop(true) + 26) == Refresh::Fast);  // Done, above the keyboard
+  CHECK(r.panel("Side Buttons") == Refresh::Fast);
   CHECK(r.where() == "screen=prefs:buttons page=1/1 overlay=none kb=letters");
   renderBoth(r.app, r.t, "prefs-buttons-keyboard");
   CHECK(tapControl(r, Control::RightButton) == Refresh::Fast);
@@ -4416,7 +4439,7 @@ void test_keyboard_anywhere() {
   CHECK(d.where() == "screen=launcher page=1/1 overlay=none");
 }
 
-// Preferences > Keyboard > Layout: QWERTY or Alphabetical, the same grid.
+// Preferences > Keyboard and Buttons > Layout: QWERTY or Alphabetical, the same grid.
 // In a memo, Hide saves what was typed and gives the memo its full height
 // back, as the Keyboard control does; Done is still on the action bar.
 void test_keyboard_hide_key() {
@@ -4461,12 +4484,12 @@ void test_keyboard_alphabetical() {
   CHECK(std::strcmp(keyboard::layoutName(Layout::LettersAbc, keyboard::Shift::Off), "abc") == 0);
   CHECK(std::strcmp(keyboard::layoutName(Layout::LettersAbc, keyboard::Shift::Once), "abc-shift") == 0);
 
-  // Choosing it in Preferences > Keyboard.
+  // Choosing it in Preferences > Keyboard and Buttons.
   TestStore store;
   MemoRig r(&store);
   r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));  // Prefs
   r.after();
-  CHECK(r.panel("Keyboard") == Refresh::Fast);
+  CHECK(r.panel("Keyboard and Buttons") == Refresh::Fast);
   CHECK(r.tap(prefsCtl(0).x, prefsCtl(0).y) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=keyboard_layout control=0"));
   renderBoth(r.app, r.t, "keyboard-layout-popup");
@@ -4508,22 +4531,21 @@ void test_keyboard_alphabetical() {
   CHECK(l.press(keyIn(Layout::LettersAbc, keyboard::KeyKind::Char, 't')) == Refresh::Fast);
   CHECK(logged("ui: launcher jump key=t app=Tasks page=2/2"));
 
-  // The panel picker lists the panels as the index does, Floating Bar and
-  // Keyboard after Buttons. The sleep record keeps each panel's own number:
-  // Storage is still 3, Keyboard 4, and Floating Bar, the newest, 8.
+  // The panel picker lists the panels as the first screen does, Keyboard
+  // and Buttons fourth. The sleep record keeps each panel's number plus 9:
+  // Keyboard and Buttons 12, Storage 15; 3, Storage before the eight
+  // panels, still opens Storage.
   Rig m;
   m.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
   m.after();
-  m.panel("General");
-  CHECK(pickPanel(m, 6) != Refresh::None);
-  CHECK(logged("ui: prefs panel=floating_bar from=picker"));
-  CHECK(m.at("screen=prefs:floating_bar"));
-  CHECK(m.app.resumeState(m.t).prefsPanel == 8);
-  CHECK(pickPanel(m, 7) != Refresh::None);
+  m.panel("Date and Time");
+  CHECK(pickPanel(m, 3) != Refresh::None);
   CHECK(logged("ui: prefs panel=keyboard from=picker"));
   CHECK(m.at("screen=prefs:keyboard"));
   ResumeState rs = m.app.resumeState(m.t);
-  CHECK(rs.prefsPanel == 4);
+  CHECK(rs.prefsPanel == 12);
+  CHECK(pickPanel(m, 6) != Refresh::None);
+  CHECK(m.at("screen=prefs:storage") && m.app.resumeState(m.t).prefsPanel == 15);
   rs.prefsPanel = 3;
   Rig n;
   n.app.restore(rs, n.t, rs.clockMs);
@@ -4744,9 +4766,9 @@ void test_prefs_panel_picker() {
   CHECK(r.at(storageAt(uprightStoragePages(), uprightStoragePages(), " overlay=none").c_str()));
   // Another: straight there, on its first page.
   CHECK(r.tap(420, 26) == Refresh::Fast);
-  CHECK(choose(r, "Display") != Refresh::None);
-  CHECK(logged("ui: prefs panel=display from=picker"));
-  CHECK(r.at("screen=prefs:display page=1/1 overlay=none"));
+  CHECK(choose(r, "Screen") != Refresh::None);
+  CHECK(logged("ui: prefs panel=screen from=picker"));
+  CHECK(r.at("screen=prefs:screen page=1/"));
   renderBoth(r.app, r.t, "prefs-panel-picker-chosen");
   // Done still goes back to the index, which has no picker.
   CHECK(tapLowerLeft(r, 0) == Refresh::Fast);
@@ -4758,9 +4780,9 @@ void test_prefs_panel_picker() {
   // Turned: the list fits the area.
   Rig t(heldAs(O::RightEdgeUp));
   at.prefsIndex = false;
-  at.prefsPanel = 0;  // General
+  at.prefsPanel = 9 + 4;  // Date and Time
   t.app.restore(at, t.t, at.clockMs);
-  CHECK(t.at("screen=prefs:general"));
+  CHECK(t.at("screen=prefs:date_time"));
   const Point name = t.app.tapPoint({800 - 60, 10, 20, 20});
   CHECK(t.tap(name.x, name.y) == Refresh::Fast);
   CHECK(t.where().find(" overlay=popup") != std::string::npos);
@@ -4814,7 +4836,7 @@ void test_turned_storage() {
   CHECK(st.fake.outsideCalls == 0);
 }
 
-// Rotation and Preferences > General > Orientation: one full refresh each
+// Rotation and Preferences > Screen > Orientation: one full refresh each
 // time, the same screen after it.
 // Turned, the launcher lays out 6 across in the whole 800 x 480, and Memos
 // opens from its icon. The simulator's ui-turned compares its screens with
@@ -5050,7 +5072,7 @@ void test_bar_icon_states() {
     }
   }
   // Every state of every action icon stays inside 68 x 68 px, in both
-  // render modes: the floating bar's slots and the Buttons panel's tiles
+  // render modes: the floating bar's slots and the Side Buttons page's tiles
   // give them that.
   for (RenderMode m : {RenderMode::Mono, RenderMode::Gray4}) {
     std::vector<uint8_t> px(static_cast<size_t>(kScreenW) * kScreenH);
@@ -5081,7 +5103,7 @@ void test_bar_icon_states() {
   }
 }
 
-// Preferences > General > Orientation, and the panels turned.
+// Preferences > Screen > Orientation, and the panels turned.
 // The turned keyboard: the 4e strip, 4 across and 10 rows of 62 x 48 px.
 void test_keyboard_strip() {
   using keyboard::KeyKind;
@@ -5260,9 +5282,9 @@ void test_keyboard_strip() {
   tapSeen(p, kTurnedAppX(AppId::Prefs), kTurnedAppY(AppId::Prefs));
   p.after();
   CHECK(p.keyboardTap() == Refresh::Fast);
-  // Preferences' index: three to a line in closer columns beside it.
+  // Preferences' first screen beside it, its rows across what is left.
   renderBoth(p.app, p.t, "strip-prefs");
-  CHECK(p.at("screen=prefs:index page=1/1 overlay=none kb=abc"));
+  CHECK(p.at("screen=prefs:index page=1/") && p.where().find(" overlay=none kb=abc") != std::string::npos);
 }
 
 // Taps the open panel's control `i` held turned (Right edge up), paging
@@ -5288,40 +5310,44 @@ void test_turned_prefs() {
   Rig r;
   r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
   r.after();
-  r.panel("General");
-  CHECK(r.at("screen=prefs:general"));
-  renderBoth(r.app, r.t, "prefs-general-orientation");
-  // The Orientation row at y 330: its list opens with Upright over it.
-  CHECK(r.tap(prefsCtl(3).x, prefsCtl(3).y) == Refresh::Fast);
+  r.panel("Screen");
+  CHECK(r.at("screen=prefs:screen"));
+  // The Orientation row: its list opens with Upright over it.
+  CHECK(r.tap(prefsCtl(1).x, prefsCtl(1).y) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=orientation control=0"));
   renderBoth(r.app, r.t, "orientation-popup");
   // Right edge up, the second item: the screen turns, still on Preferences.
   CHECK(r.tap(kPopupX(), kPopupItem(0, 0, 1, 4)) == Refresh::Full);
   CHECK(logged("ui: popup choose=\"Right edge up\""));
   CHECK(logged("ui: orientation=right_edge_up why=preferences"));
-  // Two pages now, its window ending above Done (one at Compact's line).
-  CHECK(r.at(generalAt(480 - 72 - 8, " overlay=none held=right_edge_up").c_str()));
+  // Pages now, its window ending above Done.
+  CHECK(r.at("screen=prefs:screen page=1/") && r.where().find(" overlay=none held=right_edge_up") != std::string::npos);
   CHECK(r.app.takeSettingsChanged());
-  renderBoth(r.app, r.t, "turned-prefs-general");
+  renderBoth(r.app, r.t, "turned-prefs-screen");
   // Its list, turned.
-  CHECK(tapSeenCtl(r, 3) == Refresh::Fast);
+  CHECK(tapSeenCtl(r, 1) == Refresh::Fast);
   renderBoth(r.app, r.t, "turned-orientation-popup");
   // The one held already closes the list as any choice does.
-  const Point held = r.app.screenPoint(r.app.prefsControlAt(3));
+  const Point held = r.app.screenPoint(r.app.prefsControlAt(1));
   CHECK(tapSeen(r, held.x, held.y) == Refresh::Fast);
-  CHECK(r.at("screen=prefs:general") && r.where().find(" overlay=none") != std::string::npos);
-  // Set Time, centered.
+  CHECK(r.at("screen=prefs:screen") && r.where().find(" overlay=none") != std::string::npos);
+  // Date and Time, from the panel picker; Set Time, centered.
+  CHECK(tapSeen(r, 760, 26) == Refresh::Fast);
+  const Point dateTime = r.app.tapPoint(r.app.popupItemRect(4));
+  CHECK(r.tap(dateTime.x, dateTime.y) == Refresh::Fast);
+  CHECK(r.at(dateTimeAt(480 - 72 - 8, " overlay=none held=right_edge_up").c_str()));
   CHECK(tapSeenCtl(r, 0) == Refresh::Fast);
   CHECK(r.where().find("overlay=set_time") != std::string::npos);
   renderBoth(r.app, r.t, "turned-set-time");
   // Cancel, where the dialog stands turned.
   CHECK(tapButton(r, 1) != Refresh::None);
-  CHECK(r.at(generalAt(480 - 72 - 8, " overlay=none").c_str()));
-  // Buttons, from the panel picker: the side buttons named by where they
-  // are.
+  CHECK(r.at(dateTimeAt(480 - 72 - 8, " overlay=none").c_str()));
+  // Side Buttons, from Keyboard and Buttons: the side buttons named by
+  // where they are.
   CHECK(tapSeen(r, 760, 26) == Refresh::Fast);
-  const Point buttons = r.app.tapPoint(r.app.popupItemRect(5));
-  CHECK(r.tap(buttons.x, buttons.y) == Refresh::Fast);
+  const Point keyboard = r.app.tapPoint(r.app.popupItemRect(3));
+  CHECK(r.tap(keyboard.x, keyboard.y) == Refresh::Fast);
+  CHECK(tapSeenCtl(r, 2) == Refresh::Fast);
   CHECK(r.at("screen=prefs:buttons page=1/1 overlay=none"));
   renderBoth(r.app, r.t, "turned-prefs-buttons");
   // The upper button's list.
@@ -5381,18 +5407,18 @@ struct FakeChip : ClockChip {
   }
 };
 
-// Set Time's and Set Date's fields on Preferences > General.
+// Set Time's and Set Date's fields on Preferences > Date and Time.
 Point timeFieldAt() { return prefsCtl(0); }
 Point dateFieldAt() { return prefsCtl(1); }
 // Set Time's and Set Date's Up, as app_layout.h's design places it.
 constexpr Point kSpinUpAt = {420, 400};
 
-// Preferences > General, from the launcher and the index.
-void openPrefs(Rig& r) {
+// Preferences > Date and Time, from the launcher and the first screen.
+void openPrefs(Rig& r, const char* panel = "Date and Time", const char* log = "date_time") {
   r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
   r.after();
-  r.panel("General");
-  CHECK(r.at("screen=prefs:general"));
+  r.panel(panel);
+  CHECK(r.at((std::string("screen=prefs:") + log).c_str()));
 }
 
 }  // namespace
@@ -5790,20 +5816,25 @@ void test_battery_icon() {
     CHECK(m.app.setBattery(10, true) == Refresh::None);
   }
   {
-    // Preferences > General's Battery row: every change of the number.
+    // Preferences > Power's Battery row: every change of the number.
     Rig r;
-    openPrefs(r);
+    openPrefs(r, "Power", "power");
     CHECK(r.app.setBattery(86, false) == Refresh::Fast);
     CHECK(r.app.setBattery(86, true) == Refresh::Fast);
     CHECK(r.app.setBattery(86, true) == Refresh::None);
-    renderBoth(r.app, r.t, "prefs-general-battery");
+    renderBoth(r.app, r.t, "prefs-power-battery");
     Rig turnedRig(heldAs(Orientation::RightEdgeUp));
     tapSeen(turnedRig, kTurnedAppX(AppId::Prefs), kTurnedAppY(AppId::Prefs));
     turnedRig.after();
-    tapSeen(turnedRig, indexName("General", 800, 3, 480).x, indexName("General", 800, 3, 480).y);
+    if (prefsList(800, 480).pages() > 1) turnedRig.downKey();  // System, on the second page
+    {
+      const PrefsIndexLayout tl = prefsList(800, 480);
+      const Rect power = tl.rowRect(tl.lineOfEntry(5));
+      tapSeen(turnedRig, power.x + 60, power.y + power.h / 2);
+    }
     turnedRig.app.setBattery(86, true);
-    CHECK(turnedRig.at("screen=prefs:general"));
-    renderBoth(turnedRig.app, turnedRig.t, "turned-prefs-general-battery");
+    CHECK(turnedRig.at("screen=prefs:power"));
+    renderBoth(turnedRig.app, turnedRig.t, "turned-prefs-power-battery");
     Rig turnedLauncher(heldAs(Orientation::RightEdgeUp));
     turnedLauncher.app.setBattery(50, true);
     renderBoth(turnedLauncher.app, turnedLauncher.t, "turned-launcher-battery-charging");
@@ -5870,17 +5901,9 @@ void test_low_battery() {
 // --- The frontlight (docs/light.md) --------------------------------------------
 
 namespace {
-// Preferences > Light's rows (Light's toggle, then Brightness and
+// Preferences > Screen > Frontlight's rows (Light's toggle, then Brightness and
 // Warmth, stacked), and where a popup's item is when it opened over a row
 // at `rowTop` with `sel` chosen (kept 4 px from the top).
-int lightRow(int row) { return row == 0 ? formBlockTop() - 12 : formBoxTop(formBlockTop(row - 1, 1)) - 12; }
-int lightItem(int rowTop, int sel, int item) {
-  if (gApp) {
-    const Rect r = gApp->popupItemRect(item);
-    if (r.h > 0) return gApp->screenPoint(r).y;
-  }
-  return std::max(4, rowTop - 21 - 60 * sel) + 6 + 60 * item + 30;
-}
 }  // namespace
 
 // Preferences > Wi-Fi (app_wifi.cpp, docs/wifi.md) over a radio that answers
@@ -6415,63 +6438,67 @@ void test_touch_on_keyboard() {
 
 void test_light() {
   {
-    // The Light panel, from the Panel picker: the sixth and last.
+    // Screen's Frontlight rows: Light, Brightness, Warmth (controls 3, 4
+    // and 5), each popup's item where it is drawn.
     Rig r;
     r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
     r.after();
-    CHECK(r.panel("Light") == Refresh::Fast);
-    CHECK(r.at("screen=prefs:light page=1/1 overlay=none"));
+    CHECK(r.panel("Screen") == Refresh::Fast);
+    CHECK(r.at("screen=prefs:screen page=1/"));
     CHECK(!r.app.settings().lightOn);
-    renderBoth(r.app, r.t, "prefs-light");
+    // To the Frontlight section's page (the second, but at Compact's line).
+    while (r.app.prefsControlAt(5).bottom() > uprightWindow()) r.downKey();
+    renderBoth(r.app, r.t, "prefs-screen-frontlight");
+    const auto item = [&](int k) { return r.app.screenPoint(r.app.popupItemRect(k)); };
     // Light, its toggle: on, by its label.
-    CHECK(r.tap(100, lightRow(0) + 12) == Refresh::Fast);
+    CHECK(tapCtl(r, 3) == Refresh::Fast);
     CHECK(logged("ui: toggle name=light on=1"));
     CHECK(r.app.settings().lightOn);
     CHECK(logged("ui: light set on=1 brightness=3 warmth=Neutral why=preferences"));
     CHECK(r.app.takeSettingsChanged());
     // Brightness: 5, the brightest.
-    CHECK(r.tap(260, lightRow(1) + 12) == Refresh::Fast);
+    CHECK(tapCtl(r, 4) == Refresh::Fast);
     renderBoth(r.app, r.t, "light-brightness-popup");
-    r.tap(kPopupX(), lightItem(lightRow(1), 2, 4));
+    r.tap(item(4).x, item(4).y);
     CHECK(r.app.settings().lightBrightness == 4);
     // Warmth: Warmest.
-    CHECK(r.tap(260, lightRow(2) + 12) == Refresh::Fast);
+    CHECK(tapCtl(r, 5) == Refresh::Fast);
     renderBoth(r.app, r.t, "light-warmth-popup");
-    r.tap(kPopupX(), lightItem(lightRow(2), 2, 4));
+    r.tap(item(4).x, item(4).y);
     CHECK(r.app.settings().lightWarmth == 4);
     CHECK(logged("ui: light set on=1 brightness=5 warmth=Warmest why=preferences"));
-    renderBoth(r.app, r.t, "prefs-light-on");
+    renderBoth(r.app, r.t, "prefs-screen-light-on");
     // The Light action on this panel shows the change: off.
     CHECK(r.app.toggleLight("power_button", r.t) == Refresh::Fast);
     CHECK(!r.app.settings().lightOn);
     CHECK(logged("ui: light set on=0 brightness=5 warmth=Warmest why=power_button"));
     // With the light off, a warmth turns it on, so the choice is seen.
-    r.tap(260, lightRow(2) + 12);
-    r.tap(kPopupX(), lightItem(lightRow(2), 4, 0));  // Coolest
+    tapCtl(r, 5);
+    r.tap(item(0).x, item(0).y);  // Coolest
     CHECK(r.app.settings().lightOn && r.app.settings().lightWarmth == 0);
     // The one already chosen changes nothing.
     r.app.takeSettingsChanged();
-    r.tap(260, lightRow(2) + 12);
-    r.tap(kPopupX(), lightItem(lightRow(2), 0, 0));
+    tapCtl(r, 5);
+    r.tap(item(0).x, item(0).y);
     CHECK(!r.app.takeSettingsChanged());
-    // After a deep sleep on this panel, back to it.
+    // After a deep sleep on this panel, back to it: Screen, 1 plus 9.
     ResumeState st = r.app.resumeState(r.t);
-    CHECK(st.prefsPanel == 5);
+    CHECK(st.prefsPanel == 10);
     Rig boot;
     boot.app.restore(st, boot.t, st.clockMs);
-    CHECK(boot.at("screen=prefs:light"));
+    CHECK(boot.at("screen=prefs:screen"));
   }
   {
     // Turned: the panel centered in the area.
     Rig r(heldAs(Orientation::RightEdgeUp));
     ResumeState st;
     st.screen = 3;
-    st.prefsPanel = 5;
+    st.prefsPanel = 5;  // Light, before the eight panels: Screen
     st.clockMs = kDefaultClockSeconds * 1000;
     r.app.restore(st, r.t, st.clockMs);
     r.app.toggleLight("button", r.t);
-    CHECK(r.at("screen=prefs:light"));
-    renderBoth(r.app, r.t, "turned-prefs-light");
+    CHECK(r.at("screen=prefs:screen"));
+    renderBoth(r.app, r.t, "turned-prefs-screen-light");
   }
   {
     // The Light action on the floating bar's slot 3 and the left button:
@@ -6497,7 +6524,7 @@ void test_light() {
     Rig r;
     r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
     r.after();
-    r.panel("Buttons");
+    r.panel("Side Buttons");
     CHECK(r.at("screen=prefs:buttons"));
     CHECK(tapControl(r, Control::RightButton) == Refresh::Fast);
     renderBoth(r.app, r.t, "button-popup-light");
@@ -7299,39 +7326,6 @@ void test_memos_preferences_turned() {
   CHECK(r.at("screen=memos page=1/2 overlay=none kb=abc"));
 }
 
-// Preferences' index with 18 names in four sections, as the design filled
-// it to show 15 to 20 fit (page "Prefs index", rows R2-1 and R2-2), in no
-// particular order, and a section with no panels, which is not shown. Each
-// name opens one of the six panels there are.
-const char* const kLongSections[] = {"Device", "Personal", "Unused", "Connection", "Apps"};
-const PrefsEntry kLongEntries[] = {
-    {"Storage", 0, 3}, {"Date & Time", 0, 0}, {"General", 0, 0}, {"Power", 0, 5},   {"Light", 0, 5},
-    {"Text", 1, 2},    {"Owner", 1, 4},       {"Buttons", 1, 1}, {"Formats", 1, 2}, {"Keyboard", 1, 4},
-    {"Wi-Fi", 3, 3},   {"Bluetooth", 3, 3},   {"Sync", 3, 3},    {"Reader", 4, 1},  {"Memos", 4, 1},
-    {"Launcher", 4, 2}, {"Clock", 4, 0},      {"Calendar", 4, 0},
-};
-const PrefsCatalog kLongCatalog = {kLongSections, 5, kLongEntries, 18};
-// The panels' names in describe(), by number.
-const char* const kPrefsPanelNamesForTest[] = {"general", "buttons", "text", "storage", "keyboard", "light"};
-
-// The names on each line of a layout, "|" between lines and "#" before a
-// heading: "#Device|General Light|...".
-std::string indexLines(const PrefsCatalog& c, const PrefsIndexLayout& l) {
-  std::string out;
-  for (const IndexLine& line : l.lines) {
-    if (!out.empty()) out += "|";
-    if (line.heading) {
-      out += std::string("#") + c.sections[line.section];
-      continue;
-    }
-    for (int k = 0; k < line.count; ++k) {
-      if (k) out += " ";
-      out += c.entries[l.order[static_cast<size_t>(line.first + k)]].name;
-    }
-  }
-  return out;
-}
-
 // The black pixels in a rectangle of what `app` draws.
 int blackIn(const App& app, uint32_t t, const Rect& r) {
   Screen sc;
@@ -7343,283 +7337,8 @@ int blackIn(const App& app, uint32_t t, const Rect& r) {
   return n;
 }
 
-void test_prefs_index() {
+void test_home_icon() {
   using O = Orientation;
-  const PrefsCatalog& c = organizerPrefsCatalog();
-  // Upright: two sections, names alphabetical in each, two to a line,
-  // where the design puts them: a heading's text at y 64 and its rule at
-  // 75, names at x 24 and 256; 56 px a line of names in every font (the
-  // design's 40, made bigger to tap; kIndexNamesMinH), 32 px a heading.
-  {
-    const PrefsIndexLayout l = layoutPrefsIndex(c, 480, 2, 56, 720);
-    CHECK(indexLines(c, l) == "#Device|Display General|Light Storage|Wi-Fi|#Personal|Buttons Floating Bar|Keyboard Text");
-    CHECK(l.pages() == 1 && l.pitch == 232 && l.nameLeft == 24 && l.headingLeft == 16 && l.ruleRight == 464);
-    CHECK(l.lineTop(0) == 59 && l.lineTop(1) == 91 && l.lineTop(2) == 147 && l.lineTop(3) == 203 &&
-          l.lineTop(4) == 259 && l.lineTop(5) == 291 && l.lineTop(6) == 347);
-    // Each name's target is its whole cell, the outer columns reaching the
-    // area's edges.
-    const Rect general = l.nameRect(1, 1), display = l.nameRect(1, 0);
-    CHECK(general.x == 248 && general.y == 91 && general.w == 232 && general.h == 56);
-    CHECK(display.x == 0 && display.w == 248 && display.h == 56);
-    CHECK(l.entryAt(0, 0, 91) == 7 && l.entryAt(0, 479, 146) == 0 && l.entryAt(0, 479, 147) == 3);
-    CHECK(l.entryAt(0, 100, 100) == 7 && l.entryAt(0, 300, 100) == 0 && l.entryAt(0, 300, 150) == 3);
-    CHECK(l.entryAt(0, 300, 230) == -1);  // beside Wi-Fi, alone on its line
-    CHECK(l.entryAt(0, 100, 270) == -1);  // the Personal heading
-    CHECK(l.entryAt(0, 100, 70) == -1);  // a heading takes no tap
-  }
-  // Turned, three to a line, the same sections; beside the keyboard strip
-  // (468 px) the columns close up to 152 px and every name keeps its line.
-  {
-    const PrefsIndexLayout l = layoutPrefsIndex(c, 720, 3, 56, 480);
-    CHECK(indexLines(c, l) == "#Device|Display General Light|Storage Wi-Fi|#Personal|Buttons Floating Bar Keyboard|Text");
-    CHECK(l.pitch == 232 && l.ruleRight == 704 && l.lineTop(3) == 203);
-    const PrefsIndexLayout k = layoutPrefsIndex(c, 468, 3, 56, 480);
-    CHECK(indexLines(c, k) == indexLines(c, l));
-    CHECK(k.pitch == 152 && k.nameLeft == 12 && k.headingLeft == 12 && k.ruleRight == 452);
-  }
-  // The panel picker lists them in the index's order.
-  {
-    const std::vector<int> order = prefsIndexOrder(c);
-    const char* const want[] = {"Display", "General", "Light", "Storage", "Wi-Fi", "Buttons", "Floating Bar", "Keyboard", "Text"};
-    CHECK(order.size() == 9);
-    for (size_t i = 0; i < order.size() && i < 9; ++i) CHECK(std::strcmp(c.entries[order[i]].name, want[i]) == 0);
-  }
-  // 18 names: two pages upright, the second from Launcher and Memos;
-  // above the keyboard (396 px) three, each page stopping at its last whole
-  // line; its rules and its last column's targets ending clear of the
-  // scroll bar.
-  {
-    const std::string all =
-        "#Device|Date & Time General|Light Power|Storage|#Personal|Buttons Formats|Keyboard Owner|Text|"
-        "#Connection|Bluetooth Sync|Wi-Fi|#Apps|Calendar Clock|Launcher Memos|Reader";
-    const PrefsIndexLayout l = layoutPrefsIndex(kLongCatalog, 480, 2, 56, 720);
-    CHECK(indexLines(kLongCatalog, l) == all);
-    CHECK(l.pages() == 2 && l.pageStarts[1] == 13 && l.ruleRight == 448);
-    const PrefsIndexLayout k = layoutPrefsIndex(kLongCatalog, 480, 2, 56, 452);
-    CHECK(k.pages() == 3 && k.ruleRight == 448 && k.cellsRight == 452);
-    CHECK(k.pageStarts[1] == 7 && k.pageStarts[2] == 14);
-    CHECK(k.lineTop(6) + k.namesH() <= 452 && k.lineTop(7) == 59);
-    CHECK(k.pageOfLine(6) == 0 && k.pageOfLine(7) == 1 && k.pageOfLine(14) == 2);
-    // Turned, the 424 px hold the lines to Sync and Wi-Fi; the rest make
-    // page 2; beside the strip the same.
-    const PrefsIndexLayout t = layoutPrefsIndex(kLongCatalog, 720, 3, 56, 480);
-    CHECK(t.pages() == 2 && t.lines.size() == 11 && t.pageStarts[1] == 8);
-    CHECK(t.lineTop(7) + t.namesH() <= 480);
-    const PrefsIndexLayout s = layoutPrefsIndex(kLongCatalog, 468, 3, 56, 480);
-    CHECK(s.pages() == 2 && indexLines(kLongCatalog, s) == indexLines(kLongCatalog, t));
-    // The organizer's panels' names fit the narrowest column, 12 px clear
-    // of the next, with no ellipsis, but for Floating Bar, which is cut
-    // there in the wider fonts; every name fits a turned column without
-    // the strip. (Of the longer list, Date & Time and Bluetooth are cut
-    // there: Standard is wider than the Inter they were sized for.)
-    const PrefsCatalog& org = organizerPrefsCatalog();
-    for (int i = 0; i < org.count; ++i) {
-      const int w = Surface::textWidth(fonts::kStandard, org.entries[i].name);
-      CHECK(w <= t.pitch - 12);
-      if (std::strcmp(org.entries[i].name, "Floating Bar") != 0) CHECK(w <= s.pitch - 12);
-    }
-  }
-
-  // The App: Preferences opens on its index, with no picker and no Done.
-  Rig r;
-  r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
-  CHECK(r.after() == Refresh::Fast);
-  CHECK(r.at("screen=prefs:index page=1/1 overlay=none"));
-  renderBoth(r.app, r.t, "prefs-index");
-  const Rect titleRight = {300, 4, 170, lay().titleBandH() - 6};
-  CHECK(blackIn(r.app, r.t, titleRight) == 0);
-  CHECK(r.tap(81, 756) == Refresh::None);  // where a panel's Done is
-  CHECK(r.tap(420, 26) == Refresh::Fast && r.menuOpen());  // where the picker was: the title row's menu
-  r.menuTap();
-  // Each name opens its panel, with "Preferences" kept in the tab and the
-  // panel's name at the right of the title row, a picker of panels; Done
-  // goes back.
-  for (int i = 0; i < c.count; ++i) {
-    CHECK(r.panel(c.entries[i].name) == Refresh::Fast);
-    char want[32];
-    std::snprintf(want, sizeof(want), "screen=prefs:%s ", c.entries[i].name);
-    for (char* p = want; *p; ++p) *p = *p == ' ' && p[1] ? '_' : static_cast<char>(std::tolower(*p));
-    // "Wi-Fi" logs as "wifi".
-    for (char* p = want; *p; ++p)
-      if (*p == '-') std::memmove(p, p + 1, std::strlen(p));
-    CHECK(r.at(want));
-    CHECK(blackIn(r.app, r.t, titleRight) > 0);
-    CHECK(r.tap(420, 26) == Refresh::Fast);  // the name opens the panels' list
-    CHECK(r.where().find(" overlay=popup") != std::string::npos);
-    CHECK(r.tap(4, 400) != Refresh::None);  // a tap outside it closes it
-    CHECK(r.at(want));
-    CHECK(r.where().find(" overlay=none") != std::string::npos);
-    CHECK(r.tap(81, 756) == Refresh::Fast);  // Done
-    CHECK(r.at("screen=prefs:index page=1/1 overlay=none"));
-  }
-  CHECK(logged("ui: prefs panel=light from=index"));
-  CHECK(logged("ui: prefs done panel=light"));
-  // The title tab is the same on the index and a panel.
-  r.panel("General");
-  renderBoth(r.app, r.t, "prefs-general");
-  {
-    Rig q;
-    q.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
-    q.after();
-    const Rect tab = {0, 0, 240, 56};
-    Screen a, b;
-    Surface fa = a.surface(RenderMode::Mono), fb = b.surface(RenderMode::Mono);
-    q.app.draw(fa, r.t);
-    r.app.draw(fb, r.t);
-    bool same = true;
-    for (int y = tab.y; y < tab.bottom(); ++y)
-      for (int x = tab.x; x < tab.right(); ++x) same = same && fa.at(x, y) == fb.at(x, y);
-    CHECK(same);
-  }
-  // The title row opens Options, with About alone, on a panel and on the
-  // index, at its left and over its title.
-  for (const bool index : {false, true}) {
-    if (index) CHECK(r.tap(81, 756) == Refresh::Fast);
-    const std::string where = r.where();
-    for (const Point at : {Point{12, 12}, Point{60, 26}}) {
-      logLines.clear();
-      CHECK(r.tap(at.x, at.y) == Refresh::Fast);
-      CHECK(logged("ui: menu open title=Options"));
-      CHECK(tapMenu(r, 0) != Refresh::None);
-      CHECK(logged("ui: menu item=\"About\"") && logged("ui: alert open title=\"About\""));
-      tapButton(r, 0);
-      CHECK(r.where() == where);
-    }
-    // Past About, a tap closes it.
-    r.menuTap();
-    CHECK(tapMenu(r, 1) != Refresh::None);
-    CHECK(r.where() == where);
-  }
-
-  // The keyboard over the index: the seven fit above it, and nothing moves.
-  {
-    const Rect list = {0, 56, 480, 532 - 56};
-    const int closed = blackIn(r.app, r.t, list);
-    Screen a;
-    Surface fa = a.surface(RenderMode::Mono);
-    r.app.draw(fa, r.t);
-    CHECK(r.keyboardTap() == Refresh::Fast);
-    CHECK(r.at("screen=prefs:index page=1/1 overlay=none kb=letters"));
-    Screen b;
-    Surface fb = b.surface(RenderMode::Mono);
-    r.app.draw(fb, r.t);
-    bool same = true;
-    for (int y = 0; y < 532; ++y)
-      for (int x = 0; x < 480; ++x) same = same && fa.at(x, y) == fb.at(x, y);
-    CHECK(same && closed > 0);
-    // A name opens its panel above the keyboard, Done above the keyboard.
-    CHECK(r.panel("Keyboard") == Refresh::Fast);
-    CHECK(r.at("screen=prefs:keyboard page=1/1 overlay=none kb=letters"));
-    renderBoth(r.app, r.t, "prefs-keyboard-panel-keyboard");
-    CHECK(r.tap(81, 476 + 26) == Refresh::Fast);  // Done, 56 px above the rule
-    CHECK(r.at("screen=prefs:index"));
-    r.keyboardTap();
-  }
-
-  // The sleep record keeps the index, and the panel last open.
-  {
-    ResumeState rs = r.app.resumeState(r.t);
-    CHECK(rs.screen == 3 && rs.prefsIndex && rs.prefsPanel == 4);  // Keyboard, last open
-    Rig n;
-    n.app.restore(rs, n.t, rs.clockMs);
-    CHECK(n.at("screen=prefs:index page=1/1"));
-    rs.prefsIndex = false;  // a record from before the index
-    Rig o;
-    o.app.restore(rs, o.t, rs.clockMs);
-    CHECK(o.at("screen=prefs:keyboard"));
-    // Leaving the panel for the launcher records no index.
-    o.key(Key::BottomButton);
-    CHECK(!o.app.resumeState(o.t).prefsIndex);
-  }
-
-  // 18 names: their pages at full height and above the keyboard.
-  {
-    Rig l;
-    l.app.setPrefsCatalog(kLongCatalog);
-    l.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
-    l.after();
-    const PrefsIndexLayout full = layoutPrefsIndex(kLongCatalog, 480, 2, lay().titleH(), 800, lay());
-    const PrefsIndexLayout k = layoutPrefsIndex(kLongCatalog, 480, 2, lay().titleH(), 532, lay());
-    const std::string fullPages = std::to_string(full.pages()), kbPages = std::to_string(k.pages());
-    CHECK(l.at(("screen=prefs:index page=1/" + fullPages).c_str()));
-    renderBoth(l.app, l.t, "prefs-index-18");
-    // Every name opens its entry's panel, under that panel's name, from
-    // the index's page that shows it.
-    for (const PrefsEntry& e : kLongEntries) {
-      const Point p = indexName(e.name, 480, 2, 800, kLongCatalog);
-      for (int i = 0; i < static_cast<int>(full.lines.size()); ++i)
-        for (int n = 0; n < full.lines[static_cast<size_t>(i)].count; ++n)
-          if (std::strcmp(kLongCatalog.entries[full.order[static_cast<size_t>(full.lines[static_cast<size_t>(i)].first + n)]].name,
-                          e.name) == 0)
-            for (int pg = 0; pg < full.pageOfLine(i); ++pg) l.downKey();
-      CHECK(l.tap(p.x, p.y) == Refresh::Fast);
-      char want[32];
-      std::snprintf(want, sizeof(want), "screen=prefs:%s ", kPrefsPanelNamesForTest[e.panel]);
-      CHECK(l.at(want));
-      CHECK(l.tap(81, 756) == Refresh::Fast);
-    }
-    CHECK(l.keyboardTap() == Refresh::Fast);
-    CHECK(l.at(("screen=prefs:index page=1/" + kbPages + " overlay=none kb=letters").c_str()));
-    renderBoth(l.app, l.t, "prefs-index-18-keyboard");
-    CHECK(l.downKey() == Refresh::Fast);
-    CHECK(l.at(("screen=prefs:index page=2/" + kbPages).c_str()));
-    renderBoth(l.app, l.t, "prefs-index-18-keyboard-page2");
-    // Wi-Fi is on page 2.
-    CHECK(k.pageOfLine(10) == 1);
-    const Rect wifi = k.nameRect(10, 0);
-    CHECK(l.tap(wifi.x + 40, wifi.y + 20) == Refresh::Fast);
-    CHECK(l.at("screen=prefs:storage"));
-    CHECK(l.tap(81, 476 + 26) == Refresh::Fast);
-    // Done goes to the index's first page.
-    CHECK(l.at(("screen=prefs:index page=1/" + kbPages).c_str()));
-    l.downKey();
-    // Closing the keyboard keeps the first line shown in view.
-    CHECK(l.keyboardTap() == Refresh::Fast);
-    const int shown = full.pageOfLine(k.pageStarts[1]) + 1;
-    CHECK(l.at(("screen=prefs:index page=" + std::to_string(shown) + "/" + fullPages + " overlay=none").c_str()));
-  }
-
-  // Turned: three to a line, and beside the keyboard strip.
-  for (const PrefsCatalog* cat : {&c, &kLongCatalog}) {
-    const bool six = cat == &c;
-    Rig t(heldAs(O::RightEdgeUp));
-    t.app.setPrefsCatalog(*cat);
-    tapSeen(t, kTurnedAppX(AppId::Prefs), kTurnedAppY(AppId::Prefs));
-    t.after();
-    const int pages = layoutPrefsIndex(*cat, 800, 3, lay().titleH(), 480, lay()).pages();
-    const int stripPages = layoutPrefsIndex(*cat, 548, 3, lay().titleH(), 480, lay()).pages();
-    CHECK(pages == 1 || !six);
-    CHECK(t.at(("screen=prefs:index page=1/" + std::to_string(pages) + " overlay=none held=right_edge_up").c_str()));
-    renderBoth(t.app, t.t, six ? "turned-prefs-index" : "turned-prefs-index-18");
-    const Point general = indexName("General", 800, 3, 480, *cat);
-    CHECK(tapSeen(t, general.x, general.y) == Refresh::Fast);
-    CHECK(t.at("screen=prefs:general"));
-    if (six) renderBoth(t.app, t.t, "turned-prefs-general-from-index");
-    // Done, in the area's lower left, 72 px above the bottom.
-    CHECK(tapSeen(t, 81, 480 - 72 + 28) == Refresh::Fast);
-    CHECK(t.at("screen=prefs:index"));
-    CHECK(t.keyboardTap() == Refresh::Fast);  // the Keyboard: the strip
-    CHECK(t.at(("screen=prefs:index page=1/" + std::to_string(stripPages) + " overlay=none kb=abc").c_str()));
-    renderBoth(t.app, t.t, six ? "strip-prefs-index" : "strip-prefs-index-18");
-    const Point light = indexName("Light", 548, 3, 480, *cat);
-    CHECK(tapSeen(t, light.x, light.y) == Refresh::Fast);
-    CHECK(t.at("screen=prefs:light"));
-  }
-  // Turning keeps the index, on the page that shows its first line.
-  {
-    Rig u;
-    u.app.setPrefsCatalog(kLongCatalog);
-    u.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
-    u.after();
-    u.keyboardTap();
-    u.downKey();
-    const std::string kbPages =
-        std::to_string(layoutPrefsIndex(kLongCatalog, 480, 2, lay().titleH(), 532, lay()).pages());
-    CHECK(u.at(("screen=prefs:index page=2/" + kbPages).c_str()));
-    u.app.setPrefsCatalog(kLongCatalog);  // a new catalog starts at the top
-    CHECK(u.at(("screen=prefs:index page=1/" + kbPages).c_str()));
-  }
-
   // Home: the design's "Proposed A" (row R2-3), its Mono drawing pixel for
   // pixel in the 80 x 80 slot (x 18 to 61, y 20 to 61 shown): a 2 px roof
   // over three 10 x 10 tiles by two.
@@ -7811,14 +7530,15 @@ void test_apps_reopen() {
   r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
   r.after();
   CHECK(r.at("screen=prefs:index"));
-  CHECK(logged("ui: app state load app=prefs panel=general index=1"));
-  r.panel("Light");
+  // The record's 0, General before the eight panels, loads Date and Time.
+  CHECK(logged("ui: app state load app=prefs panel=date_time index=1"));
+  r.panel("Screen");
   r.key(Key::BottomButton);
   CHECK(takeStateWrites(r) == prefsBit);
-  CHECK(logged("ui: app state save app=prefs panel=light index=0 changed=1 why=home"));
+  CHECK(logged("ui: app state save app=prefs panel=screen index=0 changed=1 why=home"));
   r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
   r.after();
-  CHECK(r.at("screen=prefs:light page=1/1 overlay=none"));
+  CHECK(r.at("screen=prefs:screen page=1/"));
   CHECK(r.tap(81, 756) == Refresh::Fast);  // Done
   CHECK(r.at("screen=prefs:index"));
   r.key(Key::BottomButton);
@@ -7826,14 +7546,14 @@ void test_apps_reopen() {
   r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
   r.after();
   CHECK(r.at("screen=prefs:index"));
-  CHECK(r.app.appPrefs().get(prefsState, 0) == 5);  // Light, still the last panel
+  CHECK(r.app.appPrefs().get(prefsState, 0) == 9 + 1);  // Screen, still the last panel
   // Sleep on a panel writes it too, and the sleep record agrees.
-  r.panel("Keyboard");
+  r.panel("Keyboard and Buttons");
   r.app.sleep(r.t, 80);
   CHECK(takeStateWrites(r) == prefsBit);
   CHECK(logged("ui: app state save app=prefs panel=keyboard index=0 changed=1 why=sleep"));
   const ResumeState rs = r.app.resumeState(r.t);
-  CHECK(rs.screen == 3 && rs.prefsPanel == 4 && !rs.prefsIndex);
+  CHECK(rs.screen == 3 && rs.prefsPanel == 9 + 3 && !rs.prefsIndex);
   r.app.wake(r.t + 1000, r.app.clockMs(r.t));
   // Clock keeps nothing.
   r.key(Key::BottomButton);
@@ -8034,6 +7754,7 @@ void test_scroll_bar_style() {
 #include "test_ui_prefs_survey.h"
 #include "test_ui_dark.h"
 #include "test_ui_floating_bar.h"
+#include "test_ui_prefs.h"
 
 int main(int argc, char** argv) {
   // [--family NAME] [out-dir]: the system font the tests run in, Classic
@@ -8132,7 +7853,10 @@ int main(int argc, char** argv) {
   test_floating_bar_more();
   test_title_row_menu();
   test_turned_launcher();
-  test_prefs_index();
+  test_home_icon();
+  test_prefs_first_screen();
+  test_prefs_search();
+  test_prefs_resume();
   test_title_clock_keeps_still();
   test_refresh_policy();
   test_prefs_text();

@@ -125,7 +125,7 @@ std::string App::titlePickerValue() const {
       return catList().nameOf(records()->draft.category);
     case Screen::Prefs:
       // A panel's name: its picker lists every panel.
-      return prefsPanelName(prefsPanel_);
+      return prefsTitleName();
     case Screen::Reader: {
       int n = 0;
       return readerOrders(n)[readerOrder()];

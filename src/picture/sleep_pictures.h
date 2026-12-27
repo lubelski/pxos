@@ -2,7 +2,7 @@
 // sleep screen"): what the panel shows while the device sleeps, a picture
 // filling the whole 480 x 800 upright screen in black and white, with no
 // text over it and no border. WxOS shows one at every sleep; PxOS when
-// Preferences > Display > Sleep screen is Pictures, or Book cover with no
+// Preferences > Screen > Sleep screen is Pictures, or Book cover with no
 // cover to show.
 //
 // A picture is anything behind SleepPicture: something that fills the

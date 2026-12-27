@@ -212,7 +212,7 @@ int drawBatteryTank(Surface& s, int x, int percent, bool charging, int mid);
 // kWifiFanW wide, centered on cx.
 constexpr int kWifiFanW = 24;
 void drawWifiFan(Surface& s, int cx, int bottom, int bands, bool off);
-// Preferences > General's Battery row: "87%, charging", "87%",
+// Preferences > Power's Battery row: "87%, charging", "87%",
 // "Charging" or "Unknown".
 void formatBattery(int percent, bool charging, char* out, size_t len);
 

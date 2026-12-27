@@ -1,4 +1,4 @@
-# Preferences > Keyboard: "Show lowercase letters", Off by default, turned
+# Preferences > Keyboard and Buttons: "Show lowercase letters", Off by default, turned
 # On and saved. Then a memo's keyboard in lower case, Shift for one capital,
 # Shift tapped again to cancel it, and taps in the blank half key at each end
 # of the second row, which type the end keys (a and l). Run by x4sim and
@@ -7,18 +7,18 @@
 200:TAP:159,370
 0:WAIT:^ui: open app=Prefs
 0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none refresh=fast n=3 
-# The index opens the Keyboard panel.
-700:TAP:80,378
+# The first screen opens the Keyboard and Buttons panel.
+700:TAP:200,387
 0:WAIT:^ui: prefs panel=keyboard from=index
 0:WAIT:^ui: shown screen=prefs:keyboard page=1/1 overlay=none refresh=fast n=4 
 0:SHOT:prefs-keyboard.png
 # Show lowercase letters, the second row (Layout is first), its picker
 # under its label: its popup opens with No over the row, and Yes above it.
-200:TAP:230,252
+200:TAP:230,305
 0:WAIT:^ui: popup open kind=lowercase control=0
 0:WAIT:^ui: shown screen=prefs:keyboard page=1/1 overlay=popup refresh=fast n=5 
 0:SHOT:lowercase-popup.png
-700:TAP:88,192
+700:TAP:88,244
 0:WAIT:^ui: popup choose="Yes"
 0:WAIT:^ui: shown screen=prefs:keyboard page=1/1 overlay=none refresh=fast n=6 
 0:WAIT:^ui: settings saved bytes=53 ok=1

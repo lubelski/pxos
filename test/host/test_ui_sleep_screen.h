@@ -1,4 +1,4 @@
-// The sleep screen's choice (Preferences > Display > Sleep screen,
+// The sleep screen's choice (Preferences > Screen > Sleep screen,
 // app_sleep_screen.cpp, docs/power.md#the-sleep-screen): Text as it always
 // was; Pictures, WxOS's sleep pictures, a different one each sleep; Book
 // cover, the cover of the book last open in the Reader, made before the
@@ -49,14 +49,14 @@ std::vector<uint8_t> pictureAlonePixels(const picture::SleepPicture& p) {
   return sc.px;
 }
 
-// The sleep screen's choice set in Preferences > Display: its line's picker,
+// The sleep screen's choice set in Preferences > Screen: its row's picker,
 // then the choice's row.
 template <class R>
 void chooseSleepScreen(R& r, SleepScreen choice) {
   r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
   r.after();
-  CHECK(r.panel("Display") == Refresh::Fast);
-  const Point p = r.app.tapPoint(r.app.prefsControlAt(kEdgeCount + 1));
+  CHECK(r.panel("Screen") == Refresh::Fast);
+  const Point p = r.app.tapPoint(r.app.prefsControlAt(2));
   CHECK(r.tap(p.x, p.y) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=sleep_screen control=0"));
   const Rect item = onScreen(r.app, r.app.popupItemRect(static_cast<int>(choice)));
@@ -105,16 +105,16 @@ void test_sleep_screen_setting() {
 }
 
 void test_sleep_screen_pictures() {
-  // Chosen in Preferences > Display, on its own line under Appearance.
+  // Chosen in Preferences > Screen, under Appearance.
   {
     Rig r;
     chooseSleepScreen(r, SleepScreen::Pictures);
     CHECK(logged("ui: sleep_screen choice=pictures why=preferences") && r.app.takeSettingsChanged());
-    CHECK(r.at("screen=prefs:display page=1/1 overlay=none"));
-    renderBoth(r.app, r.t, "prefs-display-sleep-screen");
-    const Point p = r.app.tapPoint(r.app.prefsControlAt(kEdgeCount + 1));
+    CHECK(r.at("screen=prefs:screen page=1/"));
+    renderBoth(r.app, r.t, "prefs-screen-sleep-screen");
+    const Point p = r.app.tapPoint(r.app.prefsControlAt(2));
     r.tap(p.x, p.y);
-    renderBoth(r.app, r.t, "prefs-display-sleep-screen-popup");
+    renderBoth(r.app, r.t, "prefs-screen-sleep-screen-popup");
   }
   // Pictures: one of the six, the whole panel, never the same twice running.
   Settings s = testDefaults();

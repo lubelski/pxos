@@ -1,6 +1,6 @@
 // The black border along the panel's four edges (docs/display.md, "The
 // black border"): each edge Off, 4, 8 or 12 px wide (Settings::border),
-// set in PxOS's Preferences > Display and in WxOS's device menu. Both
+// set in PxOS's Preferences > Screen and in WxOS's device menu. Both
 // shells lay their screens out inside it, so nothing is drawn under it,
 // and draw it last. Shared by PxOS's chrome (chrome.h) and WxOS's shell
 // (src/wx/), which does not include chrome.h. Pure C++.

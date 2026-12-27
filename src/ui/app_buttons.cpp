@@ -5,9 +5,9 @@
 //
 // A hold of the home button opens the floating bar over the screen's foot;
 // a tap on a slot runs its action, and a tap anywhere else, or another
-// hold, closes it. Preferences > Buttons sets the side buttons, each drawn
+// hold, closes it. Preferences > Keyboard and Buttons > Side Buttons sets the side buttons, each drawn
 // as its action's icon on a tile, and says what the home button does,
-// which is set nowhere. Preferences > Floating Bar sets the bar's slot
+// which is set nowhere. Preferences > Screen > Floating Bar sets the bar's slot
 // count and each slot's action, on the bar itself as it opens. A tap on a
 // control opens its action list (icons and names).
 
@@ -29,7 +29,7 @@ constexpr int kPushPad = 12;
 // A side button's tile is 64 x 48 at the left of its row.
 constexpr int kRowTileW = 64, kRowTileH = 48;
 constexpr int kLeft = 16, kWidth = 448;  // the form's left edge and width
-// The Floating Bar panel's line under the bar: how it opens, since nothing
+// The Floating Bar page's line under the bar: how it opens, since nothing
 // else on the screen says so.
 constexpr const char* kFloatingBarCaption = "Hold the home button to open it.";
 
@@ -109,7 +109,7 @@ void App::drawFloatingBar(Surface& s) const {
                         readerFullScreen() && readerDarkPage(), more, n);
 }
 
-// --- Preferences > Buttons ------------------------------------------------------
+// --- Preferences > Keyboard and Buttons > Side Buttons ------------------------------------------------------
 
 App::ButtonsLayout App::buttonsLayout() const {
   const LineLayout l = layout();
@@ -179,7 +179,7 @@ Refresh App::tapButtonsPanel(int x, int y) {
   return Refresh::None;
 }
 
-// --- Preferences > Floating Bar -------------------------------------------------
+// --- Preferences > Screen > Floating Bar -------------------------------------------------
 
 App::FloatingBarLayout App::floatingBarLayout() const {
   const LineLayout l = layout();

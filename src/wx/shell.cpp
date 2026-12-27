@@ -1359,7 +1359,7 @@ bool Shell::chooseDevice(int layer, int kind, int row) {
   }
   if (kind == kBrightnessLayer || kind == kWarmthLayer) {
     // A step: the menu closes, as any choice does, and the light takes it
-    // at once, turned on if it was off, as PxOS's Light panel does.
+    // at once, turned on if it was off, as PxOS's Frontlight rows (Preferences > Screen) does.
     Light l = light_;
     (kind == kWarmthLayer ? l.warmth : l.brightness) = static_cast<uint8_t>(row);
     l.on = true;

@@ -11,7 +11,12 @@ namespace ui {
 // How many screen numbers and Preferences panels the App has used: what a
 // sleep record may hold. app.h checks both against its enums as it compiles.
 constexpr int kResumeScreens = 24;     // 0 to 23, the retired 4 among them
-constexpr int kResumePrefsPanels = 9;  // 0 to 8
+// Preferences' panels: 0 to 8 the nine panels there were until 2026-12-27
+// (General, Buttons, Text, Storage, Keyboard, Light, Wi-Fi, Display,
+// Floating Bar), read as the panel that holds what each held; from 9, the
+// panels and pages since, by App::PrefsPanel plus 9.
+constexpr int kResumeOldPrefsPanels = 9;
+constexpr int kResumePrefsPanels = kResumeOldPrefsPanels + 11;  // 0 to 19
 // A card app's screens among them.
 constexpr int kResumeCardFirst = 17, kResumeCardLast = 21;
 
@@ -30,7 +35,7 @@ struct ResumeState {
   uint8_t screen = 0;
   uint8_t launcherPage = 0;
   uint8_t memosPage = 0;
-  uint8_t prefsPanel = 0;  // General, Buttons, Text, Storage, Keyboard, Light, Wi-Fi, Display
+  uint8_t prefsPanel = 0;  // App::storedPrefsPanel(): the panel's number plus 9, or an older 0 to 8
   // Preferences showed its index, prefsPanel being the panel last open. A
   // record from before the index has none, and restores the panel.
   bool prefsIndex = false;

@@ -1,7 +1,7 @@
 # Steps for scripts/device.py (docs/developer-mode.md): a Sync with the Mac
 # the device keeps, and screenshots before and after. Upright, Sync's
 # button is at 240,128 on the screen as held. Run with the device on its
-# cable and Preferences > General > Developer mode on:
+# cable and Preferences > Developer > Developer mode on:
 #   .pio-core/penv/bin/python scripts/device.py --out ~/pxos-shots --steps docs/developer-mode-sync.txt
 open Sync
 settle

@@ -1,4 +1,4 @@
-# Turned right edge up from Preferences > General > Orientation, then the
+# Turned right edge up from Preferences > Screen > Orientation, then the
 # launcher and the bar turned. TAP takes portrait pixels, as the touch
 # controller reports them: a point (x, y) on the turned screen is portrait
 # (479 - y, x). SHOT saves the screen as the reader holds it, 800 x 480.
@@ -7,20 +7,20 @@
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:159,370
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
-# The index: General.
-200:TAP:300,111
-0:WAIT:^ui: prefs panel=general from=index
-0:WAIT:^ui: shown screen=prefs:general .*n=4 
-# Orientation, the fourth row (top 330): its list opens with Upright over
-# it, from 309. Right edge up is at 375 to 435.
-200:TAP:230,482
+# The first screen: Screen.
+200:TAP:200,275
+0:WAIT:^ui: prefs panel=screen from=index
+0:WAIT:^ui: shown screen=prefs:screen .*n=4 
+# Orientation, under Appearance: its list opens with Upright over its box,
+# and Right edge up is the row below.
+200:TAP:230,250
 0:WAIT:^ui: popup open kind=orientation control=0
-700:TAP:154,541
+700:TAP:154,309
 0:WAIT:^ui: popup choose="Right edge up"
 0:WAIT:^ui: orientation=right_edge_up why=preferences
-0:WAIT:^ui: shown screen=prefs:general page=1/2 overlay=none held=right_edge_up refresh=full n=6 
+0:WAIT:^ui: shown screen=prefs:screen page=1/[0-9] overlay=none held=right_edge_up refresh=full n=6 
 0:WAIT:^ui: settings saved bytes=53 ok=1
-0:SHOT:turned-prefs-general.png
+0:SHOT:turned-prefs-screen.png
 # The bottom button goes home: the launcher, 6 x 3.
 1700:HOME
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none held=right_edge_up refresh=full n=7 

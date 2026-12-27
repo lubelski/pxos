@@ -1,35 +1,37 @@
-# Preferences > Light, from the index's Device section. Light On lights both
-# strings at the middle steps, Brightness 5 the brightest, Warmth Warmest
-# the warm string alone, each at once. sim_test.sh counts the model's
-# light lines. Run by x4sim and x4sim-gray.
+# Preferences > Screen's Frontlight section, on the panel's second page.
+# Light On lights both strings at the middle steps, Brightness 5 the
+# brightest, Warmth Warmest the warm string alone, each at once.
+# sim_test.sh counts the model's light lines. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: light on=0 brightness=3 warmth=3 cool_duty=0 warm_duty=0 full=1023 permille=0 ok=1 why=boot$
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:159,370
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
-200:TAP:80,159
-0:WAIT:^ui: prefs panel=light from=index
-0:WAIT:^ui: shown screen=prefs:light page=1/1 overlay=none 
-0:SHOT:prefs-light.png
+200:TAP:200,275
+0:WAIT:^ui: prefs panel=screen from=index
+0:WAIT:^ui: shown screen=prefs:screen page=1/2 overlay=none 
+700:KEY:RIGHT
+0:WAIT:^ui: shown screen=prefs:screen page=2/2 overlay=none 
+0:SHOT:prefs-screen-frontlight.png
 # Light's toggle: Yes.
-700:TAP:400,88
+700:TAP:418,305
 0:WAIT:^ui: toggle name=light on=1
 0:WAIT:^ui: light set on=1 brightness=3 warmth=Neutral why=preferences$
-0:WAIT:^ui: shown screen=prefs:light .*overlay=none 
+0:WAIT:^ui: shown screen=prefs:screen .*overlay=none 
 0:WAIT:^ui: light on=1 brightness=3 warmth=3 cool_duty=184 warm_duty=184 full=1023 permille=360 ok=1 why=change$
 # Brightness: "3" over the row, "5" two rows below it.
-700:TAP:230,197
+700:TAP:230,414
 0:WAIT:^ui: popup open kind=light_brightness control=0
 0:WAIT:^ui: shown .*overlay=popup 
-700:TAP:88,316
-0:WAIT:^ui: shown screen=prefs:light .*overlay=none 
+700:TAP:88,533
+0:WAIT:^ui: shown screen=prefs:screen .*overlay=none 
 0:WAIT:^ui: light on=1 brightness=5 warmth=3 cool_duty=511 warm_duty=512 full=1023 permille=1000 ok=1 why=change$
 # Warmth: Neutral over the row, Warmest two rows below it.
-700:TAP:230,312
+700:TAP:230,529
 0:WAIT:^ui: popup open kind=light_warmth control=0
 0:WAIT:^ui: shown .*overlay=popup 
-700:TAP:101,431
-0:WAIT:^ui: shown screen=prefs:light .*overlay=none 
+700:TAP:101,648
+0:WAIT:^ui: shown screen=prefs:screen .*overlay=none 
 0:WAIT:^ui: settings saved bytes=53 ok=1
 0:WAIT:^ui: light on=1 brightness=5 warmth=5 cool_duty=0 warm_duty=1023 full=1023 permille=1000 ok=1 why=change$
-0:SHOT:prefs-light-on.png
+0:SHOT:prefs-screen-light-on.png
 0:QUIT

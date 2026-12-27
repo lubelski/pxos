@@ -158,12 +158,13 @@ constexpr int kAppPrefsCompactFirstRow = 72, kAppPrefsCompactPitch = 46;
 
 // The Delete and Restart alerts (kConfirm): app_layout.h.
 
-// Preferences. Every panel but Buttons is a stacked form laid out by
-// App::formTop() and the sizes beside it (docs/layout.md, "Preferences'
-// form"): each label over its control, both from the left margin, each
-// size Classic's scaled by the line; a group (the Display panel's Black
-// border) has a heading with a 2 px rule under it, as the Buttons panel's
-// groups do. kFormRowGap is the room after a stacked row's box and
+// Preferences. Every panel but Wi-Fi, Storage and the Side Buttons and
+// Floating Bar pages is a form (App::prefsForm(), app_preferences.cpp) laid
+// out by App::formTop() and the sizes beside it (docs/layout.md,
+// "Preferences' form"): each label over its control, both from the left
+// margin, each size Classic's scaled by the line; a section (Screen's
+// Appearance, Frontlight, Layout) has a heading with a 2 px rule under it,
+// as the Side Buttons page's groups do. kFormRowGap is the room after a stacked row's box and
 // kFormLineH a one-line row's height, Classic's: 14 and 52 until the owner
 // asked, 2026-12-09, for "more space between form nodes". They are as large
 // as they can be with General still one page upright at Classic's line.
@@ -172,17 +173,9 @@ constexpr const char* kDeveloperModeLabel = "Dev Mode";
 constexpr const char* kLightLabel = "Light";
 // General's clock, beside Set Time's field: off is the 12-hour clock.
 constexpr const char* kClockWords[2] = {"12-hr", "24-hr"};
-constexpr const char* kLightRowLabels[2] = {"Brightness:", "Warmth:"};
-constexpr const char* kBorderHeading = "Black border";
 // Display's Appearance: off is Light.
 constexpr const char* kAppearanceLabel = "Appearance";
-// Display's Sleep screen: what the panel shows while the device sleeps. No
-// colon, as Appearance's line has none.
-constexpr const char* kSleepScreenLabel = "Sleep screen";
 constexpr const char* kAppearanceWords[2] = {"Light", "Dark"};
-constexpr const char* kBorderRowLabels[kEdgeCount] = {"Top:", "Bottom:", "Left:", "Right:"};
-const char* borderValue(const Border& b, int e) { return kBorderWidthNames[std::max(0, borderChoice(b.px[e]))]; }
-constexpr const char* kLowercaseLabel = "Show lowercase letters:";
 constexpr const char* kWifiLabel = "Wi-Fi";
 // How far left of a toggle its first word's target reaches.
 constexpr int kToggleSlack = 16;
@@ -267,22 +260,26 @@ constexpr chrome::Menu kTasksMenusNoTask[] = {{"Record", kTasksRecordNoTask, 2},
 constexpr chrome::Menu kNoteMenus[] = {{"Record", kNoteRecord, 2}, {"Options", kMemosOptions, 2}};
 constexpr const char* kTaskPriorityNames[kTaskPriorities] = {"1", "2", "3", "4", "5"};
 constexpr const char* kTaskDueNames[5] = {"Today", "Tomorrow", "One week later", "No date", "Choose date…"};
-// Preferences' index (prefs_index.h): its sections, and each panel by its
-// number (App::PrefsPanel, which the sleep record stores) with its
-// section. The index and the panel picker list them section by section,
-// alphabetical in each: Device (Display, General, Light, Storage, Wi-Fi),
-// then Personal (Buttons, Keyboard, Text). Device is the device itself,
-// Personal how it is used, as Palm grouped its own; Display, the screen's
-// black border, sits with Light, the screen's other panel.
-constexpr const char* kPrefsSections[] = {"Device", "Personal"};
+// Preferences' first screen (prefs_index.h): its groups, and each panel by
+// its number (App::PrefsPanel) with its group, in the order the first
+// screen and the panel picker list them: Connection (Wi-Fi), Display and
+// input (Screen, Text, Keyboard and Buttons), System (Date and Time, Power,
+// Storage, Developer). The owner approved the eight and asked for them
+// grouped (2026-12-27: "this needs grouping and/or nav into the larger
+// pages with sets of options"); the groups' names are the session's.
+constexpr const char* kPrefsSections[] = {"Connection", "Display and input", "System"};
 constexpr PrefsEntry kPrefsEntries[] = {
-    {"General", 0, 0}, {"Buttons", 1, 1}, {"Text", 1, 2}, {"Storage", 0, 3}, {"Keyboard", 1, 4}, {"Light", 0, 5},
-    {"Wi-Fi", 0, 6}, {"Display", 0, 7}, {"Floating Bar", 1, 8},
+    {"Wi-Fi", 0, 0}, {"Screen", 1, 1}, {"Text", 1, 2}, {"Keyboard and Buttons", 1, 3},
+    {"Date and Time", 2, 4}, {"Power", 2, 5}, {"Storage", 2, 6}, {"Developer", 2, 7},
 };
-constexpr PrefsCatalog kPrefsCatalog = {kPrefsSections, 2, kPrefsEntries, 9};
-// The log's names for the panels, by number.
-constexpr const char* kPrefsPanelLogNames[] = {"general", "buttons", "text",  "storage",     "keyboard",
-                                               "light",   "wifi",    "display", "floating_bar"};
+constexpr PrefsCatalog kPrefsCatalog = {kPrefsSections, 3, kPrefsEntries, 8};
+// The pages a panel opens, by number from Buttons: their titles.
+constexpr const char* kPrefsPageNames[] = {"Side Buttons", "Floating Bar", "Black Border"};
+// The log's names for the panels and pages, by number.
+constexpr const char* kPrefsPanelLogNames[] = {"wifi",    "screen",    "text",        "keyboard",
+                                               "date_time", "power",   "storage",     "developer",
+                                               "buttons", "floating_bar", "black_border"};
+static_assert(sizeof(kPrefsPanelLogNames) / sizeof(kPrefsPanelLogNames[0]) == 11);
 // Preferences, Restore's list, Timer and Drive have only About. None has
 // preferences of its own, so no Preferences item: one would open somewhere unexpected (design axiom 1).
 // The launcher's Options > Preferences opens the Preferences app.
@@ -341,7 +338,7 @@ constexpr chrome::Menu kEventNoteMenus[] = {{"Record", kEventNoteRecord, 2}, {"O
 constexpr const char* kYesNo[] = {"Yes", "No"};
 constexpr const char* kAutoSleepNames[kAutoSleepChoiceCount] = {"1 minute", "2 minutes", "5 minutes",
                                                                 "10 minutes", "Never"};
-// The action lists' names (Preferences > Buttons and Floating Bar), in
+// The action lists' names (Preferences > Keyboard and Buttons > Side Buttons and Floating Bar), in
 // each list's order, as controlActionName() names them for that kind of
 // control.
 struct ActionListNames {
@@ -357,7 +354,7 @@ const ActionListNames& actionListNames() {
   }();
   return names;
 }
-// The Light panel's choices.
+// The Frontlight rows' choices (Preferences > Screen).
 constexpr const char* kLightBrightnessNames[kLightSteps] = {"1", "2", "3", "4", "5"};
 constexpr const char* kLightWarmthNames[kLightSteps] = {"Coolest", "Cool", "Neutral", "Warm", "Warmest"};
 constexpr const char* kOrientationNames[kOrientationCount] = {orientationName(Orientation::Upright),
@@ -708,15 +705,63 @@ void App::setPrefsCatalog(const PrefsCatalog& c) {
 }
 
 const char* App::prefsPanelName(PrefsPanel p) const {
+  const int n = static_cast<int>(p);
+  if (n >= kPrefsTopPanels) return kPrefsPageNames[std::min(n - kPrefsTopPanels, 2)];
   for (int i = 0; i < prefsCatalog_->count; ++i)
-    if (prefsCatalog_->entries[i].panel == static_cast<int>(p)) return prefsCatalog_->entries[i].name;
-  return kPrefsEntries[static_cast<int>(p)].name;
+    if (prefsCatalog_->entries[i].panel == n) return prefsCatalog_->entries[i].name;
+  return kPrefsEntries[n].name;
+}
+
+App::PrefsPanel App::prefsParent(PrefsPanel p) {
+  switch (p) {
+    case PrefsPanel::Buttons: return PrefsPanel::Keyboard;
+    case PrefsPanel::FloatingBar:
+    case PrefsPanel::BlackBorder: return PrefsPanel::Screen;
+    default: return p;
+  }
+}
+
+App::PrefsPanel App::prefsPanelFromStored(uint32_t n) {
+  // The nine panels before the eight, by their numbers: each to the panel
+  // that holds what it held. General's clock went to Date and Time (its
+  // auto-sleep to Power, its orientation to Screen, Dev Mode to Developer).
+  static constexpr PrefsPanel kOld[kResumeOldPrefsPanels] = {
+      PrefsPanel::DateTime, PrefsPanel::Buttons, PrefsPanel::Text,   PrefsPanel::Storage,     PrefsPanel::Keyboard,
+      PrefsPanel::Screen,   PrefsPanel::Wifi,    PrefsPanel::Screen, PrefsPanel::FloatingBar,
+  };
+  if (n < static_cast<uint32_t>(kResumeOldPrefsPanels)) return kOld[n];
+  if (n < static_cast<uint32_t>(kResumePrefsPanels)) return static_cast<PrefsPanel>(n - kResumeOldPrefsPanels);
+  return PrefsPanel::Wifi;
+}
+
+std::string App::prefsPanelValue(PrefsPanel p) const {
+  switch (p) {
+    case PrefsPanel::Wifi: {
+      // On or off, or Joined: never the network's name.
+      if (!wifiOn()) return "Off";
+      const WifiState& st = wifi_->state();
+      return st.joined == WifiState::Joined::Ok && st.joinedName == wifi_->network() ? "Joined" : "On";
+    }
+    case PrefsPanel::Screen: return appearanceName(settings_.appearance);
+    case PrefsPanel::Text: return fontFamilyName(settings_.fontFamily);
+    case PrefsPanel::Keyboard: return keyboardLayoutName(settings_.keyboardLayout);
+    case PrefsPanel::DateTime:
+      if (!clockKnown_) return "Not set";
+      return settings_.timeFormat == TimeFormat::TwentyFourHour ? "24-hour" : "12-hour";
+    case PrefsPanel::Power: return prefsRowValue(PrefsRow::AutoSleep);
+    case PrefsPanel::Storage: return cardStateName();
+    case PrefsPanel::Developer: return prefsRowValue(PrefsRow::DeveloperMode);
+    case PrefsPanel::Buttons: return prefsRowValue(PrefsRow::SideButtons);
+    case PrefsPanel::FloatingBar: return prefsRowValue(PrefsRow::FloatingBar);
+    case PrefsPanel::BlackBorder: return prefsRowValue(PrefsRow::BlackBorder);
+    case PrefsPanel::Count: break;
+  }
+  return "";
 }
 
 PrefsIndexLayout App::prefsIndexLayout() const {
-  // Two names to a line upright, three turned, beside the strip too.
-  return layoutPrefsIndex(*prefsCatalog_, area().w, turned(orientation()) ? 3 : 2, layout().titleH(), contentBottom(),
-                          layout());
+  // One row a panel, across the area, under the search field.
+  return layoutPrefsIndex(prefsListCatalog(), area().w, prefsSearchBottom(), contentBottom(), layout());
 }
 
 int App::prefsIndexFirstLine() const {
@@ -743,14 +788,35 @@ Refresh App::openPrefsPanel(int panel, const char* from) {
   prefsPanel_ = static_cast<PrefsPanel>(panel);
   prefsIndex_ = false;
   prefsPage_ = 0;
+  prefsMark_ = -1;
   log("ui: prefs panel=%s from=%s", kPrefsPanelLogNames[panel], from);
   return Refresh::Fast;
 }
 
 Refresh App::prefsDone() {
-  prefsIndex_ = true;
-  prefsPage_ = 0;
   log("ui: prefs done panel=%s", kPrefsPanelLogNames[static_cast<int>(prefsPanel_)]);
+  const PrefsPanel parent = prefsParent(prefsPanel_);
+  prefsMark_ = -1;
+  if (parent == prefsPanel_) {
+    // To the first screen, or the search's results while it holds text.
+    prefsIndex_ = true;
+    prefsPage_ = 0;
+    return Refresh::Fast;
+  }
+  // From a page to its panel, on the page of the panel that shows the row
+  // it opened from, so the panel is where it was left.
+  const PrefsRow from = prefsPanel_ == PrefsPanel::Buttons       ? PrefsRow::SideButtons
+                        : prefsPanel_ == PrefsPanel::FloatingBar ? PrefsRow::FloatingBar
+                                                                 : PrefsRow::BlackBorder;
+  prefsPanel_ = parent;
+  prefsPage_ = 0;
+  const int top = formTopOf(from);
+  const int pages = prefsPages();
+  for (int p = 0; p < pages && top >= 0; ++p) {
+    prefsPage_ = p;
+    const Rect r = formRowBox(from, top);
+    if (r.y - prefsShift() >= layout().titleH() && r.bottom() - prefsShift() <= prefsWindowBottom()) break;
+  }
   return Refresh::Fast;
 }
 
@@ -946,17 +1012,20 @@ void App::formValueRow(Surface& s, int top, const char* label, const char* value
 App::ToggleRow App::toggleRow(Toggle t) const {
   ToggleRow r{};
   switch (t) {
-    case Toggle::DeveloperMode: r.top = generalTop(5), r.label = kDeveloperModeLabel; break;
-    case Toggle::Light: r.top = lightTop(0), r.label = kLightLabel; break;
+    case Toggle::DeveloperMode: r.top = formTopOf(PrefsRow::DeveloperMode), r.label = kDeveloperModeLabel; break;
+    case Toggle::Light: r.top = formTopOf(PrefsRow::Light), r.label = kLightLabel; break;
     case Toggle::Wifi: r.top = formBlockTop(), r.label = kWifiLabel; break;
-    case Toggle::Appearance: r.top = formBlockTop(), r.label = kAppearanceLabel, r.words = kAppearanceWords; break;
+    case Toggle::Appearance:
+      r.top = formTopOf(PrefsRow::Appearance), r.label = kAppearanceLabel, r.words = kAppearanceWords;
+      break;
     case Toggle::Clock: {
       // Beside Set Time's field, in its height, its right edge the
       // field's would have; tapped from just short of it to the area's
       // right, as the other toggles' words are.
-      const Rect box = formBox(generalTop(0));
+      const int top = formBoxTop(formTopOf(PrefsRow::SetTime));
+      const Rect box = formBox(top);
       const Size c = chrome::toggleSize(layout(), kClockWords);
-      r.top = generalTop(0), r.label = nullptr, r.words = kClockWords;
+      r.top = top, r.label = nullptr, r.words = kClockWords;
       r.control = {box.right() - c.w, box.y + (box.h - c.h) / 2, c.w, c.h};
       const int from = r.control.x - kToggleSlack;
       r.band = {from, box.y, formW() - from, box.h};
@@ -993,54 +1062,18 @@ void App::drawToggle(Surface& s, Toggle t) const {
   if (r.label) s.text(fonts::kBold, formControlX(), r.top, r.label, kBlack);
   chrome::toggle(s, r.control, toggleOn(t) ? 1 : 0, r.words);
 }
-// Display: Appearance's line, then the Black border group, its heading and
-// a row for each edge.
-int App::sleepScreenTop() const { return formBlockTop(0, 1); }
-// A picker on its label's line, as Appearance's toggle is on its own: the
-// toggle's left edge, or further left for the widest choice, to the
-// form's right.
-Rect App::sleepScreenBox() const {
-  const LineLayout l = layout();
-  const int top = sleepScreenTop();
-  int widest = 0;
-  for (const char* n : kSleepScreenNames) widest = std::max(widest, Surface::textWidth(fonts::kStandard, n));
-  const int right = formBox(top).right();
-  const int x = std::min(toggleRow(Toggle::Appearance).control.x, right - (16 + widest + 16 + l.px(16) + 16));
-  return chrome::fieldRect(x, top, right - x, l);
-}
-int App::borderRowTop(int e) const { return formBoxTop(formBlockTop(e, 2)) + formHeadingH(); }
 // A row's label, on its own line above the row's box.
 void App::formRowLabel(Surface& s, int top, const char* label) const {
   if (!*label) return;
   s.text(fonts::kBold, layout().px(16), formBox(top).y - layout().px(4) - fonts::kBold.lineHeight, label, kBlack);
 }
 Rect App::prefsControlAt(int i) const {
-  if (screen_ != Screen::Prefs || prefsIndex_) return {};
+  if (screen_ != Screen::Prefs || prefsIndex_ || i < 0) return {};
   Rect r{};
+  Rect form[16];
+  const int n = formControls(form, 16);
+  if (i < n) r = form[i];
   switch (prefsPanel_) {
-    case PrefsPanel::Count:
-      break;
-    case PrefsPanel::General: {
-      if (i >= 0 && i < 4) r = i == 0 ? setTimeBox() : formBox(generalTop(i));
-      if (i == 4) r = toggleRow(Toggle::DeveloperMode).band;
-      if (i == 5) r = toggleRow(Toggle::Clock).band;
-      break;
-    }
-    case PrefsPanel::Text:
-      if (i >= 0 && i < kTextOptionCount) r = formBox(formTop(i));
-      break;
-    case PrefsPanel::Light:
-      if (i == 0) r = toggleRow(Toggle::Light).band;
-      if (i == 1 || i == 2) r = formBox(lightTop(i));
-      break;
-    case PrefsPanel::Keyboard:
-      if (i >= 0 && i < 2) r = formBox(formTop(i));
-      break;
-    case PrefsPanel::Display:
-      if (i >= 0 && i < kEdgeCount) r = formBox(borderRowTop(i));
-      if (i == kEdgeCount) r = toggleRow(Toggle::Appearance).band;
-      if (i == kEdgeCount + 1) r = sleepScreenBox();
-      break;
     case PrefsPanel::Storage:
       if (i == 0 || i == 1) r = storageButton(i);
       if (i >= 2 && i < 5) r = storeButton(i - 2);
@@ -1050,8 +1083,7 @@ Rect App::prefsControlAt(int i) const {
       if (i >= 1 && i < 4) r = wifiButton(i - 1);
       if (i >= 4 && wifiOn() && i - 4 < static_cast<int>(wifi_->state().networks.size())) r = wifiRow(i - 4);
       break;
-    case PrefsPanel::Buttons:
-    case PrefsPanel::FloatingBar:
+    default:
       break;
   }
   if (r.w == 0) return r;
@@ -1061,11 +1093,14 @@ Rect App::prefsControlAt(int i) const {
 // The open panel's toggle when its control `i` is one.
 bool App::prefsToggle(int i, ToggleRow& row) const {
   if (screen_ != Screen::Prefs || prefsIndex_) return false;
-  if (prefsPanel_ == PrefsPanel::General && i == 4) return row = toggleRow(Toggle::DeveloperMode), true;
-  if (prefsPanel_ == PrefsPanel::General && i == 5) return row = toggleRow(Toggle::Clock), true;
-  if (prefsPanel_ == PrefsPanel::Light && i == 0) return row = toggleRow(Toggle::Light), true;
   if (prefsPanel_ == PrefsPanel::Wifi && i == 0) return row = toggleRow(Toggle::Wifi), true;
-  if (prefsPanel_ == PrefsPanel::Display && i == kEdgeCount) return row = toggleRow(Toggle::Appearance), true;
+  Rect form[16];
+  const int n = formControls(form, 16);
+  if (i < 0 || i >= n) return false;
+  for (Toggle t : {Toggle::DeveloperMode, Toggle::Light, Toggle::Clock, Toggle::Appearance}) {
+    const ToggleRow tr = toggleRow(t);
+    if (tr.top >= 0 && tr.band.x == form[i].x && tr.band.y == form[i].y && tr.band.w == form[i].w) return row = tr, true;
+  }
   return false;
 }
 Rect App::prefsToggleWordAt(int i, int w) const {
@@ -1088,20 +1123,12 @@ Rect App::formBox(int top) const {
                            layout());
 }
 
-// General's rows: Set Time, Set Date, Auto-sleep, Orientation (stacked),
-// Battery (a value's line), Dev Mode (a toggle's line). The clock's toggle
-// shares Set Time's row.
-int App::generalTop(int row) const {
-  if (row < 4) return formTop(row);
-  return formBlockTop(4, row - 4);
-}
+// Date and Time's Set Time: the clock's toggle shares its row.
 Rect App::setTimeBox() const {
-  const Rect box = formBox(generalTop(0));
+  const Rect box = formBox(formBoxTop(formTopOf(PrefsRow::SetTime)));
   const int right = toggleRow(Toggle::Clock).band.x - std::max(0, layout().px(16) - kToggleSlack);
   return {box.x, box.y, right - box.x, box.h};
 }
-// The Light panel's: Light (a toggle's line), Brightness, Warmth.
-int App::lightTop(int row) const { return row == 0 ? formBlockTop() : formBoxTop(formBlockTop(row - 1, 1)); }
 
 // Storage: values' lines. The card's seven (Write and Read kept for, so
 // Test card does not move when a test ends), Test card and Eject on the
@@ -1321,7 +1348,7 @@ Refresh App::toggleLight(const char* why, uint32_t nowMs) {
   settings_.lightOn = !settings_.lightOn;
   settingsChanged_ = true;
   logLight(why);
-  if (asleep_ || !onPanel(PrefsPanel::Light) || overlay_ != Overlay::None) return Refresh::None;
+  if (asleep_ || !onPanel(PrefsPanel::Screen) || overlay_ != Overlay::None) return Refresh::None;
   return noteRefresh(Refresh::Fast);
 }
 
@@ -1336,7 +1363,7 @@ Refresh App::setBattery(int percent, bool charging) {
   if (waited != Refresh::None) return noteRefresh(waited);
   if (overlay_ != Overlay::None || pressedCell_ >= 0) return Refresh::None;
   const bool shown = (screen_ == Screen::Launcher && iconChanged) ||
-                     (onPanel(PrefsPanel::General) && rowChanged);
+                     (onPanel(PrefsPanel::Power) && rowChanged);
   return shown ? noteRefresh(Refresh::Fast) : Refresh::None;
 }
 
@@ -1378,7 +1405,9 @@ void App::describe(char* out, size_t len) const {
       break;
     case Screen::Prefs:
       std::snprintf(screen, sizeof(screen), "prefs:%s",
-                    prefsIndex_ ? "index" : kPrefsPanelLogNames[static_cast<int>(prefsPanel_)]);
+                    !prefsIndex_                          ? kPrefsPanelLogNames[static_cast<int>(prefsPanel_)]
+                    : &prefsListCatalog() != prefsCatalog_ ? "search"
+                                                           : "index");
       break;
     case Screen::Snapshots:
       std::snprintf(screen, sizeof(screen), "restore");
@@ -1937,28 +1966,27 @@ int App::snapshotRowsPerPage() const { return std::max(1, (actionBarTop() - layo
 
 int App::prefsPanelBottom() const {
   switch (prefsPanel_) {
-    case PrefsPanel::Count:
-      break;
-    case PrefsPanel::General:
-      return toggleRow(Toggle::DeveloperMode).band.bottom();
-    case PrefsPanel::Keyboard:
-      return formBox(formTop(1)).bottom() + layout().px(8);
-    case PrefsPanel::Light:
-      return formBox(lightTop(2)).bottom() + layout().px(8);
-    case PrefsPanel::Display:
-      return formBox(borderRowTop(kEdgeCount - 1)).bottom() + layout().px(8);
     case PrefsPanel::Wifi:
       return wifiPanelBottom();
     case PrefsPanel::Storage:
       return storeRestartTop() + layout().tapH(56) + layout().px(8);
-    case PrefsPanel::Text:
-      return formBox(formTop(kTextOptionCount - 1)).bottom() + layout().px(8);
     case PrefsPanel::Buttons:
       return buttonsLayout().bottom;
     case PrefsPanel::FloatingBar:
       return floatingBarLayout().bottom;
+    default:
+      break;
   }
-  return 0;
+  // A form: its last row's box and 8 px, or its line's band.
+  int n = 0;
+  const FormLine* f = prefsForm(n);
+  if (n == 0) return 0;
+  const PrefsRow last = f[n - 1].row;
+  const int top = formTops()[static_cast<size_t>(n - 1)];
+  const Rect r = formRowBox(last, top);
+  const FormKind k = formKind(last);
+  return k == FormKind::Picker || k == FormKind::DateField || k == FormKind::TimeField ? r.bottom() + layout().px(8)
+                                                                                         : r.bottom();
 }
 
 // The Storage panel pages by its two parts, the card and the store, when
@@ -2473,9 +2501,10 @@ Refresh App::openApp(AppId id) {
       // Where it was left: the panel last open, or the index.
       screen_ = Screen::Prefs;
       prefsIndex_ = appPrefs_.get(prefsState_, kPrefsStateIndex) != 0;
-      prefsPanel_ = static_cast<PrefsPanel>(
-          std::min<uint32_t>(appPrefs_.get(prefsState_, kPrefsStatePanel), kPrefsPanelCount - 1));
+      prefsPanel_ = prefsPanelFromStored(appPrefs_.get(prefsState_, kPrefsStatePanel));
       prefsPage_ = 0;
+      prefsSearch_.clear();
+      prefsMark_ = -1;
       log("ui: app state load app=prefs panel=%s index=%d", kPrefsPanelLogNames[static_cast<int>(prefsPanel_)],
           prefsIndex_ ? 1 : 0);
       break;
@@ -2583,7 +2612,7 @@ void App::saveAppState(const char* why) {
       // Restore's list belongs to the Storage panel.
       const bool index = screen_ == Screen::Prefs && prefsIndex_;
       const PrefsPanel panel = screen_ == Screen::Snapshots ? PrefsPanel::Storage : prefsPanel_;
-      const uint32_t v[2] = {static_cast<uint32_t>(panel), index ? 1u : 0u};
+      const uint32_t v[2] = {storedPrefsPanel(panel), index ? 1u : 0u};
       const bool changed = setAppState(prefsState_, v);
       log("ui: app state save app=prefs panel=%s index=%d changed=%d why=%s",
           kPrefsPanelLogNames[static_cast<int>(panel)], index ? 1 : 0, changed ? 1 : 0, why);
@@ -2957,7 +2986,7 @@ int App::popupSelected() const {
       return static_cast<int>(browser().shown);
     case PopupKind::PrefsPanel:
       for (size_t i = 0; i < prefsPickerPanels_.size(); ++i)
-        if (prefsPickerPanels_[i] == static_cast<int>(prefsPanel_)) return static_cast<int>(i);
+        if (prefsPickerPanels_[i] == static_cast<int>(prefsParent(prefsPanel_))) return static_cast<int>(i);
       return 0;
     case PopupKind::RecordField: {
       const CardField& f = records()->fields.fields[static_cast<size_t>(popupControl_)];
@@ -3001,7 +3030,7 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
   // Its items laid out for the screen's line, the chosen one's text over
   // the picker's.
   const LineLayout l = layout();
-  // The Buttons panel's action list shows each action's icon on a tile
+  // The Side Buttons page's action list shows each action's icon on a tile
   // (kIconTileH tall) before its name, so its rows are at least that and
   // 4 px each side.
   const bool icons = kind == PopupKind::Button;
@@ -3222,7 +3251,7 @@ Refresh App::key(Key k, uint32_t nowMs) {
   // A picture's view: any key goes back to the page, and does nothing else.
   if (readerPicture_ >= 0) return noteRefresh(closeReaderPicture("key"));
   dropContent("key");
-  const Refresh was = dropScroll("key");
+  const Refresh was = moreRefresh(dropScroll("key"), dropPrefsMark());
   return noteRefresh(moreRefresh(was, keyAny(k)));
 }
 
@@ -3232,9 +3261,15 @@ Refresh App::tap(int x, int y, uint32_t nowMs) {
   // A picture's view: a tap anywhere goes back to the page.
   if (readerPicture_ >= 0) return noteRefresh(closeReaderPicture("tap"));
   dropContent("touch");  // the last one's lift was missed
-  const Refresh was = dropScroll("touch");
+  const Refresh was = moreRefresh(dropScroll("touch"), dropPrefsMark());
   const Point p = portraitToScreen(orientation(), x, y);
   return noteRefresh(moreRefresh(was, tapAny(p.x, p.y)));
+}
+
+Refresh App::dropPrefsMark() {
+  if (prefsMark_ < 0) return Refresh::None;
+  prefsMark_ = -1;
+  return screen_ == Screen::Prefs && !prefsIndex_ && overlay_ == Overlay::None ? Refresh::Fast : Refresh::None;
 }
 
 Refresh App::release(int x, int y, uint32_t heldMs, uint32_t nowMs) {
@@ -3378,8 +3413,14 @@ Refresh App::tapScreen(int x, int y) {
       return tapDatebook(x, y);
     case Screen::Prefs: {
       if (prefsIndex_) {
+        if (y < prefsSearchBottom()) return tapPrefsSearchField(x, y);
+        const PrefsCatalog& c = prefsListCatalog();
         const int e = prefsIndexLayout().entryAt(prefsPage_, x, y);
-        return e < 0 ? Refresh::None : openPrefsPanel(prefsCatalog_->entries[e].panel, "index");
+        if (e < 0) return Refresh::None;
+        // A search's result opens its setting; the first screen's row, its
+        // panel.
+        if (&c != prefsCatalog_) return openPrefsResult(c.entries[e].panel);
+        return openPrefsPanel(c.entries[e].panel, "index");
       }
       // Done and Default, under the panel's window.
       if (prefsDoneButton().contains(x, y)) return prefsDone();
@@ -3521,78 +3562,11 @@ Refresh App::tapMemos(int x, int y) {
 }
 
 Refresh App::tapPrefs(int x, int y) {
-  // A popup's anchor, from where the panel lays it out to where it is drawn.
-  const auto formAnchor = [this](int ax, int top) { return Rect{ax + prefsDx(), top - prefsShift(), 0, 0}; };
-  if (prefsPanel_ == PrefsPanel::General) {
-    const DateTime t = now(nowMs_);
-    if (toggleRow(Toggle::Clock).band.contains(x, y)) return tapToggle(Toggle::Clock, x);
-    const Rect timeField = setTimeBox();
-    const Rect dateField = formBox(generalTop(1));
-    // A clock that is not known is set whole: the time, then the date.
-    if (!clockKnown_ && (timeField.contains(x, y) || dateField.contains(x, y))) return askForClock("prefs");
-    if (timeField.contains(x, y)) {
-      editHour_ = t.hour;
-      editMinute_ = t.minute;
-      editField_ = 1;
-      overlay_ = Overlay::SetTime;
-      log("ui: dialog open name=set_time");
-      return Refresh::Fast;
-    }
-    if (dateField.contains(x, y)) {
-      editDay_ = t.day;
-      editMonth_ = t.month;
-      editYear_ = t.year;
-      editField_ = 0;
-      dueFor_ = DueFor::None;
-      overlay_ = Overlay::SetDate;
-      log("ui: dialog open name=set_date");
-      return Refresh::Fast;
-    }
-    if (formBox(generalTop(2)).contains(x, y))
-      return openPopup(PopupKind::AutoSleep, 0, formAnchor(formValueX(), generalTop(2)));
-    if (formBox(generalTop(3)).contains(x, y))
-      return openPopup(PopupKind::Orientation, 0, formAnchor(formValueX(), generalTop(3)));
-    if (toggleRow(Toggle::DeveloperMode).band.contains(x, y)) return tapToggle(Toggle::DeveloperMode, x);
-    return Refresh::None;
-  }
   if (prefsPanel_ == PrefsPanel::Storage) return tapStorage(x, y);
   if (prefsPanel_ == PrefsPanel::Wifi) return tapWifi(x, y);
-  if (prefsPanel_ == PrefsPanel::Light) {
-    if (toggleRow(Toggle::Light).band.contains(x, y)) return tapToggle(Toggle::Light, x);
-    const PopupKind kinds[2] = {PopupKind::LightBrightness, PopupKind::LightWarmth};
-    for (int row = 1; row < 3; ++row)
-      if (formBox(lightTop(row)).contains(x, y))
-        return openPopup(kinds[row - 1], 0, formAnchor(formValueX(), lightTop(row)));
-    return Refresh::None;
-  }
-  if (prefsPanel_ == PrefsPanel::Display) {
-    if (toggleRow(Toggle::Appearance).band.contains(x, y)) return tapToggle(Toggle::Appearance, x);
-    if (const Rect box = sleepScreenBox(); box.contains(x, y))
-      return openPopup(PopupKind::SleepScreen, 0, formAnchor(box.x + 16, sleepScreenTop()));
-    for (int e = 0; e < kEdgeCount; ++e) {
-      const int top = borderRowTop(e);
-      if (formBox(top).contains(x, y)) return openPopup(PopupKind::BlackBorder, e, formAnchor(formValueX(), top));
-    }
-    return Refresh::None;
-  }
-  if (prefsPanel_ == PrefsPanel::Keyboard) {
-    if (formBox(formTop(0)).contains(x, y))
-      return openPopup(PopupKind::KeyboardLayout, 0, formAnchor(formValueX(), formTop(0)));
-    if (formBox(formTop(1)).contains(x, y))
-      return openPopup(PopupKind::Lowercase, 0, formAnchor(formValueX(), formTop(1)));
-    return Refresh::None;
-  }
-  if (prefsPanel_ == PrefsPanel::Text) {
-    for (int o = 0; o < kTextOptionCount; ++o) {
-      const auto opt = static_cast<TextOption>(o);
-      (void)opt;
-      if (formBox(formTop(o)).contains(x, y))
-        return openPopup(PopupKind::TextOption, o, formAnchor(formValueX(), formTop(o)));
-    }
-    return Refresh::None;
-  }
   if (prefsPanel_ == PrefsPanel::FloatingBar) return tapFloatingBarPanel(x, y);
-  return tapButtonsPanel(x, y);
+  if (prefsPanel_ == PrefsPanel::Buttons) return tapButtonsPanel(x, y);
+  return tapForm(x, y);
 }
 
 // A toggle's row tapped at `x`: a word selects its state, and the one
@@ -4080,7 +4054,7 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
       break;
     case Screen::Prefs: {
       if (prefsIndex_) {
-        drawPrefsIndex(s, *prefsCatalog_, prefsIndexLayout(), prefsPage_);
+        drawPrefsFirstScreen(s);
         break;
       }
       // Shifted across to the area's middle, between the title row and the
@@ -4171,7 +4145,7 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     // (owner, 2026-12-08: "the upper right should be a dropdown picker to
     // allow switching between pref panes"); the tab keeps "Preferences"
     // (owner's direction, 2026-11-30). The index has none.
-    if (!prefsIndex_) chrome::titlePicker(s, prefsPanelName(prefsPanel_), sz, row);
+    if (!prefsIndex_) chrome::titlePicker(s, prefsTitleName().c_str(), sz, row);
   } else if (inNote()) {
     // The note's task, event or record, where Memos has its picker (design page
     // "Tasks", row 4; "Datebook", row 4), cut to fit beside the tab.
@@ -4352,88 +4326,40 @@ void App::drawMemos(Surface& s) const {
   chrome::actionButton(s, newButton(), "New");
 }
 
+void App::drawPrefsFirstScreen(Surface& s) const {
+  drawPrefsSearchField(s);
+  const PrefsCatalog& c = prefsListCatalog();
+  const PrefsIndexLayout l = prefsIndexLayout();
+  if (c.count == 0) {
+    // A search that finds nothing says so, under the field.
+    const LineLayout t = layout();
+    const Rect room = {0, prefsSearchBottom(), area().w, contentBottom() - prefsSearchBottom()};
+    chrome::emptyState(s, room, "No settings found", "Try another word.", t);
+    return;
+  }
+  // Each row's value: a panel's, or a result's setting's.
+  std::vector<std::string> values(static_cast<size_t>(c.count));
+  for (int i = 0; i < c.count; ++i)
+    values[static_cast<size_t>(i)] = &c == prefsCatalog_ ? prefsPanelValue(static_cast<PrefsPanel>(c.entries[i].panel))
+                                                         : prefsSpotValue(c.entries[i].panel);
+  if (&c == prefsCatalog_) prefsWifiShown_ = prefsPanelValue(PrefsPanel::Wifi);
+  drawPrefsIndex(s, c, l, std::min(prefsPage_, l.pages() - 1), values.data());
+}
+
 void App::drawPrefs(Surface& s, const DateTime& now) const {
-  if (prefsPanel_ == PrefsPanel::General) {
-    char buf[24];
-    if (clockKnown_) {
-      formatTime(now, timeFormat(), buf, sizeof(buf));
-    } else {
-      std::snprintf(buf, sizeof(buf), "Not set");
-    }
-    const LineLayout l = layout();
-    formRowLabel(s, generalTop(0), "Set Time:");
-    chrome::fieldRow(s, 0, generalTop(0), "", setTimeBox(), buf);
-    drawToggle(s, Toggle::Clock);
-    if (clockKnown_) formatDate(now, buf, sizeof(buf));
-    formRowLabel(s, generalTop(1), "Set Date:");
-    chrome::fieldRow(s, 0, generalTop(1), "", formBox(generalTop(1)), buf);
-    formatAutoSleep(settings_.autoSleepMinutes, buf, sizeof(buf));
-    formRowLabel(s, generalTop(2), "Auto-sleep:");
-    chrome::formPickerRow(s, generalTop(2), formBox(generalTop(2)), buf, l);
-    formRowLabel(s, generalTop(3), "Orientation:");
-    chrome::formPickerRow(s, generalTop(3), formBox(generalTop(3)), orientationName(orientation()), l);
-    formatBattery(batteryPercent_, batteryCharging_, buf, sizeof(buf));
-    formValueRow(s, generalTop(4), "Battery:", buf);
-    drawToggle(s, Toggle::DeveloperMode);
-    return;
+  switch (prefsPanel_) {
+    case PrefsPanel::Storage: drawStorage(s); break;
+    case PrefsPanel::Wifi: drawWifi(s); break;
+    case PrefsPanel::FloatingBar: drawFloatingBarPanel(s); break;
+    case PrefsPanel::Buttons: drawButtonsPanel(s); break;
+    default: drawForm(s, now); break;
   }
-  if (prefsPanel_ == PrefsPanel::Text) {
-    for (int o = 0; o < kTextOptionCount; ++o) {
-      const auto opt = static_cast<TextOption>(o);
-      formRowLabel(s, formTop(o), textOptionLabel(opt));
-      chrome::formPickerRow(s, formTop(o), formBox(formTop(o)),
-                              textOptionChoiceName(opt, textOptionValue(settings_, opt)), layout());
-    }
-    return;
+  // A setting a search result opened: outlined until the next touch, its
+  // row's size, place and type as they are (design axiom 3).
+  if (prefsMark_ >= 0) {
+    const Rect m = prefsSpotRect(prefsMark_);
+    if (m.w > 0) s.strokeRoundRect(m.x, m.y, m.w, m.h, Corners::all(6), 2, kBlack);
   }
-  if (prefsPanel_ == PrefsPanel::Keyboard) {
-    const LineLayout l = layout();
-    formRowLabel(s, formTop(0), "Layout:");
-    chrome::formPickerRow(s, formTop(0), formBox(formTop(0)),
-                            keyboardLayoutName(settings_.keyboardLayout), l);
-    formRowLabel(s, formTop(1), kLowercaseLabel);
-    chrome::formPickerRow(s, formTop(1), formBox(formTop(1)), kYesNo[settings_.showLowercase ? 0 : 1], l);
-    return;
-  }
-  if (prefsPanel_ == PrefsPanel::Storage) {
-    drawStorage(s);
-    return;
-  }
-  if (prefsPanel_ == PrefsPanel::Wifi) {
-    drawWifi(s);
-    return;
-  }
-  if (prefsPanel_ == PrefsPanel::Light) {
-    drawToggle(s, Toggle::Light);
-    const char* values[2] = {kLightBrightnessNames[settings_.lightBrightness], kLightWarmthNames[settings_.lightWarmth]};
-    for (int row = 1; row < 3; ++row) {
-      formRowLabel(s, lightTop(row), kLightRowLabels[row - 1]);
-      chrome::formPickerRow(s, lightTop(row), formBox(lightTop(row)), values[row - 1], layout());
-    }
-    return;
-  }
-  if (prefsPanel_ == PrefsPanel::Display) {
-    // A group's heading, as the Buttons panel's: Bold from the margin, a
-    // 2 px rule under it across the panel.
-    const LineLayout l = layout();
-    drawToggle(s, Toggle::Appearance);
-    s.text(fonts::kBold, formControlX(), sleepScreenTop(), kSleepScreenLabel, kBlack);
-    chrome::formPickerRow(s, sleepScreenTop(), sleepScreenBox(), sleepScreenName(settings_.sleepScreen), l);
-    const int headingTop = formBlockTop(0, 2);
-    s.text(fonts::kBold, l.px(16), headingTop, kBorderHeading, kBlack);
-    s.fill({l.px(16), headingTop + fonts::kBold.lineHeight + l.px(4), formW() - 2 * l.px(16), 2}, kBlack);
-    for (int e = 0; e < kEdgeCount; ++e) {
-      const int top = borderRowTop(e);
-      formRowLabel(s, top, kBorderRowLabels[e]);
-      chrome::formPickerRow(s, top, formBox(top), borderValue(settings_.border, e), l);
-    }
-    return;
-  }
-  if (prefsPanel_ == PrefsPanel::FloatingBar) {
-    drawFloatingBarPanel(s);
-    return;
-  }
-  drawButtonsPanel(s);
 }
 
 // The store's page's rows of records, one per app: the Storage's, or,
@@ -4449,6 +4375,17 @@ int App::storeAppRows(Storage::AppRecords* apps) const {
 
 // Preferences > Storage. Rows that do not apply are left out: with no card
 // there is no format or size to show.
+const char* App::cardStateName() const {
+  static const storage::CardStatus kNoStatus;
+  const storage::CardStatus& c = storage_ ? storage_->card() : kNoStatus;
+  return storage_ && storage_->ejected()                  ? "Ejected"
+         : !c.checked                                ? "Not checked"
+         : c.mounted                                 ? "Ready"
+         : std::strcmp(c.reason, "host_failed") == 0 ? "Slot failed"
+         : !c.present                                ? "No card"
+                                                     : "Not usable";
+}
+
 void App::drawStorage(Surface& s) const {
   static const storage::CardStatus kNoStatus;
   static const storage::CardTest kNoTest;
@@ -4463,12 +4400,7 @@ void App::drawStorage(Surface& s) const {
   // The card's line `row`.
   const auto line = [&](int row) { return formBlockTop(0, row); };
   // The card.
-  const char* state = ejected                                     ? "Ejected"
-                      : !c.checked                                ? "Not checked"
-                      : c.mounted                                 ? "Ready"
-                      : std::strcmp(c.reason, "host_failed") == 0 ? "Slot failed"
-                      : !c.present                                ? "No card"
-                                                                  : "Not usable";
+  const char* state = cardStateName();
   // The card's rows, one under another; rows that do not apply are left out.
   int row = 0;
   valueRow(line(row++), "Card:", state);
@@ -4611,7 +4543,7 @@ void App::drawOverlay(Surface& s) const {
       // A category picker's Edit Categories… sits under a rule.
       const bool cats = popupKind_ == PopupKind::ListCategory || popupKind_ == PopupKind::RecordCategory ||
                         popupKind_ == PopupKind::DetailsCategory || popupKind_ == PopupKind::AppCategory;
-      // The Buttons and Floating Bar panels' action lists: each action's
+      // The Side Buttons and Floating Bar pages' action lists: each action's
       // icon, as the floating bar draws it.
       chrome::PopupIcons icons;
       if (popupKind_ == PopupKind::Button) {
@@ -5593,6 +5525,8 @@ Refresh App::keyOnScreen(const keyboard::Key& k) {
   if (onRecords()) return recordKey(k);
   if (screen_ == Screen::Calc) return calcKeyboard(k);
   if (screen_ == Screen::Fonts) return fontsKey(k);
+  // Preferences' first screen: typing searches it.
+  if (screen_ == Screen::Prefs && prefsIndex_) return prefsSearchKey(k);
   if (screen_ == Screen::Memos) {
     if (modeKey(k) != Refresh::None) return Refresh::Fast;
     if (!types) return Refresh::None;
@@ -6018,7 +5952,7 @@ ResumeState App::resumeState(uint32_t nowMs) const {
   r.screen = static_cast<uint8_t>(screen_);
   r.launcherPage = static_cast<uint8_t>(launcherPage_);
   r.memosPage = static_cast<uint8_t>(memosPage_);
-  r.prefsPanel = static_cast<uint8_t>(prefsPanel_);
+  r.prefsPanel = storedPrefsPanel(prefsPanel_);
   r.prefsIndex = screen_ == Screen::Prefs && prefsIndex_;
   r.placeholder = 0;  // retired: was the placeholder app's number (resume.h)
   r.memoId = screen_ == Screen::MemoView    ? draftId_
@@ -6082,7 +6016,7 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
     }
     case Screen::Prefs:
       screen_ = Screen::Prefs;
-      prefsPanel_ = r.prefsPanel < kPrefsPanelCount ? static_cast<PrefsPanel>(r.prefsPanel) : PrefsPanel::General;
+      prefsPanel_ = prefsPanelFromStored(r.prefsPanel);
       prefsIndex_ = r.prefsIndex;
       break;
     case Screen::Snapshots:

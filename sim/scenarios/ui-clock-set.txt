@@ -6,10 +6,10 @@
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:159,370
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
-# The index: General.
-200:TAP:300,111
-0:WAIT:^ui: prefs panel=general from=index
-0:WAIT:^ui: shown screen=prefs:general .*n=4 
+# The first screen: Date and Time.
+200:TAP:200,475
+0:WAIT:^ui: prefs panel=date_time from=index
+0:WAIT:^ui: shown screen=prefs:date_time .*n=4 
 200:TAP:80,112
 0:WAIT:^ui: dialog open name=set_time$
 0:WAIT:^ui: shown .*overlay=set_time 

@@ -554,11 +554,11 @@ constexpr const char* kOldCompactNames[] = {"Medium", "Mini"};
 // The black border's width at each edge, by Edge.
 constexpr const char* kBorderKeys[kEdgeCount] = {"black-border-top", "black-border-bottom", "black-border-left",
                                                  "black-border-right"};
-// Preferences > General's 12-hour or 24-hour clock.
+// Preferences > Date and Time's 12-hour or 24-hour clock.
 constexpr const char* kTimeFormatKey = "time-format";
-// Preferences > Display's appearance.
+// Preferences > Screen's appearance.
 constexpr const char* kAppearanceKey = "appearance";
-// Preferences > Display's sleep screen.
+// Preferences > Screen's sleep screen.
 constexpr const char* kSleepScreenKey = "sleep-screen";
 int borderKey(std::string_view key) {
   for (int e = 0; e < kEdgeCount; ++e)

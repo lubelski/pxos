@@ -22,7 +22,7 @@
 // at boot, at every wake and once a minute, and written by Set Time and Set
 // Date. The battery gauge is read at boot, at every wake and once a minute,
 // for the launcher's battery icon, a low-battery alert at 10% and a sleep
-// at 3%. The frontlight follows Preferences > Light, the Light action and a
+// at 3%. The frontlight follows Preferences > Screen > Frontlight, the Light action and a
 // 2 s hold of the power button, and is off while the device sleeps
 // (docs/light.md).
 //
@@ -2285,7 +2285,7 @@ struct ShownLight {
 };
 ShownLight shownLight;
 
-// Sets the frontlight to what Preferences > Light holds, when that is not
+// Sets the frontlight to what Preferences > Screen > Frontlight holds, when that is not
 // what it shows already (or always, with `force`), and logs the duties.
 // While the timer's alert blinks, the light pulses with it: on at full
 // brightness, at the warmth Preferences holds, whenever the screen shows

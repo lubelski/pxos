@@ -3,12 +3,12 @@
 # --flash-dir and --keep-nvs.
 0:WAIT:^ui: shown screen=launcher .*n=1 
 0:SHOT:dark-launcher-boot.png
-# Preferences opens on the panel last shown, Display.
+# Preferences opens on the panel last shown, Screen.
 200:TAP:159,370
-0:WAIT:^ui: shown screen=prefs:display page=1/1 overlay=none .*n=3 
+0:WAIT:^ui: shown screen=prefs:screen page=1/2 overlay=none .*n=3 
 # Dark again: already chosen, nothing changes. Then Light.
-200:TAP:400,88
-200:TAP:270,88
+200:TAP:410,141
+200:TAP:280,141
 0:WAIT:^ui: toggle name=appearance on=0$
 0:WAIT:^ui: appearance light why=preferences$
 0:WAIT:^ui: settings saved bytes=53 ok=1$

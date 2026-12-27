@@ -35,7 +35,7 @@ and lines starting # are skipped, and a # after a step starts a comment):
   pause S                wait S seconds
   send TEXT              send TEXT as a serial command of its own
 
-The device must have Preferences > General > Developer mode on; otherwise
+The device must have Preferences > Developer > Developer mode on; otherwise
 every step but status is refused, and the run stops at the first refusal or
 unanswered step. A step the device does not answer in --timeout seconds
 (5 by default) stops the run too: the device may be asleep (only its power

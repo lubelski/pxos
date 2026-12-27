@@ -29,7 +29,10 @@ void surveyPagesOf(Rig& r, const char* held, const char* name, bool upright) {
 
 void test_prefs_survey() {
   using O = Orientation;
-  static const char* const kNames[] = {"general", "buttons", "text", "storage", "keyboard", "light", "wifi", "display"};
+  // Every panel and page, by number (App::PrefsPanel); the sleep record
+  // holds each as its number plus 9.
+  static const char* const kNames[] = {"wifi",    "screen",       "text",        "keyboard", "date_time", "power",
+                                       "storage", "developer",    "buttons",     "floating_bar", "black_border"};
   for (const O o : {O::Upright, O::RightEdgeUp}) {
     const bool upright = o == O::Upright;
     const char* held = upright ? "upright" : "turned";
@@ -44,10 +47,10 @@ void test_prefs_survey() {
       surveyPagesOf(r, held, "index", upright);
       at.prefsIndex = false;
     }
-    for (int p = 0; p < 8; ++p) {
+    for (int p = 0; p < 11; ++p) {
       TestStore store;
       TestStorage st(fake_card::Mode::Fat32, &store);
-      const bool storage = p == 3;
+      const bool storage = p == 6;
       Rig r(heldAs(o), storage ? &store : nullptr, storage ? &st : nullptr);
       FakeWifi w;
       r.app.setWifi(&w);
@@ -55,13 +58,13 @@ void test_prefs_survey() {
         settingsApp = &r.app;
         st.boot();
       }
-      if (p == 6) {
+      if (p == 0) {
         w.on = true;
         w.finishScan();
       }
-      at.prefsPanel = static_cast<uint8_t>(p);
+      at.prefsPanel = static_cast<uint8_t>(9 + p);
       r.app.restore(at, r.t, at.clockMs);
-      if (p == 6) r.app.wifiChanged();
+      if (p == 0) r.app.wifiChanged();
       CHECK(r.at((std::string("screen=prefs:") + kNames[p]).c_str()));
       surveyPagesOf(r, held, kNames[p], upright);
       if (storage) {
