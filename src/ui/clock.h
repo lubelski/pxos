@@ -71,7 +71,7 @@ constexpr int hour12(int h) { return h % 12 == 0 ? 12 : h % 12; }
 // "am" before noon, "pm" from it.
 constexpr const char* amPm(int h) { return h % 24 < 12 ? "am" : "pm"; }
 
-// How a time of day is shown, Preferences > General > Set Time's choice
+// How a time of day is shown, Preferences > Date and Time > Set Time's choice
 // (docs/clock.md): the 12-hour clock, "1:30 pm" (the default, as Palm OS
 // wrote it), or the 24-hour clock, "13:30". Only what the screen shows
 // follows it: records keep minutes from midnight, and the log, the files

@@ -1,4 +1,4 @@
-// The 12-hour or 24-hour clock (Preferences > General, docs/clock.md): the
+// The 12-hour or 24-hour clock (Preferences > Date and Time, docs/clock.md): the
 // toggle beside Set Time, Set Time and Event Time on each clock, and the
 // screens that show a time of day drawn on the 24-hour clock (their
 // 12-hour renders are the screens' own tests'). A part of test_ui.cpp
@@ -16,11 +16,11 @@ Settings onClock(TimeFormat f) {
   return s;
 }
 
-void openGeneral(Rig& r) {
+void openDateTime(Rig& r) {
   r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
   r.after();
-  CHECK(r.panel("General") == Refresh::Fast);
-  CHECK(r.at("screen=prefs:general"));
+  CHECK(r.panel("Date and Time") == Refresh::Fast);
+  CHECK(r.at("screen=prefs:date_time"));
 }
 
 void test_clock_format_prefs() {
@@ -31,29 +31,29 @@ void test_clock_format_prefs() {
     s.clockSeconds = toSeconds({2026, 11, 29, 12, 59, 0});
     Rig r(s);
     ResumeState at;
-    at.screen = 3;  // Preferences, General
+    at.screen = 3;  // Preferences: 0, General before the eight panels, is Date and Time
     at.clockMs = s.clockSeconds * 1000;
     r.app.restore(at, r.t, at.clockMs);
-    const Rect field = r.app.prefsControlAt(0), date = r.app.prefsControlAt(1), toggle = r.app.prefsToggleAt(5);
+    const Rect field = r.app.prefsControlAt(0), date = r.app.prefsControlAt(1), toggle = r.app.prefsToggleAt(2);
     CHECK(toggle.w > 0 && toggle.right() == date.right());
     CHECK(toggle.y >= field.y && toggle.bottom() <= field.bottom());
-    CHECK(field.x == date.x && field.right() + 16 <= toggle.x && field.right() <= r.app.prefsToggleWordAt(5, 0).x);
+    CHECK(field.x == date.x && field.right() + 16 <= toggle.x && field.right() <= r.app.prefsToggleWordAt(2, 0).x);
     CHECK(16 + Surface::textWidth(fonts::kStandard, "12:59 pm") + 8 <= field.w);
-    const Rect twelve = r.app.prefsToggleWordAt(5, 0), twentyFour = r.app.prefsToggleWordAt(5, 1);
+    const Rect twelve = r.app.prefsToggleWordAt(2, 0), twentyFour = r.app.prefsToggleWordAt(2, 1);
     CHECK(twelve.w >= kTouchMin && twentyFour.w >= kTouchMin && twelve.h >= kTouchMin && twelve.right() == twentyFour.x);
   }
 
   Rig r(onClock(TimeFormat::TwelveHour));
-  openGeneral(r);
+  openDateTime(r);
   CHECK(r.app.timeFormat() == TimeFormat::TwelveHour);
   // 24-hr: the clock changes, is saved, and every time shown follows it.
-  const Point on = r.app.tapPoint(r.app.prefsToggleWordAt(5, 1));
+  const Point on = r.app.tapPoint(r.app.prefsToggleWordAt(2, 1));
   CHECK(r.tap(on.x, on.y) == Refresh::Fast);
   CHECK(logged("ui: toggle name=clock on=1"));
   CHECK(logged("ui: time_format 24-hour why=preferences"));
   CHECK(r.app.timeFormat() == TimeFormat::TwentyFourHour && r.app.takeSettingsChanged());
   CHECK(r.tap(on.x, on.y) == Refresh::None);  // already chosen
-  renderBoth(r.app, r.t, "prefs-general-24-hour");
+  renderBoth(r.app, r.t, "prefs-date-time-24-hour");
   // A restart keeps it: the settings record carries it.
   {
     uint8_t bytes[kSettingsBytes];
@@ -68,7 +68,7 @@ void test_clock_format_prefs() {
   // Set Time on the 24-hour clock: the hour 0 to 23, no am or pm. Up
   // eleven times from 13 is 0; the log keeps its 12-hour form.
   CHECK(r.tap(prefsCtl(0).x, prefsCtl(0).y) == Refresh::Fast);
-  CHECK(r.at(generalAt(uprightWindow(), " overlay=set_time").c_str()));
+  CHECK(r.at(dateTimeAt(uprightWindow(), " overlay=set_time").c_str()));
   renderBoth(r.app, r.t, "set-time-24-hour");
   CHECK(tapDialog(r, 95, 575) == Refresh::None);  // where am is on the 12-hour clock
   CHECK(tapDialog(r, 90, 450) == Refresh::Fast);  // the hour
@@ -85,7 +85,7 @@ void test_clock_format_prefs() {
   CHECK(r.app.now(r.t).hour == 23);
 
   // 12-hr again.
-  const Point off = r.app.tapPoint(r.app.prefsToggleWordAt(5, 0));
+  const Point off = r.app.tapPoint(r.app.prefsToggleWordAt(2, 0));
   CHECK(r.tap(off.x, off.y) == Refresh::Fast);
   CHECK(logged("ui: toggle name=clock on=0"));
   CHECK(logged("ui: time_format 12-hour why=preferences"));

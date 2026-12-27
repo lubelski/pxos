@@ -5,11 +5,11 @@
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:159,370
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
-200:TAP:305,118
-0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none
-700:TAP:400,608
+200:TAP:200,643
+0:WAIT:^ui: shown screen=prefs:developer page=1/1 overlay=none
+700:TAP:418,88
 0:WAIT:^ui: developer_mode on why=preferences$
-0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none
+0:WAIT:^ui: shown screen=prefs:developer page=1/1 overlay=none
 700:HOME
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none
 200:TAP:297,247

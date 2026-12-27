@@ -586,6 +586,25 @@ void formPickerRow(Surface& s, int top, const Rect& box, const char* value, cons
   chevronDown(s, box.right() - type.px(16) - 16, top + type.px(13));
 }
 
+void opensMark(Surface& s, int right, int cy) {
+  const float xy[] = {right - 8.0f, cy - 8.0f, right - 1.0f, static_cast<float>(cy), right - 8.0f, cy + 8.0f};
+  s.polyline(xy, 3, 3, kBlack);
+}
+
+void opensRow(Surface& s, int left, int right, int top, const Font& nameFont, const char* name, const char* value) {
+  const Font& f = fonts::kStandard;
+  // The chevron's middle on the name's capitals'.
+  const Glyph* cap = findGlyph(nameFont, 'H');
+  const int cy = top + (cap ? nameFont.ascent + cap->top + cap->h / 2 : nameFont.lineHeight / 2);
+  opensMark(s, right, cy);
+  const int nameEnd = s.text(nameFont, left, top, fitted(nameFont, name, right - kOpensMarkRoom - left).c_str(), kBlack);
+  if (!value || !*value) return;
+  const int valueRight = right - kOpensMarkRoom;
+  // Whole or not at all: a value cut short ("QW…") says less than none.
+  if (Surface::textWidth(f, value) > valueRight - nameEnd - 24) return;
+  s.textRight(f, valueRight, top, value, kBlack);
+}
+
 void valueRow(Surface& s, int labelRight, int top, const char* label, const char* value) {
   s.textRight(fonts::kBold, labelRight, top, label, kBlack);
   s.text(fonts::kStandard, labelRight + 16, top, value, kBlack);
@@ -762,7 +781,7 @@ Rect popupRect(int left, int top, const char* const* items, int count, Size area
   if (itemFonts)
     for (int i = 0; i < count; ++i) widest = std::max(widest, Surface::textWidth(*itemFonts[i], items[i]));
   // With icons, a column is the tile 8 px in, the name 6 px after it,
-  // and 6 px to spare, so Preferences > Buttons' twelve fit two columns
+  // and 6 px to spare, so Preferences > Keyboard and Buttons > Side Buttons' twelve fit two columns
   // across the upright screen at Classic's line.
   const int colW = icons ? 8 + kIconTileW + 6 + widest + 6 : std::max(type.px(160), widest + type.px(68));
   const int w = colW * columns;

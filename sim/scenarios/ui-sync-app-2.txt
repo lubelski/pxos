@@ -26,11 +26,11 @@
 0:WAIT:^ui: shown screen=launcher
 200:TAP:159,370
 0:WAIT:^ui: shown screen=prefs
-200:TAP:305,118
-0:WAIT:^ui: shown screen=prefs:general
-700:TAP:230,482
+200:TAP:200,275
+0:WAIT:^ui: shown screen=prefs:screen
+700:TAP:230,250
 0:WAIT:^ui: popup open kind=orientation
-700:TAP:154,541
+700:TAP:154,309
 0:WAIT:^ui: orientation=right_edge_up
 0:WAIT:^ui: shown
 700:HOME

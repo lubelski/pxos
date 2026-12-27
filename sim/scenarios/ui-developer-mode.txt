@@ -1,5 +1,5 @@
 # Developer mode (docs/developer-mode.md): off, every `dev` command but
-# status is refused. Preferences > General turns it on, then the serial
+# status is refused. Preferences > Developer turns it on, then the serial
 # commands drive the interface: home, open an app by name, settle, a
 # screenshot (compared with SHOT's by sim_test.sh through
 # scripts/device.py), taps and a hold on the screen as held, the buttons
@@ -16,21 +16,21 @@
 0:WAIT:^ui: dev refused reason=off command=open$
 200:SERIAL:dev jump
 0:WAIT:^ui: dev refused reason=unknown line="jump"$
-# On, in Preferences > General.
+# On, in Preferences > Developer.
 200:TAP:159,370
 0:WAIT:^ui: open app=Prefs
 0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none
-200:TAP:300,111
-0:WAIT:^ui: prefs panel=general from=index
-0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none
-0:SHOT:prefs-general-developer-mode.png
-# Dev Mode's toggle, the panel's last row: Yes.
-700:TAP:400,608
+200:TAP:200,643
+0:WAIT:^ui: prefs panel=developer from=index
+0:WAIT:^ui: shown screen=prefs:developer page=1/1 overlay=none
+0:SHOT:prefs-developer.png
+# Dev Mode's toggle, the panel's one row: Yes.
+700:TAP:418,88
 0:WAIT:^ui: toggle name=developer_mode on=1$
 0:WAIT:^ui: developer_mode on why=preferences$
-0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none
+0:WAIT:^ui: shown screen=prefs:developer page=1/1 overlay=none
 0:WAIT:^ui: settings saved bytes=53 ok=1
-0:SHOT:prefs-general-developer-mode-on.png
+0:SHOT:prefs-developer-mode-on.png
 # A computer on the cable holds auto-sleep off: more than its 2 minutes
 # pass untouched, and the device is still awake.
 0:SERIAL:dev settle
@@ -38,7 +38,7 @@
 200:USB:on
 0:WAIT:^ui: developer_mode sleep_hold on why=usb$
 130000:SERIAL:dev status
-0:WAIT:^ui: dev status mode=on screen=prefs:general 
+0:WAIT:^ui: dev status mode=on screen=prefs:developer 
 # Home, then Sync by name, settled, and its screen sent over serial.
 200:SERIAL:dev home
 0:WAIT:^ui: dev home$
@@ -73,7 +73,7 @@
 0:SERIAL:dev settle
 0:WAIT:^ui: dev settled
 0:SERIAL:dev screen
-0:WAIT:^ui: dev screen screen=prefs:general page=1/1 overlay=none
+0:WAIT:^ui: dev screen screen=prefs:developer page=1/1 overlay=none
 # The home button held opens the floating bar, whose first slot is Menu.
 # A tap outside closes the menu. The device bar's slots went with it.
 0:SERIAL:dev press bottom-long
@@ -105,12 +105,16 @@
 0:SERIAL:dev press power-long
 0:WAIT:^ui: dev press button=power-long$
 0:WAIT:^ui: light set on=1
-# Turned right edge up: the orientation picker, then Sync by name, settled
-# and sent, 800 x 480.
-200:TAP:230,482
+# Turned right edge up: Done, Screen, its orientation picker, then Sync by
+# name, settled and sent, 800 x 480.
+200:TAP:81,766
+0:WAIT:^ui: shown screen=prefs:index
+200:TAP:200,275
+0:WAIT:^ui: shown screen=prefs:screen
+200:TAP:230,250
 0:WAIT:^ui: popup open kind=orientation
 0:WAIT:^ui: shown .*overlay=popup
-200:TAP:154,541
+200:TAP:154,309
 0:WAIT:^ui: orientation=right_edge_up why=preferences
 0:SERIAL:dev settle
 0:WAIT:^ui: dev settled

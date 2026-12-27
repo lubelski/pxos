@@ -630,7 +630,7 @@ void test_reader_empty_and_broken() {
 }
 
 void test_reader_black_border() {
-  // Preferences > Display, an 8 px black border: the page is laid out inside
+  // Preferences > Screen > Black Border, an 8 px black border: the page is laid out inside
   // it at the top and the foot, where it stays black, and has none at its
   // sides; the library keeps it all. Taps go where the page is drawn.
   ReaderCard rc;

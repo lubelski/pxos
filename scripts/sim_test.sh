@@ -259,7 +259,7 @@ for mode in mono gray4; do
   # Screens whose state matches a host-test render exactly.
   for shot in launcher-page1 launcher-Main launcher-System launcher-Utilities launcher-picker app-category \
               launcher-Main-with-Fonts memos memo-long-page2 memos-menu-record \
-              launcher-menu-app prefs-index prefs-general set-time prefs-text text-default-font-popup \
+              launcher-menu-app prefs-index prefs-date-time set-time prefs-text text-default-font-popup \
               launcher-menu-options launcher-display-options launcher-wide \
               prefs-floating-bar floating-bar-popup prefs-floating-bar-six prefs-floating-bar-four \
               memo-read memo-keyboard memo-keyboard-shift memo-new \
@@ -280,7 +280,7 @@ for mode in mono gray4; do
   same "$mode/memo-bar-full-refresh-after.png" "ui-$mode-memo-bar-full-refresh.png"
   # Turned, the simulator saves the screen as the reader holds it, 800 x 480,
   # and it equals the host test's turned render.
-  for shot in turned-prefs-general turned-launcher-page1 turned-launcher-Main turned-memos \
+  for shot in turned-prefs-screen turned-launcher-page1 turned-launcher-Main turned-memos \
               launcher-floating-bar-turned; do
     same "$mode/$shot.png" "ui-$mode-$shot.png"
   done
@@ -522,23 +522,23 @@ runin window x4sim-window ui-turned-typing
 # change; two for an app opened from its icon. Every one in the background.
 count mono/ui-launcher.err 'quit full_refreshes=2 fast_refreshes=16 async_refreshes=18$' 1
 count mono/ui-menu.err 'quit full_refreshes=2 fast_refreshes=16 async_refreshes=18$' 1
-count mono/ui-keyboard.err 'quit full_refreshes=2 fast_refreshes=17 async_refreshes=19$' 1
+count mono/ui-keyboard.err 'quit full_refreshes=2 fast_refreshes=20 async_refreshes=22$' 1
 count mono/ui-keyboard.log '^ui: kb key=hide$' 1
 count mono/ui-keyboard.log '^ui: keyboard close why=hide_key$' 1
-count mono/ui-prefs.err 'quit full_refreshes=2 fast_refreshes=14 async_refreshes=16$' 1
+count mono/ui-prefs.err 'quit full_refreshes=2 fast_refreshes=17 async_refreshes=19$' 1
 count mono/ui-text.err 'quit full_refreshes=3 fast_refreshes=14 async_refreshes=17$' 1
 count mono/ui-refresh.err 'quit full_refreshes=3 fast_refreshes=17 async_refreshes=20$' 1
-count mono/ui-buttons.err 'quit full_refreshes=3 fast_refreshes=22 async_refreshes=25$' 1
+count mono/ui-buttons.err 'quit full_refreshes=3 fast_refreshes=26 async_refreshes=29$' 1
 count mono/ui-memo-edit.err 'quit full_refreshes=1 fast_refreshes=25 async_refreshes=26$' 1
 count mono/ui-memo-new-delete.err 'quit full_refreshes=2 fast_refreshes=29 async_refreshes=31$' 1
 # Full refresh: at boot, on leaving Preferences, then once from the
 # floating bar's Refresh and once from the left button, on the same screen.
-count mono/ui-full-refresh.err 'quit full_refreshes=4 fast_refreshes=9 async_refreshes=13$' 1
+count mono/ui-full-refresh.err 'quit full_refreshes=4 fast_refreshes=10 async_refreshes=14$' 1
 # Turned: at boot, on choosing Right edge up, and on going home.
 count mono/ui-turned.err 'quit full_refreshes=3 fast_refreshes=9 async_refreshes=12$' 1
 # Gray4 shows each frame as a 1-bit base plus one 4-level pass.
 count gray4/ui-launcher.err 'quit full_refreshes=2 fast_refreshes=16 gray_passes=18$' 1
-count gray4/ui-prefs.err 'quit full_refreshes=2 fast_refreshes=14 gray_passes=16$' 1
+count gray4/ui-prefs.err 'quit full_refreshes=2 fast_refreshes=17 gray_passes=19$' 1
 count gray4/ui-refresh.err 'quit full_refreshes=3 fast_refreshes=17 gray_passes=20$' 1
 # The simulator's build id is a fixed "sim".
 count mono/ui-launcher.log '^ui: boot board=xteink_x4_pro controller=6 promoted=1 panel=800x480 render=mono settings=defaults build="sim"$' 1
@@ -772,19 +772,19 @@ count mono/ui-launcher.log '^ui: gauge answered=1 version=0x0d mode=0x00 config=
 count mono/ui-launcher.log '^ui: battery percent=87 source=gauge soc=87 mv=[0-9]+ volt_percent=87 charging=0 why=boot ' 1
 # Set Time writes the chip, and the minute's re-read then finds no
 # difference worth a line.
-# The clock's 12-hr or 24-hr (Preferences > General): chosen, saved, and
+# The clock's 12-hr or 24-hr (Preferences > Date and Time): chosen, saved, and
 # kept through a restart; the tap on the one already chosen changes nothing.
 rm -rf "$OUT/clock-format"
 runin clock-format x4sim ui-clock-format-1 --flash-dir "$OUT/clock-format/flash" --keep-nvs
 runin clock-format x4sim ui-clock-format-2 --flash-dir "$OUT/clock-format/flash" --keep-nvs
 count clock-format/ui-clock-format-2.log '^ui: toggle name=clock' 1
-# The appearance (Preferences > Display): Dark chosen, shown with a full
+# The appearance (Preferences > Screen): Dark chosen, shown with a full
 # refresh, saved, and kept through a restart, where the first screen is
 # dark; each is the host test's render, byte for byte. Light goes back.
 rm -rf "$OUT/appearance"
 runin appearance x4sim ui-appearance-1 --flash-dir "$OUT/appearance/flash" --keep-nvs
 runin appearance x4sim ui-appearance-2 --flash-dir "$OUT/appearance/flash" --keep-nvs
-same appearance/dark-prefs-display.png ui-mono-dark-prefs-display.png
+same appearance/dark-prefs-screen.png ui-mono-dark-prefs-screen.png
 same appearance/dark-launcher.png ui-mono-dark-launcher.png
 same appearance/dark-launcher-boot.png ui-mono-dark-launcher.png
 count appearance/ui-appearance-2.log '^ui: toggle name=appearance' 1
@@ -847,18 +847,18 @@ count splash-gray4/ui-splash-blocking.err 'quit full_refreshes=1 fast_refreshes=
 
 # --- The frontlight (docs/light.md) ------------------------------------------
 
-# Preferences > Light: each choice lights the model at once, as the host
+# Preferences > Screen > Frontlight: each choice lights the model at once, as the host
 # renders show the panel. (The simulator's NVS lasts one run, so the light
 # kept through a restart is the host tests' settings round trip.)
 runin light x4sim ui-light
-same light/prefs-light.png ui-mono-prefs-light.png
-same light/prefs-light-on.png ui-mono-prefs-light-on.png
+same light/prefs-screen-frontlight.png ui-mono-prefs-screen-frontlight.png
+same light/prefs-screen-light-on.png ui-mono-prefs-screen-light-on.png
 count light/ui-light.err ' light cool=184 warm=184 held=0$' 1
 count light/ui-light.err ' light cool=511 warm=512 held=0$' 1
 count light/ui-light.err ' light cool=0 warm=1023 held=0$' 1
 runin gray4 x4sim-gray ui-light
-same gray4/prefs-light.png ui-gray4-prefs-light.png
-same gray4/prefs-light-on.png ui-gray4-prefs-light-on.png
+same gray4/prefs-screen-frontlight.png ui-gray4-prefs-screen-frontlight.png
+same gray4/prefs-screen-light-on.png ui-gray4-prefs-screen-light-on.png
 # The Light action on the floating bar: on, off, with a refresh only for
 # the bar going.
 runin light x4sim ui-light-action
@@ -1238,8 +1238,8 @@ for mode in mono gray4; do
   [ "$mode" = gray4 ] && bin=x4sim-gray
   rm -rf "$OUT/dev-$mode"
   runin "dev-$mode" $bin ui-developer-mode
-  same "dev-$mode/prefs-general-developer-mode.png" "ui-$mode-prefs-general.png"
-  same "dev-$mode/prefs-general-developer-mode-on.png" "ui-$mode-prefs-general-developer-mode-on.png"
+  same "dev-$mode/prefs-developer.png" "ui-$mode-prefs-developer.png"
+  same "dev-$mode/prefs-developer-mode-on.png" "ui-$mode-prefs-developer-mode-on.png"
   count "dev-$mode/ui-developer-mode.log" '^ui: dev shot end ' 2
   count "dev-$mode/ui-developer-mode.log" '^ui: dev shot aborted ' 0
   # A computer on the cable held auto-sleep off past its 2 minutes.

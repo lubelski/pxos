@@ -458,9 +458,11 @@ void test_sleep_record() {
   encodeSleepRecord(old, bytes);
   CHECK(!decodeSleepRecord(bytes, sizeof(bytes), back));
 
-  // Every Preferences panel comes back, General (0) to Display (7), and
-  // every screen the App has, the launcher (0) to Drive (16).
-  for (uint8_t p = 0; p <= 7; ++p) {
+  // Every Preferences panel comes back: the nine numbers from before the
+  // eight panels, General (0) to Floating Bar (8), and each panel and page
+  // since as its number plus 9, Wi-Fi (9) to Black Border (19); and every
+  // screen the App has, the launcher (0) to Drive (16).
+  for (uint8_t p = 0; p <= 19; ++p) {
     SleepRecord panel = r;
     panel.app.screen = 3;
     panel.app.prefsPanel = p;
@@ -491,7 +493,7 @@ void test_sleep_record() {
   kb.app.prefsPanel = 5;
   encodeSleepRecord(kb, bytes);
   CHECK(decodeSleepRecord(bytes, sizeof(bytes), back) && back == kb);
-  // Preferences' index, with the panel last open: the panel byte's top
+  // Preferences' first screen, with the panel last open: the panel byte's top
   // bit (byte 8). A record from before the index has it clear and
   // restores the panel, as it did.
   kb.app.screen = 3;
@@ -503,20 +505,20 @@ void test_sleep_record() {
   reseal(bytes);
   CHECK(decodeSleepRecord(bytes, sizeof(bytes), back) && !back.app.prefsIndex && back.app.prefsPanel == 5);
   // The bit does not make a panel out of range acceptable.
-  bytes[8] = 0x80 | 9;
+  bytes[8] = 0x80 | 20;
   reseal(bytes);
   CHECK(!decodeSleepRecord(bytes, sizeof(bytes), back));
   encodeSleepRecord(r, bytes);
 
   // Values out of range, under a good CRC: screen (24: the App has
-  // twenty-four, the Browser the last), panel (9:
-  // nine, Floating Bar the last), app, cause,
+  // twenty-four, the Browser the last), panel (20: Black Border, the
+  // last, is 19), app, cause,
   // the chip flag, the battery, the low-battery flag, and a clock before
   // 2000. A record of the first version is not read.
   const struct {
     size_t at;
     uint8_t value;
-  } kBad[] = {{4, 1}, {5, 24}, {8, 9}, {9, 23}, {24, 3}, {25, 2}, {42, 101}, {42, 0xFE}, {43, 2}};
+  } kBad[] = {{4, 1}, {5, 24}, {8, 20}, {9, 23}, {24, 3}, {25, 2}, {42, 101}, {42, 0xFE}, {43, 2}};
   for (const auto& k : kBad) {
     uint8_t bad[kSleepRecordBytes];
     std::memcpy(bad, bytes, sizeof(bad));

@@ -633,7 +633,7 @@ void fetchFailureWords(const WebFetchEnd& e, const std::string& site, std::strin
     body = site + " did not let PxOS connect.";
   } else if (why == "tls" && e.certOutOfDate) {
     headline = "Certificate out of date";
-    body = site + "'s certificate is not valid on this device's date. Check the date in Preferences > General.";
+    body = site + "'s certificate is not valid on this device's date. Check the date in Preferences > Date and Time.";
   } else if (why == "tls") {
     headline = "Certificate not accepted";
     body = site + "'s certificate could not be checked, so the page was not loaded.";

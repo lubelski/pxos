@@ -1,7 +1,8 @@
 # The floating bar's Keyboard opens the keyboard on any screen, and the
 # screen above it is laid out again in the space left. On the launcher a
 # letter jumps to the first app that starts with it, on the Memos list
-# typing starts a new memo, in Preferences keys do nothing. The keyboard
+# typing starts a new memo, on Preferences' first screen typing searches
+# and on a panel keys do nothing. The keyboard
 # stays open across screens until it is closed, by the Keyboard action or
 # its own Hide key. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1 
@@ -40,30 +41,41 @@
 0:WAIT:^ui: shown screen=memos page=[0-9]/[0-9] overlay=none kb=letters refresh=fast n=10 
 200:HOME
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none kb=letters refresh=full n=11 
-# Preferences is the fourth app. Keys do nothing there.
+# Preferences is the fourth app. A key types into its search: Delete
+# empties it, back to the first screen.
 200:TAP:159,370
-0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none kb=letters refresh=fast n=13 
+0:WAIT:^ui: shown screen=prefs:index page=1/[0-9] overlay=none kb=letters refresh=fast n=13 
 0:SHOT:prefs-index-keyboard.png
 200:TAP:52,636
+0:WAIT:^ui: prefs search results=
+0:WAIT:^ui: shown screen=prefs:search page=1/[0-9] overlay=none kb=letters refresh=fast n=14 
+200:TAP:440,698
+0:WAIT:^ui: shown screen=prefs:index page=1/[0-9] overlay=none kb=letters refresh=fast n=15 
+# Keyboard and Buttons, above the keyboard. Keys do nothing on a panel.
+200:TAP:200,387
+0:WAIT:^ui: prefs panel=keyboard from=index
+0:WAIT:^ui: shown screen=prefs:keyboard page=1/1 overlay=none kb=letters refresh=fast n=16 
+200:TAP:52,636
 0:WAIT:^ui: kb ignored screen=prefs
-# The index opens the Buttons panel, which fits above the keyboard.
-200:TAP:80,322
-0:WAIT:^ui: prefs panel=buttons from=index
-0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none kb=letters refresh=fast n=14 
+# Its Side buttons row opens the Side Buttons page, which fits above the
+# keyboard.
+200:TAP:240,424
+0:WAIT:^ui: prefs panel=buttons from=row
+0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none kb=letters refresh=fast n=17 
 0:SHOT:prefs-buttons-keyboard.png
 # The floating bar's Keyboard closes it.
 200:HOME:800
-0:WAIT:^ui: shown screen=prefs:buttons .*overlay=floating_bar.*refresh=fast n=15 
+0:WAIT:^ui: shown screen=prefs:buttons .*overlay=floating_bar.*refresh=fast n=18 
 400:TAP:149,738
 0:WAIT:^ui: keyboard close why=keyboard_button
-0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none refresh=fast n=16 
+0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none refresh=fast n=19 
 # So does its own Hide key, between 123 and the space bar.
 200:HOME:800
-0:WAIT:^ui: shown screen=prefs:buttons .*overlay=floating_bar.*refresh=fast n=17 
+0:WAIT:^ui: shown screen=prefs:buttons .*overlay=floating_bar.*refresh=fast n=20 
 400:TAP:149,738
-0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none kb=letters refresh=fast n=18 
+0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none kb=letters refresh=fast n=21 
 200:TAP:120,760
 0:WAIT:^ui: kb key=hide$
 0:WAIT:^ui: keyboard close why=hide_key
-0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none refresh=fast n=19 
+0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none refresh=fast n=22 
 0:QUIT

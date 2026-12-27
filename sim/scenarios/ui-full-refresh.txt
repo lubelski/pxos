@@ -1,41 +1,45 @@
 # Full refresh: the floating bar's fifth slot by default, and the left
-# button set to it in Preferences > Buttons. In the long memo each redraws
-# the screen as it is with a full refresh. Run by x4sim and x4sim-gray.
+# button set to it in Preferences > Keyboard and Buttons > Side Buttons. In
+# the long memo each redraws the screen as it is with a full refresh. Run by
+# x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:159,370
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
-200:TAP:80,322
-0:WAIT:^ui: prefs panel=buttons from=index
-0:WAIT:^ui: shown screen=prefs:buttons .*n=4 
+200:TAP:200,387
+0:WAIT:^ui: prefs panel=keyboard from=index
+0:WAIT:^ui: shown screen=prefs:keyboard .*n=4 
+200:TAP:240,424
+0:WAIT:^ui: prefs panel=buttons from=row
+0:WAIT:^ui: shown screen=prefs:buttons .*n=5 
 # The left button's row, under Side buttons: Page up chosen. Full refresh
 # is two below it.
 700:TAP:240,141
 0:WAIT:^ui: popup open kind=button control=0
-0:WAIT:^ui: shown screen=prefs:buttons .*overlay=popup refresh=fast n=5 
+0:WAIT:^ui: shown screen=prefs:buttons .*overlay=popup refresh=fast n=6 
 700:TAP:123,346
 0:WAIT:^ui: popup choose="Full refresh"
-0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=6 
+0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=7 
 0:WAIT:^ui: settings saved bytes=53 ok=1
 0:SHOT:prefs-buttons-full-refresh.png
 # The long memo, three pages.
 700:HOME
-0:WAIT:^ui: shown screen=launcher .*refresh=full n=7 
+0:WAIT:^ui: shown screen=launcher .*refresh=full n=8 
 200:TAP:45,370
-0:WAIT:^ui: shown screen=memos .*n=9 
+0:WAIT:^ui: shown screen=memos .*n=10 
 200:TAP:200,218
-0:WAIT:^ui: shown screen=memo:3/9 page=1/3 .*n=10 
+0:WAIT:^ui: shown screen=memo:3/9 page=1/3 .*n=11 
 0:SHOT:memo-bar-full-refresh.png
 # The floating bar's Refresh: the bar closes, and the same screen comes
 # back with a full refresh.
 200:HOME:800
-0:WAIT:^ui: shown screen=memo:3/9 .*overlay=floating_bar.*refresh=fast n=11 
+0:WAIT:^ui: shown screen=memo:3/9 .*overlay=floating_bar.*refresh=fast n=12 
 400:TAP:354,738
 0:WAIT:^ui: floating_bar slot=5 action="Full refresh"
 0:WAIT:^ui: full refresh asked
-0:WAIT:^ui: shown screen=memo:3/9 page=1/3 overlay=none .*refresh=full n=12 
+0:WAIT:^ui: shown screen=memo:3/9 page=1/3 overlay=none .*refresh=full n=13 
 0:SHOT:memo-bar-full-refresh-after.png
 # The left button: the same again.
 200:KEY:LEFT
 0:WAIT:^ui: key left action="Full refresh"
-0:WAIT:^ui: shown screen=memo:3/9 page=1/3 overlay=none .*refresh=full n=13 
+0:WAIT:^ui: shown screen=memo:3/9 page=1/3 overlay=none .*refresh=full n=14 
 0:QUIT

@@ -29,7 +29,7 @@ enum class ButtonAction : uint8_t {
 constexpr int kButtonActionCount = 13;  // the values a record may hold
 const char* buttonActionName(ButtonAction a);  // "Home", "Up", "Full refresh"
 
-// The controls the Buttons and Floating Bar panels set: the two side
+// The controls the Side Buttons and Floating Bar pages set: the two side
 // buttons, the floating bar's slots (1 to 6 from the left), and the home
 // button (the capacitive pad below the screen), which is always Home on a
 // tap and opens the floating bar on a hold, and is not set anywhere. Its
@@ -132,21 +132,21 @@ struct LabelStyle {
 // with any of them out of those ranges is refused, as before.
 constexpr size_t kLabelStyleBytes = 4;
 
-// The order of the keyboard's letters, Preferences > Keyboard > Layout:
+// The order of the keyboard's letters, Preferences > Keyboard and Buttons > Layout:
 // QWERTY, or A to Z in rows as Palm OS's keyboard had them. Numbers and
 // symbols are the same in both.
 enum class KeyboardLayout : uint8_t { Qwerty, Alphabetical };
 constexpr int kKeyboardLayoutCount = 2;
 const char* keyboardLayoutName(KeyboardLayout l);  // "QWERTY", "Alphabetical"
 
-// Preferences > Light: five steps of brightness, dimmest first, and five
+// Preferences > Screen > Frontlight: five steps of brightness, dimmest first, and five
 // of warmth, coolest first (docs/light.md).
 constexpr int kLightSteps = 5;
 constexpr uint8_t kDefaultLightStep = 2;  // the middle of each
 const char* lightBrightnessName(int step);  // "1" to "5"
 const char* lightWarmthName(int step);      // "Coolest", "Cool", "Neutral", "Warm", "Warmest"
 
-// Preferences > Display: a black border along each of the panel's four
+// Preferences > Screen > Black Border: a black border along each of the panel's four
 // edges, each Off, 4, 8 or 12 px wide. The edges are the device's own,
 // named as it is held upright, since the bezel that covers them is
 // physical: when the screen turns, each edge keeps its width
@@ -155,7 +155,7 @@ enum class Edge : uint8_t { Top, Bottom, Left, Right };
 constexpr int kEdgeCount = 4;
 constexpr int kBorderChoiceCount = 4;
 constexpr uint8_t kBorderWidths[kBorderChoiceCount] = {0, 4, 8, 12};
-// The Display panel's choices and the settings text's values.
+// The Screen panel's choices and the settings text's values.
 constexpr const char* kBorderWidthNames[kBorderChoiceCount] = {"Off", "4 px", "8 px", "12 px"};
 // The choice that is `px` wide, or -1 for a width not offered.
 constexpr int borderChoice(int px) {
@@ -174,14 +174,14 @@ struct Border {
   static constexpr Border all(uint8_t w) { return {{w, w, w, w}}; }
 };
 
-// Preferences > Display > Appearance: Light, dark on light as the panel
+// Preferences > Screen > Appearance: Light, dark on light as the panel
 // has always been, or Dark, the whole interface light on black
 // (docs/display.md#appearance). The values are stored.
 enum class Appearance : uint8_t { Light, Dark };
 constexpr int kAppearanceCount = 2;
 const char* appearanceName(Appearance a);  // "Light", "Dark"
 
-// Preferences > Display > Sleep screen: what the panel shows while the
+// Preferences > Screen > Sleep screen: what the panel shows while the
 // device sleeps (docs/power.md#the-sleep-screen). Text, the date and the
 // battery white on black, as it has always been; Pictures, one of the
 // sleep pictures (src/picture/sleep_pictures.h) at each sleep; or Book
@@ -197,35 +197,35 @@ struct Settings {
   uint8_t autoSleepMinutes;  // one of kAutoSleepChoices
   ButtonAction buttons[kControlCount];  // by Control; the home button's always Home
   LabelStyle labels;  // an older spacing, until the App moves it to the launcher (LabelStyle)
-  bool showLowercase;  // Preferences > Keyboard: letter keys in lower case while shift is off
-  uint8_t floatSlots;  // Preferences > Floating Bar: the slots it shows, 4 to 6
+  bool showLowercase;  // Preferences > Keyboard and Buttons: letter keys in lower case while shift is off
+  uint8_t floatSlots;  // Preferences > Screen > Floating Bar: the slots it shows, 4 to 6
   KeyboardLayout keyboardLayout;
-  // Preferences > General > Orientation, and the turned orientation the
+  // Preferences > Screen > Orientation, and the turned orientation the
   // Rotation action turns to from Upright: the last one chosen, Right edge
   // up until one has been (never Upright).
   Orientation orientation;
   Orientation lastTurned;
-  // Preferences > Light: the frontlight on or off, its brightness and its
+  // Preferences > Screen > Frontlight: the frontlight on or off, its brightness and its
   // warmth, 0 to kLightSteps - 1. Off by default, at the middle steps.
   bool lightOn;
   uint8_t lightBrightness;
   uint8_t lightWarmth;
   // Preferences > Text > Default font. Classic by default.
   FontFamily fontFamily;
-  // Preferences > Display: the black border's width at each of the
+  // Preferences > Screen > Black Border: the black border's width at each of the
   // panel's edges, the interface laid out inside it (chrome.h). Off on
   // every edge by default.
   Border border;
-  // Preferences > General > Developer mode: serial commands may drive the
+  // Preferences > Developer > Developer mode: serial commands may drive the
   // interface (docs/developer-mode.md). Off by default. Not in a
   // snapshot's settings.txt, so a restore never turns it on.
   bool developerMode;
-  // Preferences > General > Set Time's 12-hour or 24-hour clock (clock.h):
+  // Preferences > Date and Time > Set Time's 12-hour or 24-hour clock (clock.h):
   // how every time of day on screen is shown. 12-hour by default.
   TimeFormat timeFormat;
-  // Preferences > Display > Appearance. Light by default.
+  // Preferences > Screen > Appearance. Light by default.
   Appearance appearance;
-  // Preferences > Display > Sleep screen. Text by default.
+  // Preferences > Screen > Sleep screen. Text by default.
   SleepScreen sleepScreen;
 
   static Settings defaults();
@@ -256,9 +256,9 @@ int floatMoreActions(const Settings& s, ButtonAction out[kFloatSlotActionCount])
 // Shows `count` slots in the floating bar (kMinFloatSlots to
 // kMaxFloatSlots). The slots it hides keep their actions.
 SetResult setFloatSlots(Settings& s, int count);
-// The Floating Bar panel's Default: five slots and their shipped actions.
+// The Floating Bar page's Default: five slots and their shipped actions.
 void setFloatingBarDefaults(Settings& s);
-// The Buttons panel's Default: the side buttons' shipped actions.
+// The Side Buttons page's Default: the side buttons' shipped actions.
 void setSideButtonDefaults(Settings& s);
 // Holds the screen as `o`; a turned one becomes the one Rotation turns to.
 // Returns Unchanged when it already was.
@@ -318,7 +318,7 @@ constexpr int64_t kDefaultClockSeconds = toSeconds({2026, 11, 29, 9, 41, 0});
 // which then starts from the defaults, as for any record it cannot read.
 // The auto-sleep byte may hold 3, an "Auto-off" choice before auto-sleep;
 // it loads as 5 minutes.
-// Version 4 adds one byte after the labels for the Keyboard panel: 1 to show
+// Version 4 adds one byte after the labels for the Keyboard panel (now Keyboard and Buttons): 1 to show
 // lowercase letters, 0 not. Version 3 (v0.2, 30 bytes) is version 4 without
 // it, and loads with it off. Version 3 stores the eight controls of the
 // Buttons panel. A record with no Home on any control loads with Home on

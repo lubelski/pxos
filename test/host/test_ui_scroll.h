@@ -347,13 +347,13 @@ void scroll_everywhere() {
           check(r, "datebook", keyboard || o != Orientation::Upright);
         }
         // Preferences' panels, some of them taller than the window.
-        for (int p = 0; p < 9; ++p) {
+        for (int p = 0; p < 11; ++p) {
           TestStorage slot(fake_card::Mode::Fat32, &st);
           Rig r(s, &st, &slot);
           settingsApp = &r.app;
           ResumeState at;
           at.screen = 3;
-          at.prefsPanel = static_cast<uint8_t>(p);
+          at.prefsPanel = static_cast<uint8_t>(9 + p);  // each panel and page, as the record holds it
           r.app.restore(at, r.t, kDefaultClockSeconds * 1000);
           if (keyboard) r.keyboardTap();
           check(r, "a panel", false);

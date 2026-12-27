@@ -17,7 +17,7 @@
 
 namespace ui::chrome {
 
-// Dark appearance (Preferences > Display > Appearance, docs/display.md):
+// Dark appearance (Preferences > Screen > Appearance, docs/display.md):
 // while it is on, the parts here draw by dark mode's rules, still dark on
 // light: paper (black once turned over) where a list's or a dialog's
 // shadow or margin falls. The App turns the area's tones over after drawing
@@ -41,7 +41,7 @@ constexpr Size kTurnedArea = {kScreenH, kScreenW};
 constexpr Size areaSize(Orientation o) { return turned(o) ? kTurnedArea : kUprightArea; }
 constexpr Rect areaRect(Orientation o) { return {0, 0, areaSize(o).w, areaSize(o).h}; }
 
-// Preferences > Display: a black border along each of the panel's edges,
+// Preferences > Screen > Black Border: a black border along each of the panel's edges,
 // Off, 4, 8 or 12 px wide (Settings::border). The app area is laid out
 // inside it, so nothing is drawn under it, and taps go where the area's
 // drawing is.
@@ -147,7 +147,7 @@ void launcherBar(Surface& s, const LauncherBar& bar, Size area);
 // the app area. White icons and labels on black, 12 px corners, no shadow
 // and no time; 12 px clear of the area's sides and foot so it reads as
 // floating, and at most 456 px wide, centered, so it is the same bar held
-// either way. Its 4, 5 or 6 slots (Preferences > Floating Bar) share its
+// either way. Its 4, 5 or 6 slots (Preferences > Screen > Floating Bar) share its
 // width with More, always last, each its action's icon (as actionIcon()
 // draws it) over its label in Compact (Glance with 6 slots). Slots never draw a pressed state.
 // More open, the bar grows up by a row, or as many as it takes, of the
@@ -282,7 +282,7 @@ int actionLabelTop(int top, int h);
 // white ring keeps off the frame, the other black on white. The two halves
 // are the same size and the words keep their places, so only the block
 // moves.
-// A toggle may name its states otherwise, as General's clock does
+// A toggle may name its states otherwise, as Date and Time's clock does
 // ("12-hour", "24-hour"); its halves are as wide as its own wider word.
 inline constexpr const char* kToggleWords[2] = {"No", "Yes"};  // off, on
 Size toggleSize(const LineLayout& type = kClassicLayout, const char* const* words = kToggleWords);  // in the font in use
@@ -317,6 +317,18 @@ void valueRow(Surface& s, int labelRight, int top, const char* label, const char
 void fieldRow(Surface& s, int labelRight, int top, const char* label, const Rect& field, const char* value);
 
 void chevronDown(Surface& s, float x, float y);  // 16 x 9
+// A row that opens a page (Preferences' first screen, a panel's row that
+// opens one of its pages, a search result): `name` in `nameFont` from
+// `left`, and at the right, ending at `right`, a chevron pointing right
+// (opensMark()) with `value` in Standard before it. The row's text top is
+// `top`. The name is shown whole where it can be; the value is shown
+// whole where it fits the room left, 24 px clear of the name, or not at
+// all. Neither moves with the other's length.
+void opensRow(Surface& s, int left, int right, int top, const Font& nameFont, const char* name, const char* value);
+// The chevron alone, 8 x 16 px in 3 px strokes, its right edge at `right`
+// and its middle at `cy`; and the room it and its gap to a value take.
+void opensMark(Surface& s, int right, int cy);
+constexpr int kOpensMarkRoom = 8 + 16;
 // A list's check box, `r` (28 x 28 px at Classic's line).
 void checkBox(Surface& s, const Rect& r, bool ticked);
 
@@ -452,7 +464,7 @@ int dropdownItemAt(const Menu* menus, int count, int open, int x, int y, Size ar
 // `selected` highlighted. Item rows are `itemH` apart (60 px at Classic's
 // line: LineLayout::popupItemH() of `type`, the line it draws for). A list too tall for the area
 // is laid out in two columns, filled down the first, so it never runs off
-// the screen (the Buttons panel's ten actions, turned); one too tall for
+// the screen (the Side Buttons page's ten actions, turned); one too tall for
 // two columns of those has rows of kCompactItemH (a category picker of 18,
 // turned).
 // With `ruleBefore`, a rule across the list above that item, as Palm drew
@@ -462,7 +474,7 @@ int dropdownItemAt(const Menu* menus, int count, int open, int x, int y, Size ar
 constexpr int kPopupItemH = 60, kCompactItemH = 48;
 // With `icons`, each item has its action's icon on a black tile of
 // kIconTileW x kIconTileH before its name (the action lists of
-// Preferences > Buttons and Floating Bar), drawn as `state` says.
+// Preferences > Keyboard and Buttons > Side Buttons and Floating Bar), drawn as `state` says.
 constexpr int kIconTileW = 54, kIconTileH = 48;
 struct PopupIcons {
   const ButtonAction* actions = nullptr;

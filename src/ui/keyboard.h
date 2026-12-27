@@ -10,7 +10,7 @@
 // capital; tapped again before that capital it is off. There is no caps
 // lock. Shift, space, return and delete are drawn as icons (icons.h).
 //
-// The letters come in two orders (Preferences > Keyboard > Layout), on the
+// The letters come in two orders (Preferences > Keyboard and Buttons > Layout), on the
 // same grid with the same key sizes: QWERTY, and Alphabetical, A to J, K to
 // S and T to Z, as Palm OS's keyboard had them.
 //
@@ -56,7 +56,7 @@ const Key& keyAt(Layout l, int i, bool hide = true);
 const Key* keyHit(Layout l, int x, int y, bool hide = true);
 
 // Draws the rule, the dividers and the keys. Letter keys show capitals,
-// unless `lowercase` (Preferences > Keyboard, "Show lowercase letters"):
+// unless `lowercase` (Preferences > Keyboard and Buttons, "Show lowercase letters"):
 // then they show lower case while shift is off. Shift on draws its key
 // inverted, either way.
 void draw(Surface& s, Layout l, Shift shift, bool lowercase, bool hide = true);

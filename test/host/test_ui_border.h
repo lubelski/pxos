@@ -1,4 +1,4 @@
-// Preferences > Display: a black border along each of the panel's edges,
+// Preferences > Screen > Black Border: a black border along each of the panel's edges,
 // Off, 4, 8 or 12 px wide, the interface laid out inside it. Included at
 // the end of test_ui.cpp.
 #pragma once
@@ -106,17 +106,17 @@ void test_black_border() {
       CHECK(found && toneAt(r.app, r.t, a.right() - 1, a.y + chrome::titleRow(lay(), nullptr).h - 2) == kBlack);
     }
 
-  // The Display panel: a row for each edge, Top, Bottom, Left, Right, each
+  // Screen > Black Border: a row for each edge, Top, Bottom, Left, Right, each
   // Off by default. A new width closes the popup and lays the screen out
   // again with one full refresh, and is stored.
   {
     Rig r;
     r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
     r.after();
-    CHECK(r.panel("Display") == Refresh::Fast);
-    CHECK(r.at("screen=prefs:display page=1/1 overlay=none"));
-    CHECK(logged("ui: prefs panel=display from=index"));
-    renderBoth(r.app, r.t, "prefs-display");
+    CHECK(r.panel("Black Border") == Refresh::Fast);
+    CHECK(r.at("screen=prefs:black_border page=1/1 overlay=none"));
+    CHECK(logged("ui: prefs panel=black_border from=row"));
+    renderBoth(r.app, r.t, "prefs-black-border");
     // A row's picker, where it is drawn, the border counted.
     const auto picker = [&](int e) { return r.app.tapPoint(r.app.prefsControlAt(e)); };
     const auto choose = [&](int e, int choice) {
@@ -130,12 +130,12 @@ void test_black_border() {
       const Point p = picker(0);
       CHECK(r.tap(p.x, p.y) == Refresh::Fast);
       CHECK(logged("ui: popup open kind=black_border control=0"));
-      renderBoth(r.app, r.t, "prefs-display-popup");
+      renderBoth(r.app, r.t, "prefs-black-border-popup");
       CHECK(r.tap(kPopupX(), kPopupItem(0, 0, 2, kBorderChoiceCount)) == Refresh::Full);
     }
     CHECK(logged("ui: black_border top=8 bottom=0 left=0 right=0 why=preferences"));
     CHECK((r.app.settings().border == Border{{8, 0, 0, 0}}) && r.app.takeSettingsChanged());
-    CHECK(r.at("screen=prefs:display page=1/1 overlay=none"));
+    CHECK(r.at("screen=prefs:black_border page=1/1 overlay=none"));
     CHECK(borderBlack(r.app, r.t));
     CHECK(toneAt(r.app, r.t, 0, 300) == kWhite);  // the left edge: no border
     // The one already set closes the popup as any choice does.

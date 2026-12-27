@@ -744,7 +744,7 @@ bool borderDrawn(const Screen& sc, const Insets& in) {
 // The device's menu's Light (docs/wxos.md, "Light"): a layer of the light
 // on or off, a toggle changed in place, and Brightness and Warmth, each a
 // layer of five steps. A step closes the menu and turns the light on, as
-// PxOS's Light panel does; the power button's hold toggles it.
+// PxOS's Frontlight rows (Preferences > Screen) does; the power button's hold toggles it.
 void test_light_menu() {
   Rig r;
   r.shell.setLight({false, 2, 2}, "settings");

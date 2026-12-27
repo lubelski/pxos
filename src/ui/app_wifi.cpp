@@ -186,6 +186,12 @@ Refresh App::wifiChanged() {
         look == chrome::WifiLook::Off ? "off" : look == chrome::WifiLook::Joined ? "joined" : "not_joined", bands);
     return noteRefresh(Refresh::Fast);
   }
+  // The first screen's Wi-Fi row: when what it says changes.
+  if (!asleep_ && screen_ == Screen::Prefs && prefsIndex_ && overlay_ == Overlay::None &&
+      prefsPanelValue(PrefsPanel::Wifi) != prefsWifiShown_) {
+    log("ui: wifi changed");
+    return noteRefresh(Refresh::Fast);
+  }
   if (asleep_ || !onPanel(PrefsPanel::Wifi) || overlay_ != Overlay::None) return Refresh::None;
   // The list may have grown or shrunk: the page it shows stays in it.
   prefsPage_ = std::min(prefsPage_, prefsPages() - 1);

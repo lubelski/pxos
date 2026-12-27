@@ -52,7 +52,7 @@
 0:WAIT:^ui: shown screen=launcher .*refresh=full 
 200:TAP:159,370
 0:WAIT:^ui: shown screen=prefs:index 
-700:TAP:300,159
+700:TAP:200,587
 0:WAIT:^ui: prefs panel=storage from=index
 0:WAIT:^ui: shown screen=prefs:storage page=1/2 overlay=none 
 700:KEY:RIGHT

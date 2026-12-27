@@ -1,21 +1,21 @@
-# Appearance, part 1 of 2: Preferences > Display's Dark, chosen and saved,
+# Appearance, part 1 of 2: Preferences > Screen's Dark, chosen and saved,
 # shown with a full refresh, then the launcher dark. Part 2 is the next
 # boot, with the same --flash-dir and --keep-nvs. Run by x4sim.
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:159,370
 0:WAIT:^ui: open app=Prefs
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
-# The index: Display, the first name.
-200:TAP:60,111
-0:WAIT:^ui: prefs panel=display from=index
-0:WAIT:^ui: shown screen=prefs:display page=1/1 overlay=none .*n=4 
+# The first screen: Screen, under Display and input.
+200:TAP:200,275
+0:WAIT:^ui: prefs panel=screen from=index
+0:WAIT:^ui: shown screen=prefs:screen page=1/2 overlay=none .*n=4 
 # Dark, the toggle's right half.
-200:TAP:400,88
+200:TAP:410,141
 0:WAIT:^ui: toggle name=appearance on=1$
 0:WAIT:^ui: appearance dark why=preferences$
-0:WAIT:^ui: shown screen=prefs:display page=1/1 overlay=none refresh=full n=5 
+0:WAIT:^ui: shown screen=prefs:screen page=1/2 overlay=none refresh=full n=5 
 0:WAIT:^ui: settings saved bytes=53 ok=1$
-0:SHOT:dark-prefs-display.png
+0:SHOT:dark-prefs-screen.png
 700:HOME
 0:WAIT:^ui: shown screen=launcher .*refresh=full n=6 
 0:SHOT:dark-launcher.png

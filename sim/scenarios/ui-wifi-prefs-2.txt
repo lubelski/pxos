@@ -6,7 +6,7 @@
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:159,370
 0:WAIT:^ui: shown screen=prefs:index
-200:TAP:80,234
+200:TAP:200,187
 0:WAIT:^ui: prefs panel=wifi from=index
 0:WAIT:^ui: shown screen=prefs:wifi page=1/1 overlay=none 
 0:SHOT:wifi-remembered.png
@@ -16,22 +16,22 @@
 0:WAIT:^ui: wifi forgotten
 0:WAIT:^ui: shown screen=prefs:wifi 
 0:SHOT:wifi-forgotten.png
-# Turned: Done, General, Orientation, Right edge up, then Done and Wi-Fi again.
+# Turned: Done, Screen, Orientation, Right edge up, then Done and Wi-Fi again.
 700:TAP:80,766
 0:WAIT:^ui: prefs done panel=wifi
 0:WAIT:^ui: shown screen=prefs:index
-700:TAP:300,111
-0:WAIT:^ui: prefs panel=general
-0:WAIT:^ui: shown screen=prefs:general
-700:TAP:230,482
+700:TAP:200,275
+0:WAIT:^ui: prefs panel=screen
+0:WAIT:^ui: shown screen=prefs:screen
+700:TAP:230,250
 0:WAIT:^ui: popup open kind=orientation
-700:TAP:154,541
+700:TAP:154,309
 0:WAIT:^ui: orientation=right_edge_up
 0:WAIT:^ui: shown
 700:TAP:43,121
 0:WAIT:^ui: prefs done
 0:WAIT:^ui: shown screen=prefs:index
-700:TAP:301,285
+700:TAP:292,285
 0:WAIT:^ui: prefs panel=wifi from=index
 0:WAIT:^ui: shown screen=prefs:wifi 
 # Scan, on the panel's first page.

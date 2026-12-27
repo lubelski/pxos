@@ -1,4 +1,4 @@
-// The sleep screen's choice, Preferences > Display > Sleep screen
+// The sleep screen's choice, Preferences > Screen > Sleep screen
 // (docs/power.md#the-sleep-screen): Text, drawn by drawSleep() in app.cpp;
 // Pictures, one of the sleep pictures WxOS shows (src/picture/
 // sleep_pictures.h), a different one at each sleep; or Book cover, the cover

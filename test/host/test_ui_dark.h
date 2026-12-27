@@ -1,4 +1,4 @@
-// Preferences > Display > Appearance: Dark (docs/display.md#appearance).
+// Preferences > Screen > Appearance: Dark (docs/display.md#appearance).
 // The screens drawn by dark mode's rules and turned over, the device bar
 // left black with its white line, the parts that change (the title tab,
 // dialogs, lists' shadows, Datebook's own events, the library's covers),
@@ -98,31 +98,31 @@ void test_dark_appearance() {
     renderBoth(r.app, r.t, "dark-turned-launcher");
   }
 
-  // Preferences > Display: Appearance's toggle, Light or Dark. Dark is
+  // Preferences > Screen: Appearance's toggle, Light or Dark. Dark is
   // stored, logged, and shown with a full refresh; Light again goes back.
   {
     Rig r;
     r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
     r.after();
-    CHECK(r.panel("Display") == Refresh::Fast);
-    renderBoth(r.app, r.t, "prefs-display-appearance");
-    const Rect dark = r.app.prefsToggleWordAt(kEdgeCount, 1);
+    CHECK(r.panel("Screen") == Refresh::Fast);
+    renderBoth(r.app, r.t, "prefs-screen-appearance");
+    const Rect dark = r.app.prefsToggleWordAt(0, 1);
     const Point p = r.app.tapPoint(dark);
     CHECK(r.tap(p.x + 4, p.y) == Refresh::Full);
     CHECK(logged("ui: toggle name=appearance on=1"));
     CHECK(logged("ui: appearance dark why=preferences"));
     CHECK(r.app.dark() && r.app.takeSettingsChanged());
-    CHECK(r.at("screen=prefs:display page=1/1 overlay=none"));
-    renderBoth(r.app, r.t, "dark-prefs-display");
+    CHECK(r.at("screen=prefs:screen page=1/"));
+    renderBoth(r.app, r.t, "dark-prefs-screen");
     // Dark again: nothing changes.
     CHECK(r.tap(p.x + 4, p.y) == Refresh::None);
-    // The black border's rows are under it, and still where they are drawn.
-    const Point top = r.app.tapPoint(r.app.prefsControlAt(0));
+    // The rows under it are still where they are drawn: Orientation's.
+    const Point top = r.app.tapPoint(r.app.prefsControlAt(1));
     CHECK(r.tap(top.x, top.y) == Refresh::Fast);
-    CHECK(logged("ui: popup open kind=black_border control=0"));
-    renderBoth(r.app, r.t, "dark-prefs-display-popup");
+    CHECK(r.where().find("overlay=popup") != std::string::npos);
+    renderBoth(r.app, r.t, "dark-prefs-screen-popup");
     r.tap(5, 5);  // a tap outside closes it
-    const Point light = r.app.tapPoint(r.app.prefsToggleWordAt(kEdgeCount, 0));
+    const Point light = r.app.tapPoint(r.app.prefsToggleWordAt(0, 0));
     CHECK(r.tap(light.x + 4, light.y) == Refresh::Full);
     CHECK(logged("ui: appearance light why=preferences") && !r.app.dark());
   }
@@ -157,8 +157,8 @@ void test_dark_appearance() {
     Rig r(darkAs());
     r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
     r.after();
-    r.panel("General");
-    CHECK(tapCtl(r, 2) == Refresh::Fast);  // Auto-sleep
+    r.panel("Power");
+    CHECK(tapCtl(r, 0) == Refresh::Fast);  // Auto-sleep
     CHECK(r.where().find("overlay=popup") != std::string::npos);
     const Rect box = r.app.openListRect();
     renderBoth(r.app, r.t, "dark-popup");
@@ -167,6 +167,8 @@ void test_dark_appearance() {
     CHECK(allBlack(b, kScreenW, {box.right(), box.y + d, d, box.h}));
     CHECK(allBlack(b, kScreenW, {box.x + d, box.bottom(), box.w, d}));
     r.tap(5, 5);
+    r.tap(81, 756);  // Done
+    r.panel("Date and Time");
     // A dialog: Set Time. Its title band is not filled (black, the title
     // white), a 2 px rule under it, and a margin of black all round.
     CHECK(tapCtl(r, 0) == Refresh::Fast);

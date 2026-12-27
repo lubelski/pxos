@@ -9,9 +9,11 @@ void test_toggles() {
     void (*set)(Settings&, FakeWifi&, bool);
   };
   static const Row kRows[] = {
-      {"dev-mode", 0, 4, [](Settings& s, FakeWifi&, bool on) { s.developerMode = on; }},
-      {"light", 5, 0, [](Settings& s, FakeWifi&, bool on) { s.lightOn = on; }},
-      {"wifi", 6, 0, [](Settings&, FakeWifi& w, bool on) { w.on = on; }},
+      // By the sleep record's numbers, the panel's plus 9: Developer,
+      // Screen, Wi-Fi.
+      {"dev-mode", 16, 0, [](Settings& s, FakeWifi&, bool on) { s.developerMode = on; }},
+      {"light", 10, 3, [](Settings& s, FakeWifi&, bool on) { s.lightOn = on; }},
+      {"wifi", 9, 0, [](Settings&, FakeWifi& w, bool on) { w.on = on; }},
   };
   for (const Orientation o : {Orientation::Upright, Orientation::RightEdgeUp}) {
     const int areaW = o == Orientation::Upright ? 480 : 800;
@@ -30,9 +32,9 @@ void test_toggles() {
         at.prefsPanel = static_cast<uint8_t>(row.panel);
         at.clockMs = kDefaultClockSeconds * 1000;
         r.app.restore(at, r.t, at.clockMs);
-        // To Dev Mode, on General's last page.
-        if (o == Orientation::Upright) toLastPage(r);
-        for (int k = pageOf(r).second; row.panel == 0 && o != Orientation::Upright && k > 1; --k) r.downKey();
+        // Paged to the row: Screen's Light is on its second page turned.
+        const int window = o == Orientation::Upright ? actionBarTop() : 480 - 72 - 8;
+        for (int k = 0; k < 4 && r.app.prefsToggleAt(row.control).bottom() > window; ++k) r.downKey();
         renderBoth(r.app, r.t, ("toggle-" + held + row.name + (on ? "-on" : "-off")).c_str());
         const Rect c = r.app.prefsToggleAt(row.control);
         control[on] = c;

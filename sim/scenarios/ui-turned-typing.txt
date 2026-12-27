@@ -6,13 +6,13 @@
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:159,370
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
-# The index: General.
-200:TAP:300,111
-0:WAIT:^ui: prefs panel=general from=index
-0:WAIT:^ui: shown screen=prefs:general .*n=4 
-200:TAP:230,482
+# The first screen: Screen.
+200:TAP:200,275
+0:WAIT:^ui: prefs panel=screen from=index
+0:WAIT:^ui: shown screen=prefs:screen .*n=4 
+200:TAP:230,250
 0:WAIT:^ui: popup open kind=orientation control=0
-700:TAP:154,541
+700:TAP:154,309
 0:WAIT:^ui: orientation=right_edge_up why=preferences
 # Home, then Memos: screen (323, 247).
 1700:HOME
