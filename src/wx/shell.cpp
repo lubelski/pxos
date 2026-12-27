@@ -505,6 +505,7 @@ void Shell::sleep(int lowBattery) {
   sleepBattery_ = lowBattery;
   down_ = false;
   sleepShown_ = pickSleepPicture();
+  sleepFailLogged_ = false;
   log("wx: sleep_picture shown=%s choice=%s", sleepShown_ ? sleepShown_->key() : "none", sleepChoice_.c_str());
   log("wx: shown screen=sleep from=%s app=%s", screenName(screen_), front_ >= 0 ? ui::appKey(card().app) : "none");
 }
@@ -1432,7 +1433,15 @@ void Shell::draw(Surface& s, uint32_t nowMs) const {
   if (asleep_) {
     // The sleep picture fills the whole panel, bezel and all: no border
     // over it, nothing laid out in the area.
-    if (sleepShown_) sleepShown_->draw(s);
+    const char* why = "?";
+    if (sleepShown_ && !sleepShown_->draw(s, &why)) {
+      // A stored picture inflates as it is drawn (sleep_pictures.h); if
+      // that fails, nothing may stop the sleep: a pattern, which never
+      // fails, in its place.
+      if (!sleepFailLogged_) log("wx: sleep_picture failed picture=%s result=%s shown=arcs", sleepShown_->key(), why);
+      sleepFailLogged_ = true;
+      if (const SleepPicture* p = picture::findSleepPicture("arcs")) p->draw(s);
+    }
     s.setShiftX(0);
     s.setShiftY(0);
     s.clearClip();

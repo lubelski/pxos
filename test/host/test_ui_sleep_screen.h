@@ -172,6 +172,45 @@ void test_sleep_screen_pictures() {
     CHECK(low.app.sleepShows() == App::SleepShows::Text && low.app.sleepPicture() == nullptr);
     CHECK(logged("ui: sleep_screen shows=text choice=pictures why=low_battery"));
   }
+  // A picture that cannot be drawn (its inflate gets no memory): the sleep
+  // goes on, on the Text screen, said once in the log.
+  {
+    auto isStored = [](const picture::SleepPicture* p) {
+      const std::string k = p ? p->key() : "";
+      return k == "great-wave" || k == "sudden-shower" || k == "peacock-skirt";
+    };
+    Rig f(s);
+    f.app.sleep(f.t, 80);
+    for (int i = 0; i < 12 && !isStored(f.app.sleepPicture()); ++i) {
+      f.app.wake(f.t += 1000, f.app.clockMs(f.t));
+      f.app.sleep(f.t, 80);
+    }
+    const picture::SleepPicture* p = f.app.sleepPicture();
+    CHECK(isStored(p) && f.app.sleepShows() == App::SleepShows::Picture);
+    Rig plain;
+    plain.t = f.t;
+    plain.app.sleep(plain.t, 80);
+    store::setBulkMemory(
+        [](size_t n) -> void* { return n == static_cast<size_t>(picture::kPictureBytes) ? nullptr : std::malloc(n); },
+        nullptr);
+    logLines.clear();
+    const std::vector<uint8_t> shown = sleepPixels(f.app, f.t);
+    const std::vector<uint8_t> again = sleepPixels(f.app, f.t);
+    store::setBulkMemory(nullptr, nullptr);
+    char line[128];
+    std::snprintf(line, sizeof(line),
+                  "ui: sleep_screen shows=text choice=pictures why=picture_failed picture=%s result=no_memory",
+                  p ? p->key() : "none");
+    int said = 0;
+    for (const std::string& l : logLines) said += l.find(line) != std::string::npos;
+    CHECK(said == 1);
+    CHECK(f.app.sleepShows() == App::SleepShows::Text && f.app.sleepPicture() == nullptr);
+    CHECK(shown == sleepPixels(plain.app, plain.t) && again == shown);
+    // The next sleep chooses again.
+    f.app.wake(f.t += 1000, f.app.clockMs(f.t));
+    f.app.sleep(f.t, 80);
+    CHECK(f.app.sleepShows() == App::SleepShows::Picture);
+  }
   // Text, the default: as it always was.
   {
     Rig t;

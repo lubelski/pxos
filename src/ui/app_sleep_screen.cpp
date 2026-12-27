@@ -94,6 +94,7 @@ void App::tookSleepCover(CoverResult& r) {
 
 void App::chooseSleepScreen() {
   sleepShows_ = SleepShows::Text;
+  sleepPictureFailed_ = false;
   const SleepScreen choice = settings_.sleepScreen;
   const char* why = "chosen";
   if (sleepLowBattery_ && choice != SleepScreen::Text) {
@@ -120,8 +121,11 @@ void App::chooseSleepScreen() {
 // orientation: each is 480 x 800, made for the panel held upright, and the
 // surface is left upright for the glue to present it so. Drawn the same in
 // Dark: the sleep screen is never turned over. The cover in 2 bits on a
-// Gray4 surface, else in 1.
-void App::drawSleepPicture(Surface& s) const {
+// Gray4 surface, else in 1. A sleep picture is inflated as it is drawn
+// (sleep_pictures.h); if that fails, nothing may stop the sleep, so the
+// screen is Text instead, said once in the log.
+bool App::drawSleepPicture(Surface& s) const {
+  if (sleepShows() == SleepShows::Text) return false;
   s.setOrientation(Orientation::Upright);
   s.setShiftX(0);
   s.setShiftY(0);
@@ -129,9 +133,14 @@ void App::drawSleepPicture(Surface& s) const {
   if (sleepShows_ == SleepShows::Cover) {
     s.clear(kWhite);
     picture::draw(s, s.gray() && !sleepGray_.empty() ? sleepGray_ : sleepCover_, 0, 0, false);
-  } else if (sleepPicture_) {
-    sleepPicture_->draw(s);
+    return true;
   }
+  const char* why = "?";
+  if (sleepPicture_ && sleepPicture_->draw(s, &why)) return true;
+  sleepPictureFailed_ = true;
+  log("ui: sleep_screen shows=text choice=%s why=picture_failed picture=%s result=%s",
+      sleepScreenKey(settings_.sleepScreen), sleepPicture_ ? sleepPicture_->key() : "none", why);
+  return false;
 }
 
 }  // namespace ui

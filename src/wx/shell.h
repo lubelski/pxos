@@ -376,6 +376,7 @@ class Shell {
 
   std::string sleepChoice_ = kShuffle;
   const SleepPicture* sleepShown_ = nullptr;
+  mutable bool sleepFailLogged_ = false;  // its draw failed, and the log said so
   uint32_t shuffle_ = 1;
   bool sleepPictureChosen_ = false;
 

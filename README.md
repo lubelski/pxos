@@ -356,8 +356,13 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
 - A sleep picture from a source image (docs/wxos.md, "Sleep pictures"),
   WxOS's and PxOS's:
   `python3 -I scripts/sleep_picture.py SOURCE KEY --box X,Y,W --levels B,W`
-  writes `src/picture/sleep/KEY.cpp` (the 48,000 bytes) and `KEY.png` to look
-  at. Python's standard library only; a source that is not a PNG goes
+  writes `src/picture/sleep/KEY.cpp` (the 48,000 bytes, deflated, with
+  their length as `kPictureKeyBytes`) and `KEY.png` to look at; `--repack
+  KEY` rewrites the `.cpp` from the `.png`, and `--check`, in
+  `host_test.sh`, holds the two to the same pixels. The firmware inflates
+  a picture with `book::inflate` as it draws it, so a binary that links the
+  picture code links `src/book/inflate.cpp` too (WxOS's env and its host
+  and simulator lists name it). Python's standard library only; a source that is not a PNG goes
   through macOS's `sips`. `--box` is the 3:5 crop as fractions of the
   source; `--levels` cleans the paper to white, which matters most for a
   print's tinted ground, and too high a black point loses a pen drawing's

@@ -889,6 +889,10 @@ cover to show ([power.md](power.md#the-sleep-screen)).
     run together at the foot.
 
   The patterns are drawn by code, a test for each pixel, and cost no flash.
+  The art is stored deflated, 21 to 38 KB a picture in place of 48,000
+  bytes, and inflated into PSRAM each time one is drawn; if that fails, the
+  sleep shows Arcs in its place (`wx: sleep_picture failed picture=...
+  result=... shown=arcs`).
   The art is public domain, from reproductions Wikimedia Commons marks so;
   `src/picture/sleep/SOURCES.md` gives each one's title, maker, year, page
   and licence, and what was tried and dropped. Woodblock prints and pen
