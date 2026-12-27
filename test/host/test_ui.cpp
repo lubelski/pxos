@@ -8034,6 +8034,7 @@ int main(int argc, char** argv) {
     test_reader_font_turned_and_sleep();
     test_reader_library_covers();
     test_reader_cover_pictures();
+    test_reader_covers_off_the_loop();
     test_reader_cover_failures();
     test_reader_covers_model();
     test_reader_text_pictures();
@@ -8212,6 +8213,7 @@ int main(int argc, char** argv) {
   test_reader_font_turned_and_sleep();
   test_reader_library_covers();
   test_reader_cover_pictures();
+  test_reader_covers_off_the_loop();
   test_reader_cover_failures();
   test_reader_covers_model();
   test_reader_text_pictures();

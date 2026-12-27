@@ -56,6 +56,8 @@ void App::drawClock(Surface& s, const DateTime& now) const {
 Refresh App::tick(uint32_t nowMs) {
   nowMs_ = nowMs;
   if (asleep_ || pressedCell_ >= 0) return Refresh::None;
+  // A cover the worker finished (the library's, or the sleep screen's).
+  takeCover();
   // A picture's view, in gray on the panel, is not drawn over: a fast
   // refresh would leave its gray in traces. What a timer brings shows when
   // it closes.

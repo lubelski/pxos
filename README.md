@@ -147,6 +147,19 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   its stack checked in `package.sh` by `stack_frames.py --path <its
   function>`; give the function a unique, non-anonymous name, since the
   check takes the first match.
+- Work moved off the UI's loop follows the web fetch's shape: a pure C++
+  object with an atomic state the App hands a job to and takes it back
+  from (`WebService`, `CoverWork` in `src/ui/reader_covers.h`), a device
+  file `*_esp32.cpp` that runs `work()` on a FreeRTOS task (built for
+  PxOS by `+<*>`, kept out of WxOS by its own list), and a `sim/*.cpp`
+  whose poll runs it in the main loop (in `scripts/sim_build.sh` twice);
+  a host test calls `work()` itself between ticks (`tickCovers()` in
+  `test_ui_reader_pictures.h`). Whatever the job calls must not build a
+  table the first time it is used (a function-local `static` filled
+  under a `made` flag): with two tasks that table can be read half built.
+  `sim_test.sh` counts log lines by prefix (`'^ui: reader cover ' 1`), so
+  a new line beside an old one takes a name the old prefix does not match
+  (`ui: reader cover_job ...`).
 - A new source file under `src/` is built for the device on its own
   (`build_src_filter = +<*>` in `platformio.ini`), but the host tests and
   the simulator list their files by hand: add it to `scripts/host_test.sh`

@@ -197,10 +197,12 @@ InflateResult stored(Reader& r) {
   return InflateResult::Ok;
 }
 
-InflateResult fixed(Reader& r) {
-  static Huffman lit, dist;
-  static bool made = false;
-  if (!made) {
+// The fixed codes (RFC 1951, 3.2.6), built once before main() runs, so
+// two tasks inflating at once (the UI's and a cover's worker) never see
+// them half built.
+struct FixedCodes {
+  Huffman lit, dist;
+  FixedCodes() {
     uint8_t l[288];
     for (int s = 0; s < 144; ++s) l[s] = 8;
     for (int s = 144; s < 256; ++s) l[s] = 9;
@@ -209,10 +211,11 @@ InflateResult fixed(Reader& r) {
     build(lit, l, 288);
     for (int s = 0; s < 30; ++s) l[s] = 5;
     build(dist, l, 30);
-    made = true;
   }
-  return codes(r, lit, dist);
-}
+};
+const FixedCodes kFixedCodes;
+
+InflateResult fixed(Reader& r) { return codes(r, kFixedCodes.lit, kFixedCodes.dist); }
 
 InflateResult dynamic(Reader& r) {
   static constexpr uint8_t kOrder[19] = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15};

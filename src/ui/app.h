@@ -578,6 +578,10 @@ class App {
   // The books on the card that the Reader lists and reads. None (the
   // default): its library says there is no card. `b` must outlive the App.
   void setBooks(book::Books* b) { books_ = b; }
+  // The covers made off the UI's loop (reader_covers.h, CoverWork): main.cpp
+  // runs the job waiting on a worker of its own (ui/cover_worker.h); a host
+  // test calls work() itself.
+  CoverWork& coverWork() { return coverWork_; }
   // Where it keeps every book's place and title (reader_files.h). None:
   // seven places, in its state, and each book opened for its title.
   void setReaderFiles(store::Files* f) { readerFiles_ = f; }
@@ -1931,10 +1935,19 @@ class App {
   // The card became ready while the Reader waited for it: the library
   // listed, and the book reopened. None when nothing waited.
   Refresh readerTick();
-  // The library's covers not made yet, on the page shown: made from their
-  // books, as many as fit in kReaderCoverBudgetMs (at least one), then
-  // drawn, when any is a picture (app_reader_library.cpp, reader_covers.h).
+  // The library's covers not made yet, on the page shown: handed to the
+  // cover's worker one at a time (coverWork_), and drawn once none of the
+  // page's is left to make, when any is a picture (app_reader_library.cpp,
+  // reader_covers.h). A job the library no longer wants is cancelled.
   Refresh readerCoverTick();
+  // What the cover's worker finished, taken in: the library's or the sleep
+  // screen's. Draws nothing itself.
+  void takeCover();
+  // The cover's job in hand stops, of `kind` or (null) either, and the log
+  // says why.
+  void cancelCover(const char* why, const CoverJob::Kind* kind = nullptr);
+  // The sleep screen's cover the worker made, taken in.
+  void tookSleepCover(CoverResult& r);
   // The pictures in the page's text (app_reader_pictures.cpp,
   // reader_pictures.h): those of the page shown not made yet, made from
   // the book as many as fit in kReaderPictureBudgetMs (at least one), then
@@ -1962,9 +1975,9 @@ class App {
   bool readerFindBook(uint32_t key, ReaderShelfBook& b);
   // The sleep screen's book cover (app_sleep_screen.cpp): with Book cover
   // chosen, the cover of the book last open made at the whole screen's size
-  // (or read from the cache) and held for the next sleep, since the card
-  // is not there to read at a sleep. Once a book; nothing on screen
-  // changes.
+  // (or read from the cache) on the cover's worker and held for the next
+  // sleep, since the card is not there to read at a sleep. Once a book;
+  // nothing on screen changes.
   void sleepCoverTick();
   // Lets go of the held book cover.
   void dropSleepCover(const char* why);
@@ -2723,6 +2736,8 @@ class App {
 
   // The Reader.
   book::Books* books_ = nullptr;
+  CoverWork coverWork_;
+  uint32_t coversQueuedMs_ = 0;  // when the page's first cover was handed out, for the log
   web::Pages* webPages_ = nullptr;
   store::Files* readerFiles_ = nullptr;
   void (*heapProbe_)(const char* when) = nullptr;

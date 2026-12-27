@@ -132,16 +132,19 @@ it has to say to plug in the charger.
 **The cover is made before the sleep.** The sleep screen is drawn just
 before the card powers down, and the card copy may hold the card's lock
 for a file, so nothing is read from the card at a sleep. With Book cover
-chosen, the App's tick makes the cover of the book last open as soon as
-it can (just after the book opens, or Book cover is chosen, or the card is
-ready after a boot): from the cache when it was made before,
+chosen, the App's tick hands the cover of the book last open to the
+covers' worker as soon as it can (just after the book opens, or Book cover
+is chosen, or the card is ready after a boot, and after the library's
+covers of the page shown), which makes it off the UI's loop
+([reader.md](reader.md#made-off-the-uis-loop)): from the cache when it was made before,
 `pxos/cache/covers/<book>-480x800.bmp` and, in 2 bits,
 `<book>-480x800-gray.bmp`, else from the book, both from one read of its
 picture, and keeps them there ([reader.md](reader.md#covers)). They are
 held in bulk memory, 48,000 and 96,000 bytes in PSRAM, until another book
 is opened or another choice made, and the sleep draws from there. A cache
 holding the 1-bit file alone (kept before the gray pass) makes both again. A sleep before it is made (a few seconds
-after a boot, or with the card out) shows a picture. A book is tried once, and again
+after a boot, or with the card out) shows a picture; a sleep while it is
+being made stops it, and it is made after the wake. A book is tried once, and again
 only after another book has been open.
 
 ### The gray pass

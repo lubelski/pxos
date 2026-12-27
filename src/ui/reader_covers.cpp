@@ -62,6 +62,8 @@ const char* coverMadeName(CoverMade::Is is) {
       return "not_saved";
     case CoverMade::Is::Cached:
       return "cached";
+    case CoverMade::Is::Stopped:
+      return "stopped";
   }
   return "?";
 }
@@ -95,6 +97,7 @@ void ReaderCovers::list(book::Books& books) {
     kept.push_back(n);
   }
   names_.swap(kept);
+  ++listing_;
   listed_ = true;
   const int w = w_, h = h_;
   w_ = h_ = -1;
@@ -118,6 +121,8 @@ int ReaderCovers::prune(book::Books& books, const std::vector<uint32_t>& keys) {
 }
 
 void ReaderCovers::forget() {
+  ++listing_;
+  fresh_ = 0;
   listed_ = false;
   names_.clear();
   made_.clear();
@@ -149,13 +154,18 @@ ReaderCovers::Look ReaderCovers::look(book::Books& books, uint32_t key, const pi
 
 namespace {
 
+bool stopped(const picture::KeepGoing* keepGoing) { return keepGoing && !(*keepGoing)(); }
+
 // Opens `file`, finds its cover picture, and makes it at w x h into `pic`:
-// Made (in `pic`, not yet kept), None, Bad or Failed, with what the log
-// says. With `gray`, the same picture in 2 bits too, from the same bytes;
-// left empty when it cannot be made.
+// Made (in `pic`, not yet kept), None, Bad, Failed or Stopped, with what
+// the log says. With `gray`, the same picture in 2 bits too, from the same
+// bytes; left empty when it cannot be made.
 CoverMade coverPicture(book::Books& books, const std::string& file, int w, int h, picture::Bitmap& pic,
-                       picture::Bitmap* gray = nullptr) {
+                       picture::Bitmap* gray, const picture::KeepGoing* stop) {
   CoverMade m;
+  m.is = CoverMade::Is::Stopped;
+  if (stopped(stop)) return m;
+  m.is = CoverMade::Is::Failed;
   std::unique_ptr<book::Source> src = books.open(file);
   book::Book bk;
   if (!src || !bk.open(*src)) return m;  // Failed
@@ -166,15 +176,25 @@ CoverMade coverPicture(book::Books& books, const std::string& file, int w, int h
     return m;
   }
   store::Text bytes;
+  if (stopped(stop)) {
+    m.is = CoverMade::Is::Stopped;
+    return m;
+  }
   if (!bk.readFile(path, bytes, book::kMaxCoverBytes)) return m;  // Failed
   m.bytes = bytes.size();
   const uint8_t* data = reinterpret_cast<const uint8_t*>(bytes.data());
   m.format = picture::formatOf(data, bytes.size());
-  m.result = picture::render(data, bytes.size(), w, h, picture::Fit::Fill, 1, pic, &m.info);
+  m.result = picture::render(data, bytes.size(), w, h, picture::Fit::Fill, 1, pic, &m.info, stop);
   if (m.result == picture::Result::NoMemory) return m;  // Failed
+  if (m.result == picture::Result::Stopped) {
+    m.is = CoverMade::Is::Stopped;
+    return m;
+  }
   m.is = m.result == picture::Result::Ok ? CoverMade::Is::Made : CoverMade::Is::Bad;
+  // A 2-bit one stopped is had no more than one with no memory for it.
   if (gray && m.is == CoverMade::Is::Made)
-    m.gray = picture::render(data, bytes.size(), w, h, picture::Fit::Fill, 2, *gray) == picture::Result::Ok;
+    m.gray = picture::render(data, bytes.size(), w, h, picture::Fit::Fill, 2, *gray, nullptr, stop) ==
+             picture::Result::Ok;
   return m;
 }
 
@@ -202,31 +222,54 @@ bool writePicture(book::Books& books, const std::string& name, const picture::Bi
 
 }  // namespace
 
-CoverMade ReaderCovers::make(book::Books& books, const ReaderShelfBook& b) {
+CoverMade makeCover(book::Books& books, const std::string& file, uint32_t key, int w, int h, picture::Bitmap& pic,
+                    std::string& kept, const picture::KeepGoing* stop) {
+  kept.clear();
+  pic = {};
   if (!books.ready()) return {};  // Failed, and tried again when the card is back
   const uint32_t began = books.nowMs();
-  picture::Bitmap pic;
-  CoverMade m = coverPicture(books, b.file, w_, h_, pic);
+  CoverMade m = coverPicture(books, file, w, h, pic, nullptr, stop);
   if (m.is == CoverMade::Is::None || m.is == CoverMade::Is::Bad) {
-    const std::string name = markName(b.key, m);
-    if (writeMark(books, name, markWhy(m))) names_.push_back(name);
+    const std::string name = markName(key, m);
+    if (writeMark(books, name, markWhy(m))) kept = name;
   } else if (m.is == CoverMade::Is::Made) {
-    const std::string name = coverFileName(b.key, w_, h_);
-    if (writePicture(books, name, pic)) {
-      names_.push_back(name);
-      made_.insert(b.key);
-    } else {
+    const std::string name = coverFileName(key, w, h);
+    if (writePicture(books, name, pic))
+      kept = name;
+    else
       m.is = CoverMade::Is::NotSaved;
-    }
-    held_[b.key] = std::move(pic);
   }
-  if (m.is != CoverMade::Is::Made && m.is != CoverMade::Is::NotSaved) drawn_.insert(b.key);
   m.ms = books.nowMs() - began;
   return m;
 }
 
+bool ReaderCovers::took(uint32_t key, int w, int h, uint32_t listing, const CoverMade& m, picture::Bitmap&& pic,
+                        const std::string& kept) {
+  // The folder read again since (another card, perhaps): what is in it is
+  // what that listing says.
+  if (listing != listing_ || m.is == CoverMade::Is::Stopped) return false;
+  if (!kept.empty()) names_.push_back(kept);
+  if (w != w_ || h != h_) return false;  // for another size: found when that size is set again
+  if (m.is == CoverMade::Is::Made || m.is == CoverMade::Is::NotSaved) {
+    if (m.is == CoverMade::Is::Made && !kept.empty()) made_.insert(key);
+    held_[key] = std::move(pic);
+    return true;
+  }
+  drawn_.insert(key);
+  return false;
+}
+
+CoverMade ReaderCovers::make(book::Books& books, const ReaderShelfBook& b) {
+  if (!books.ready()) return {};  // Failed, and tried again when the card is back
+  picture::Bitmap pic;
+  std::string kept;
+  const CoverMade m = makeCover(books, b.file, b.key, w_, h_, pic, kept);
+  took(b.key, w_, h_, listing_, m, std::move(pic), kept);
+  return m;
+}
+
 CoverMade readOrMakeCover(book::Books& books, const std::string& file, uint32_t key, int w, int h,
-                          picture::Bitmap& out, picture::Bitmap* gray) {
+                          picture::Bitmap& out, picture::Bitmap* gray, const picture::KeepGoing* stop) {
   CoverMade m;
   if (!books.ready()) return m;
   const uint32_t began = books.nowMs();
@@ -259,7 +302,7 @@ CoverMade readOrMakeCover(book::Books& books, const std::string& file, uint32_t 
     return m;
   }
   picture::Bitmap pic;
-  m = coverPicture(books, file, w, h, pic, gray);
+  m = coverPicture(books, file, w, h, pic, gray, stop);
   if (m.is == CoverMade::Is::None || m.is == CoverMade::Is::Bad) {
     writeMark(books, markName(key, m), markWhy(m));
   } else if (m.is == CoverMade::Is::Made) {
@@ -273,8 +316,55 @@ CoverMade readOrMakeCover(book::Books& books, const std::string& file, uint32_t 
 }
 
 void ReaderCovers::keepOnly(const std::vector<uint32_t>& keys) {
+  fresh_ = 0;
   for (auto it = held_.begin(); it != held_.end();)
     it = std::find(keys.begin(), keys.end(), it->first) == keys.end() ? held_.erase(it) : std::next(it);
+}
+
+// --- Off the UI's loop -----------------------------------------------------------------
+
+bool CoverWork::start(book::Books& books, CoverJob job) {
+  if (busy()) return false;
+  books_ = &books;
+  job_ = std::move(job);
+  result_ = {};
+  stop_ = false;
+  state_ = State::Waiting;
+  return true;
+}
+
+bool CoverWork::keepGoing(void* self) {
+  CoverWork& w = *static_cast<CoverWork*>(self);
+  if (w.yield_ && w.books_->nowMs() - w.yieldedMs_ >= kYieldEveryMs) {
+    w.yield_();
+    w.yieldedMs_ = w.books_->nowMs();
+  }
+  return !w.stop_.load();
+}
+
+bool CoverWork::work() {
+  State waiting = State::Waiting;
+  if (!state_.compare_exchange_strong(waiting, State::Running)) return false;
+  CoverResult& r = result_;
+  yieldedMs_ = books_->nowMs();
+  const picture::KeepGoing going{keepGoing, this};
+  if (job_.kind == CoverJob::Kind::Sleep)
+    r.made = readOrMakeCover(*books_, job_.file, job_.key, job_.w, job_.h, r.pic, &r.gray, &going);
+  else
+    r.made = makeCover(*books_, job_.file, job_.key, job_.w, job_.h, r.pic, r.kept, &going);
+  // Asked to stop after its last step, it says what it made all the same:
+  // the file is in the cache, and the App decides what to show of it.
+  state_ = State::Done;
+  return true;
+}
+
+bool CoverWork::take(CoverResult& out) {
+  if (state_.load() != State::Done) return false;
+  out = std::move(result_);
+  out.job = job_;
+  result_ = {};
+  state_ = State::Idle;
+  return true;
 }
 
 }  // namespace ui

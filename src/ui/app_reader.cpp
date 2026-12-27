@@ -564,6 +564,9 @@ void App::readerList() {
 bool App::readerOpenBook(const ReaderShelfBook& b, uint32_t place, const char* why) {
   ReaderData& r = reader();
   const ReaderShelfBook book = b;  // `b` may be an element of the shelf
+  // The library's cover in hand stops: the book's reading comes first.
+  static constexpr CoverJob::Kind kLibrary = CoverJob::Kind::Library;
+  cancelCover("open", &kLibrary);
   r.open = false;
   r.web = false;
   r.pictures.forget();  // tried again, what failed while it was open last

@@ -243,18 +243,28 @@ struct Pipe {
   // JPEG: one MCU row of the picture, put together from its blocks.
   Bytes strip;
   int stripH = 0;
+  const KeepGoing* keepGoing = nullptr;  // render()'s
+  bool halted = false;                  // it said no
+  bool stopAsked() {
+    if (!halted && keepGoing && !(*keepGoing)()) halted = true;
+    return halted;
+  }
+  // Whether the decoder goes on: not once the box is made, or told to stop.
+  bool more() { return !scaler.done() && !stopAsked(); }
 };
 
 void toDither(void* user, int y, const uint8_t* px) { static_cast<Pipe*>(user)->dither.row(y, px); }
 
 bool pngRow(void* user, int y, const uint8_t* px, int w) {
   Pipe* p = static_cast<Pipe*>(user);
+  if (p->stopAsked()) return false;
   p->scaler.row(y, px, w);
-  return !p->scaler.done();
+  return p->more();
 }
 
 bool jpegBlock(void* user, int x, int y, int w, int h, const uint8_t* px, int stride) {
   Pipe* p = static_cast<Pipe*>(user);
+  if (p->stopAsked()) return false;
   if (x < 0 || y < 0 || w <= 0 || h <= 0 || x >= p->width) return true;
   w = std::min(w, p->width - x);
   h = std::min(h, p->stripH);
@@ -263,7 +273,7 @@ bool jpegBlock(void* user, int x, int y, int w, int h, const uint8_t* px, int st
                 static_cast<size_t>(w));
   if (x + w < p->width) return true;  // more of this row of blocks to come
   for (int j = 0; j < h; ++j) p->scaler.row(y + j, p->strip.get() + static_cast<size_t>(j) * p->width, p->width);
-  return !p->scaler.done();
+  return p->more();
 }
 
 int pickShrink(int w, int h, int tw, int th, Fit fit) {
@@ -281,7 +291,8 @@ int pickShrink(int w, int h, int tw, int th, Fit fit) {
 
 }  // namespace
 
-Result render(const uint8_t* data, size_t len, int tw, int th, Fit fit, int bits, Bitmap& out, Info* info) {
+Result render(const uint8_t* data, size_t len, int tw, int th, Fit fit, int bits, Bitmap& out, Info* info,
+              const KeepGoing* keepGoing) {
   out = Bitmap{};
   if (tw <= 0 || th <= 0 || tw > kMaxSide || th > kMaxSide || (bits != 1 && bits != 2)) return Result::Unsupported;
   const Format format = formatOf(data, len);
@@ -335,6 +346,7 @@ Result render(const uint8_t* data, size_t len, int tw, int th, Fit fit, int bits
   if (!made.make(tw, th, bits)) return Result::NoMemory;
   Pipe pipe;
   pipe.width = dw;
+  pipe.keepGoing = keepGoing;
   if (!pipe.scaler.begin(cx, cy, cw, ch, fw, fh, toDither, &pipe) || !pipe.dither.begin(&made, ox, oy, fw, bits))
     return Result::NoMemory;
 
@@ -350,6 +362,8 @@ Result render(const uint8_t* data, size_t len, int tw, int th, Fit fit, int bits
   }
   // The decoder is told to stop once the box is made: that is a success.
   if (r == Result::Stopped && pipe.scaler.done()) r = Result::Ok;
+  // Told to stop before the box was made, whatever the decoder answered.
+  if (pipe.halted && !pipe.scaler.done()) r = Result::Stopped;
   if (r != Result::Ok) return r;
   pipe.scaler.finish();
   out = std::move(made);

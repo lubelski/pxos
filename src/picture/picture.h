@@ -74,7 +74,17 @@ struct Info {
 // Makes `data` into a `w` x `h` picture of `bits` (1 or 2) bits a pixel.
 // Its decoder's state, a row of sums and the dither's rows are bulk memory,
 // given back before it returns. On anything but Ok, `out` is left empty.
-Result render(const uint8_t* data, size_t len, int w, int h, Fit fit, int bits, Bitmap& out, Info* info = nullptr);
+// `keepGoing`, when given, is asked before each row (a JPEG's row of
+// blocks) is used: once it says no, the decoding ends with Stopped. A
+// cover's worker (ui/reader_covers.h, CoverWork) says no once it is told
+// to stop, and between rows lets other tasks run.
+struct KeepGoing {
+  bool (*ask)(void* user) = nullptr;
+  void* user = nullptr;
+  bool operator()() const { return !ask || ask(user); }
+};
+Result render(const uint8_t* data, size_t len, int w, int h, Fit fit, int bits, Bitmap& out, Info* info = nullptr,
+              const KeepGoing* keepGoing = nullptr);
 
 // A picture's own size from the first bytes of its file, without decoding
 // it, as a book's pages are laid out before its pictures are made

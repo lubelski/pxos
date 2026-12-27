@@ -98,6 +98,7 @@
 #include "web/instapaper.h"
 #include "web/web_pages.h"
 #include "ui/app.h"
+#include "ui/cover_worker.h"
 #include "ui/config.h"
 #include "ui/datebook.h"
 #include "ui/drive_app.h"
@@ -3753,6 +3754,10 @@ void loop() {
   // the card looked at again.
   pollWebWorker(webService);
   if (webService.takeCardFailed()) cardCopy.recheck();
+  // A cover for Books' library or the sleep screen: on the device a task of
+  // its own makes it; the simulator, here.
+  startCoverWorker(app->coverWork());
+  pollCoverWorker(app->coverWork());
   serviceBrowser();
   serviceInstapaper();
   if (wifiService.service(millis())) {

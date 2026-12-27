@@ -33,7 +33,7 @@ and `ui-reader-covers` cases.
 | The pages | `src/ui/reader_layout.cpp` | A chapter's blocks set into pages for the area and the font. |
 | How long it is | `src/ui/reader_map.h` | The book by its chapters' sizes: how far into it a place is, and how long each entry of Contents is. |
 | The library | `src/ui/app_reader_library.cpp` | The covers, and their order. |
-| The covers' pictures | `src/ui/reader_covers.cpp` | Each book's cover made from its picture, and kept in the card's cache. |
+| The covers' pictures | `src/ui/reader_covers.cpp`, `cover_worker.h` (`cover_worker_esp32.cpp`, `sim/cover_worker.cpp`) | Each book's cover made from its picture, off the UI's loop, and kept in the card's cache. |
 | Pictures in the text | `src/ui/reader_pictures.cpp`, `src/ui/app_reader_pictures.cpp` | A chapter's pictures made at their boxes' sizes and kept in the card's cache, and a picture's view on the whole screen. |
 | Pictures | `src/picture/` | A JPEG, PNG or GIF made into a small dithered picture for a box, its size read from its first bytes, its BMP form, and drawing it. GIF's decoder (`codec_gif.cpp`) is written here. Shared with WxOS. |
 | The decoders | `third_party/jpegdec/`, `third_party/pngdec/` | JPEGDEC and PNGdec, vendored (each folder's `VENDORED.md`), behind `src/picture/codecs.h`. |
@@ -157,7 +157,8 @@ deep.
 `scripts/package.sh`, which every build runs, checks this in the built
 image: no function of the book code (`book::`), the layout, the Reader's
 part of the App, the covers' and pictures' code, or the decoders' main
-steps may take more than 1 KB of stack
+steps may take more than 1 KB of stack, and the covers' worker
+(`coverWorkerTask`, 16 KB) the same 12 KB chain as the UI's task
 (`scripts/stack_frames.py`, which reads each function's `entry`
 instruction from the ELF's bytes). A function of those whose frame it
 cannot read fails the check, as does a pattern that matches no function.
@@ -240,11 +241,14 @@ bad before GIF was read (2026-12-26) is tried again: its mark says
 `unsupported`, and goes when the library next lists the card.
 
 **Made once, kept on the card.** The library is drawn at once with every
-cover drawn; then, on the App's tick, the covers of the page shown that are
-not made yet are made from their books, as many as fit in 1.5 s (at least
-one), and the page is drawn again with them, when any of them is a
-picture. Nothing moves: a picture takes the place of the drawn cover's
-inside. Each picture is kept in Books'
+cover drawn; then the covers of the page shown that are not made yet are
+made from their books, one at a time, off the UI's loop
+([Made off the UI's loop](#made-off-the-uis-loop)), and the page is drawn
+again once none of its own is left to make, when any of them came as a
+picture: one refresh for the page, not one a cover. Until then each is the
+drawn cover, in its frame, and the person can turn the page, open a book
+or leave meanwhile. Nothing moves: a picture takes the place of the drawn
+cover's inside. Each picture is kept in Books'
 cache on the card, `pxos/cache/covers/`, as a 1-bit BMP a computer can open,
 named by the book's key and its size (`0a1b2c3d-190x287.bmp`). A book with
 no picture is marked so (`0a1b2c3d-none`), and one whose picture cannot be
@@ -281,8 +285,66 @@ a JPEG and 70 KB for a PNG, so little of it is on the stack.
 The log says what became of each: `ui: reader cover book=0a1b2c3d is=made
 source=meta format=jpeg result=ok size=600x900 shrink=2 bytes=123456
 box=190x287 ms=640`, `is=` one of `made`, `none`, `bad`, `failed`, or
-`not_saved` (made and shown, but the card did not take it). A tap while
-covers are being made waits for them.
+`not_saved` (made and shown, but the card did not take it), `ms` the
+worker's time on it: opening the book, reading its picture, making it and
+writing it to the cache.
+
+### Made off the UI's loop
+
+A cover took 0.3 to 1.3 s on the device, and the first page of a library
+of nine about 5 s, during which no touch was served
+([hardware-journal.md](hardware-journal.md)). So covers are made on a
+worker (`CoverWork` in `src/ui/reader_covers.h`), as the web fetch is: the
+App, on its tick, hands out one job at a time and takes back what it made;
+on the device a FreeRTOS task on core 0, beside the card copy's worker,
+runs it (`src/ui/cover_worker_esp32.cpp`, 16 KB of stack), made when a job
+waits and ended half a second after the last. Every 100 ms at most, at a
+step or between two rows of the decoding, it waits a tick, so that core
+0's idle task runs: the task watchdog resets the device when that task has
+not run for 5 s, and a large picture's decoding has no wait of its own. The simulator runs the job
+in its main loop (`sim/cover_worker.cpp`); a host test calls
+`CoverWork::work()` itself. The sleep screen's Book cover is made the same
+way, after the library's covers of the page shown
+([power.md](power.md#the-sleep-screen)).
+
+- **When the pictures are drawn.** Once for the page, when none of its
+  covers is left to make, since each refresh of the panel takes about half
+  a second and flashes. A refresh that happens anyway (a tap, a menu
+  closing) draws the pictures that are in by then, and the page is not
+  drawn again for them. A page whose covers are all made already, or
+  have none, is not drawn again at all.
+- **The card.** The worker reads the book and writes the cache through
+  `book::Books`, each call under the card's lock, as the UI's reads are:
+  the two take turns a read at a time, and a cache file is written whole
+  in one call. Sleep, Restart, Eject and Drive power the card down under
+  the same lock, so they wait at most for the write in hand, never for
+  the decoding, and never cut a file short.
+- **Memory.** The book's picture (up to 2 MB), the decoder's state and the
+  cover are bulk memory, as before; the worker's stack holds the parse of
+  the book's package and the decoder's frames. Inflate's fixed code and
+  the zip's CRC table, which were built the first time they were used,
+  are built before `main()` (the CRC table by the compiler), so two tasks
+  reading books at once never meet them half built.
+- **Stopping.** The job in hand stops when the library no longer wants it:
+  the page turned (`why=page`), a book opened (`open`), Books left
+  (`left`), the font's size changed (`size`), the card listed again or not
+  ready (`card`), a sleep (`sleep`) and Drive starting (`drive`). It stops
+  at its next step: before the book is opened, before its picture is
+  read, or at the decoding's next row (`picture::render()`'s `keepGoing`), and
+  writes nothing after. One that had already finished says what it made,
+  and its file stays in the cache. A card pulled out makes its reads fail:
+  the cover is `failed`, drawn, and tried again when the card is listed
+  again.
+
+The log: `ui: reader cover_job queued book=0a1b2c3d kind=library` (or
+`kind=sleep`) when a job is handed out; the `ui: reader cover` line above
+when it comes back; `ui: reader cover_job cancelled book=... kind=...
+why=page` when it is told to stop and `ui: reader cover_job stopped
+book=... kind=... ms=...` when it comes back stopped; and `ui: reader
+covers drawn page=1 pictures=8 waited_ms=5210` when the page is drawn with
+its pictures, `waited_ms` from the first job handed out. On the device the
+task logs `ui: cover worker start core=0 stack=16384` and `ui: cover
+worker end jobs=9 stack_bytes=16384 stack_min_free=...`.
 
 ## Pictures in the text
 
@@ -737,7 +799,9 @@ judged on the device.
 Books, and the covers' files, are read on the main loop, a piece at a
 time, under the card's lock:
 the card copy's worker holds it for one file at a time, so a read waits at
-most for the file the worker has in hand. Books are read while the card is
+most for the file the worker has in hand. The covers' worker reads books
+under the same lock, a read at a time ([Made off the UI's
+loop](#made-off-the-uis-loop)). Books are read while the card is
 mounted and not ejected; another device's card is fine to read books from.
 On the device the reads go through FatFs (`f_lseek` and `f_read` through
 the driver's DMA buffer). The covers' files are written there too, under
@@ -774,10 +838,12 @@ bottom are easy to hit and hard to hit by mistake, whether the bezel
 hides the text's outer pixels at 16 px from the top and foot without a border, and the
 ghost the device bar leaves when it hides. Turned: how two columns of 360
 px read against one of 760, and whether the 40 px gutter is enough.
-Covers: how long one takes to make (the book opened, its picture read from
-the card and decoded), the decoders' stack on the UI task (the static check
-cannot follow the calls they make through pointers), how the dither looks
-on the panel, and real books' pictures. Pictures in the text: how long a
+Covers: made off the UI's loop (2026-12-27): whether touches are served
+while a page's covers are made, the worker's `stack_min_free`, how long
+one takes there beside the UI's own card reads, and the page's
+`waited_ms`; the decoders' stack (the static check cannot follow the
+calls they make through pointers), how the dither looks on the panel, and
+real books' pictures. Pictures in the text: how long a
 picture takes to make and to read back from the card, a chapter's open
 with many pictures (each one's first 8 KB read), the gray pass of the view
 on each panel's controller and how it looks, whether the full refresh back
