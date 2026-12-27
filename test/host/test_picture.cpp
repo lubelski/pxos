@@ -261,6 +261,36 @@ void test_failures() {
   CHECK(make(png, 20, 20, Fit::Fill, 3, b) == Result::Unsupported);
 }
 
+// Told to stop (a cover's worker cancelled): the decoding ends at its next
+// row, with Stopped and nothing made; not told, the same file is made.
+void test_stop() {
+  const std::string jpeg = makeJpeg({.w = 256, .h = 256}, halves(256));
+  const std::string png = makePng({.w = 256, .h = 256}, halves(256));
+  const std::string gif = makeGif({.w = 256, .h = 256}, halves(256));
+  for (const std::string* f : {&jpeg, &png, &gif}) {
+    // Asked once a row; no after `rows` of them.
+    struct Rows {
+      int asked = 0, rows = 0;
+      static bool ask(void* self) {
+        Rows& r = *static_cast<Rows*>(self);
+        return ++r.asked <= r.rows;
+      }
+    };
+    for (const int rows : {0, 3}) {
+      Rows r{0, rows};
+      const KeepGoing going{Rows::ask, &r};
+      Bitmap b;
+      CHECK(render(bytes(*f), f->size(), 64, 64, Fit::Fill, 1, b, nullptr, &going) == Result::Stopped);
+      CHECK(b.empty() && r.asked >= rows + 1);
+    }
+    Rows all{0, 1 << 30};
+    const KeepGoing going{Rows::ask, &all};
+    Bitmap b;
+    CHECK(render(bytes(*f), f->size(), 64, 64, Fit::Fill, 1, b, nullptr, &going) == Result::Ok);
+    CHECK(showsHalves(b) && all.asked > 0);
+  }
+}
+
 void test_bmp() {
   for (int bits : {1, 2}) {
     Bitmap b;
@@ -318,6 +348,7 @@ int main() {
   test_measure();
   test_fit();
   test_failures();
+  test_stop();
   test_bmp();
   test_draw();
   std::printf("%d checks, %d failures\n", checks, failures);

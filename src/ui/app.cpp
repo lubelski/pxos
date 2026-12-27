@@ -5914,6 +5914,8 @@ Refresh App::afterSync() {
 void App::sleep(uint32_t nowMs, int batteryPercent, bool lowBattery) {
   nowMs_ = nowMs;
   pressedCell_ = -1;
+  // A cover being made stops: the card powers down for the sleep.
+  cancelCover("sleep");
   dropImportQuestion();
   // The blinks stop; the alert, if it is up, comes back at the wake.
   if (blinking_) log("ui: timer blink stop why=sleep blinks=%d", blinks_);

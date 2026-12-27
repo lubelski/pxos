@@ -108,13 +108,27 @@ std::vector<uint8_t> libraryPixels(const App& app, uint32_t t) {
   return sc.px;
 }
 
-// Ticks enough for every cover of the page to be made; how many of the
-// ticks drew (a tick that made only covers with no picture draws nothing).
+// Ticks enough for every cover of the page to be made, the cover's worker
+// (CoverWork) running the job handed out after each, as main.cpp's does on
+// the device; how many of the ticks drew (the page is drawn once, when
+// none of its covers is left to make and any came as a picture).
 template <class R>
 int tickCovers(R& r) {
   int drew = 0;
-  for (int i = 0; i < 12; ++i) drew += r.app.tick(r.t += 100) != Refresh::None;
+  for (int i = 0; i < 12; ++i) {
+    drew += r.app.tick(r.t += 100) != Refresh::None;
+    r.app.coverWork().work();
+  }
   return drew;
+}
+// One tick that hands out a cover, the worker making it, and the tick that
+// takes it in: what the first tick did before covers were made off the
+// UI's loop. The second tick's refresh.
+template <class R>
+Refresh tickAndWork(R& r) {
+  r.app.tick(r.t += 100);
+  r.app.coverWork().work();
+  return r.app.tick(r.t += 100);
 }
 
 void test_reader_cover_pictures() {
@@ -237,6 +251,142 @@ void test_reader_cover_pictures() {
   CHECK(rc.card.outsideCalls == 0);
 }
 
+// The covers are made off the UI's loop (reader_covers.h, CoverWork): a
+// tick hands out one job and returns at once, touches are served while it
+// waits, the page is drawn once when it has all of its own, and a job the
+// library no longer wants (another page, a book opened, a sleep, Drive)
+// stops and writes nothing.
+void test_reader_covers_off_the_loop() {
+  ReaderCard rc;
+  shelveWithCovers(rc);
+  // Six more, with small JPEG covers, last A to Z: a second page whether
+  // the font's grid is two by two or three by three.
+  for (int i = 0; i < 6; ++i) {
+    epub_builder::BookSpec more = keeperBook();
+    more.title = std::string("Watch ") + static_cast<char>('A' + i);
+    more.coverWay = epub_builder::BookSpec::Cover::Meta;
+    more.cover = jpegCover(120, 180, false, lighthouse);
+    rc.add("watch-" + std::to_string(i) + ".epub", epub_builder::makeEpub(more));
+  }
+  Rig r(readersDesign());
+  r.app.setBooks(&rc.books);
+  bool found = false;
+  r.app.devOpenApp("reader", r.t += 1000, found);
+  CHECK(found && r.at("screen=reader:library page=1/"));
+  CHECK(!r.at("screen=reader:library page=1/1"));
+  auto onPage = [&] {
+    int n = 0;
+    while (n < 16 && r.app.readerBookAt(n) != 0) ++n;
+    return n;
+  };
+  const int firstPage = onPage();
+  const std::vector<uint8_t> drawn = libraryPixels(r.app, r.t);
+  char line[160];
+
+  // One job handed out, nothing made on the tick itself.
+  logLines.clear();
+  CHECK(r.app.tick(r.t += 100) == Refresh::None);
+  CHECK(r.app.coverWork().waiting());
+  const uint32_t first = r.app.coverWork().job()->key;
+  CHECK(first == r.app.readerBookAt(0));
+  std::snprintf(line, sizeof(line), "ui: reader cover_job queued book=%08lx kind=library", static_cast<unsigned long>(first));
+  CHECK(logged(line));
+  CHECK(coverFiles(rc).empty() && libraryPixels(r.app, r.t) == drawn);
+  // Ticks while it waits hand out nothing more and draw nothing.
+  CHECK(r.app.tick(r.t += 100) == Refresh::None && r.app.coverWork().job()->key == first);
+
+  // The page turned while it waits: served at once, and the job, of the
+  // page left, stops when the worker comes to it, writing nothing.
+  logLines.clear();
+  CHECK(r.key(Key::RightButton) == Refresh::Fast);
+  CHECK(r.at("screen=reader:library page=2/"));
+  const int secondPage = onPage();
+  r.app.tick(r.t += 100);
+  std::snprintf(line, sizeof(line), "ui: reader cover_job cancelled book=%08lx kind=library why=page",
+                static_cast<unsigned long>(first));
+  CHECK(logged(line));
+  r.app.coverWork().work();
+  logLines.clear();
+  r.app.tick(r.t += 100);
+  std::snprintf(line, sizeof(line), "ui: reader cover_job stopped book=%08lx kind=library", static_cast<unsigned long>(first));
+  CHECK(logged(line));
+  CHECK(coverFiles(rc).empty());
+  // The second page's covers handed out in its place, one at a time, and
+  // the page drawn once, when the last of them is in. Each is a picture.
+  CHECK(r.app.coverWork().waiting() && r.app.coverWork().job()->key == r.app.readerBookAt(0));
+  CHECK(tickCovers(r) == 1);
+  std::snprintf(line, sizeof(line), "ui: reader covers drawn page=2 pictures=%d waited_ms=", secondPage);
+  CHECK(logged(line));
+  CHECK(static_cast<int>(coverFiles(rc).size()) == secondPage);
+
+  // Back to the first page: the same, A Garden Year's the one with none.
+  CHECK(r.key(Key::LeftButton) == Refresh::Fast);
+  logLines.clear();
+  CHECK(tickCovers(r) == 1);
+  std::snprintf(line, sizeof(line), "ui: reader covers drawn page=1 pictures=%d waited_ms=", firstPage - 1);
+  CHECK(logged(line));
+  CHECK(static_cast<int>(coverFiles(rc).size()) == firstPage + secondPage);
+  CHECK(libraryPixels(r.app, r.t) != drawn);
+  // All made: nothing more handed out, nothing drawn again.
+  CHECK(r.app.tick(r.t += 100) == Refresh::None && !r.app.coverWork().busy());
+
+  // With the cache gone, on an App of its own each: every cover wanted
+  // again, the first handed out, and then the library left behind.
+  auto fresh = [&](auto&& then) {
+    for (auto it = rc.card.files.begin(); it != rc.card.files.end();)
+      it = it->first.rfind("/pxos/cache/", 0) == 0 ? rc.card.files.erase(it) : std::next(it);
+    Rig f(readersDesign());
+    f.app.setBooks(&rc.books);
+    f.app.devOpenApp("reader", f.t += 1000, found);
+    f.app.tick(f.t += 100);
+    CHECK(f.app.coverWork().waiting());
+    const uint32_t key = f.app.coverWork().job()->key;
+    logLines.clear();
+    then(f, key);
+    // The worker comes to it: it stops before it opens the book.
+    f.app.coverWork().work();
+    f.app.tick(f.t += 100);
+    std::snprintf(line, sizeof(line), "ui: reader cover_job stopped book=%08lx kind=library", static_cast<unsigned long>(key));
+    CHECK(logged(line));
+    CHECK(coverFiles(rc).empty());
+  };
+  // A book opened: at once, the cover stopped.
+  fresh([&](Rig& f, uint32_t key) {
+    CHECK(tapBook(f, 1) == Refresh::Fast);
+    CHECK(f.at("screen=reader:page"));
+    std::snprintf(line, sizeof(line), "ui: reader cover_job cancelled book=%08lx kind=library why=open",
+                  static_cast<unsigned long>(key));
+    CHECK(logged(line));
+  });
+  // A sleep: the card powers down. After the wake the cover is handed out
+  // again.
+  fresh([&](Rig& f, uint32_t key) {
+    f.app.sleep(f.t += 1000, 80);
+    std::snprintf(line, sizeof(line), "ui: reader cover_job cancelled book=%08lx kind=library why=sleep",
+                  static_cast<unsigned long>(key));
+    CHECK(logged(line));
+    f.app.wake(f.t += 1000, f.app.clockMs(f.t));
+  });
+  // Drive starting: the card goes to the computer.
+  fresh([&](Rig& f, uint32_t key) {
+    f.app.driveStarting();
+    std::snprintf(line, sizeof(line), "ui: reader cover_job cancelled book=%08lx kind=library why=drive",
+                  static_cast<unsigned long>(key));
+    CHECK(logged(line));
+  });
+  // Home: the library left.
+  fresh([&](Rig& f, uint32_t key) {
+    f.key(Key::BottomButton);
+    CHECK(f.at("screen=launcher"));
+    f.app.tick(f.t += 100);
+    std::snprintf(line, sizeof(line), "ui: reader cover_job cancelled book=%08lx kind=library why=left",
+                  static_cast<unsigned long>(key));
+    CHECK(logged(line));
+  });
+  // Only the cache is written: the books are as they were.
+  CHECK(rc.card.outsideCalls == 0);
+}
+
 // A cover that cannot be made: a GIF cut off before its frame, a picture
 // that is not one, and a book that does not open. Each is drawn as before;
 // the first two are marked so they are not tried again.
@@ -332,6 +482,50 @@ void test_reader_covers_model() {
   CHECK(covers.make(rc.books, b).is == CoverMade::Is::Failed);
   rc.ready = true;
   CHECK(covers.look(rc.books, b.key, pic) == ReaderCovers::Look::Picture);
+  // What a worker made for a listing of the folder since read again is not
+  // taken in; its file is in the cache, and that listing finds it.
+  {
+    ReaderCovers c;
+    c.setSize(80, 120);
+    c.list(rc.books);
+    const uint32_t was = c.listing();
+    picture::Bitmap made;
+    std::string kept;
+    const CoverMade m = makeCover(rc.books, b.file, b.key, 80, 120, made, kept);
+    CHECK(m.is == CoverMade::Is::Made && kept == coverFileName(b.key, 80, 120) && made.w == 80);
+    c.list(rc.books);
+    CHECK(c.listing() != was);
+    CHECK(!c.took(b.key, 80, 120, was, m, std::move(made), kept));
+    CHECK(c.held() == 0);
+    CHECK(c.look(rc.books, b.key, pic) == ReaderCovers::Look::Picture);
+  }
+  // The worker's side: one job at a time; one stopped before it is run
+  // writes nothing; one run whole is the cover makeCover() makes.
+  {
+    CoverWork w;
+    CoverJob j;
+    j.file = b.file;
+    j.key = b.key;
+    j.w = 90;
+    j.h = 135;
+    const std::string file = "/pxos/cache/covers/" + coverFileName(b.key, 90, 135);
+    CHECK(!w.busy() && w.job() == nullptr && !w.work());
+    CHECK(w.start(rc.books, j) && !w.start(rc.books, j) && w.waiting() && w.job()->key == b.key);
+    CoverResult done;
+    CHECK(!w.take(done));  // not run yet
+    w.cancel();
+    CHECK(w.work() && !w.work() && w.busy() && !w.waiting());
+    CHECK(w.take(done) && done.made.is == CoverMade::Is::Stopped && done.kept.empty() && done.pic.empty());
+    CHECK(!w.busy() && !rc.card.files.count(file));
+    CHECK(w.start(rc.books, j) && !w.cancelled() && w.work() && w.take(done));
+    CHECK(done.made.is == CoverMade::Is::Made && done.pic.w == 90 && done.pic.h == 135 && done.kept == coverFileName(b.key, 90, 135));
+    CHECK(done.job.key == b.key && rc.card.files.count(file));
+    // The sleep screen's: both pictures, read from the cache now.
+    j.kind = CoverJob::Kind::Sleep;
+    CHECK(w.start(rc.books, j) && w.work() && w.take(done));
+    CHECK(done.made.is == CoverMade::Is::Made && done.gray.bits == 2 && done.pic.bits == 1);
+    CHECK(w.start(rc.books, j) && w.work() && w.take(done) && done.made.is == CoverMade::Is::Cached);
+  }
 }
 
 }  // namespace

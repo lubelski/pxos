@@ -13,19 +13,25 @@ bool MemorySource::read(uint64_t offset, uint8_t* out, size_t len) {
   return true;
 }
 
-uint32_t crc32(const uint8_t* data, size_t len, uint32_t crc) {
-  static uint32_t table[256];
-  static bool made = false;
-  if (!made) {
+namespace {
+// Made by the compiler, so it is in flash and never half made while two
+// tasks (the UI's and a cover's worker) read books at once.
+struct CrcTable {
+  uint32_t v[256] = {};
+  constexpr CrcTable() {
     for (uint32_t i = 0; i < 256; ++i) {
       uint32_t c = i;
       for (int k = 0; k < 8; ++k) c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
-      table[i] = c;
+      v[i] = c;
     }
-    made = true;
   }
+};
+constexpr CrcTable kCrcTable;
+}  // namespace
+
+uint32_t crc32(const uint8_t* data, size_t len, uint32_t crc) {
   crc = ~crc;
-  for (size_t i = 0; i < len; ++i) crc = table[(crc ^ data[i]) & 0xFF] ^ (crc >> 8);
+  for (size_t i = 0; i < len; ++i) crc = kCrcTable.v[(crc ^ data[i]) & 0xFF] ^ (crc >> 8);
   return ~crc;
 }
 

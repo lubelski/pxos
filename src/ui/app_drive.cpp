@@ -201,6 +201,8 @@ Refresh App::driveRefused(DriveRefusal why) {
 Refresh App::driveStarting() {
   driveStarting_ = true;
   log("ui: drive starting");
+  // A cover being made stops: the card goes to the computer.
+  cancelCover("drive");
   return screen_ == Screen::Drive && overlay_ == Overlay::None && !asleep_ ? noteRefresh(Refresh::Fast)
                                                                            : Refresh::None;
 }

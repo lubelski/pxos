@@ -210,11 +210,16 @@ void test_sleep_screen_book_cover() {
     if (r.app.readerBookAt(k) == keeper) kk = k;
   CHECK(kk >= 0);
   CHECK(tapBook(r, kk) == Refresh::Fast);
-  // Made on the next tick, at the whole screen's size, and kept in the
-  // cache; nothing on the screen changes.
+  // Handed to the cover's worker on the next tick, made there at the whole
+  // screen's size and kept in the cache, and taken on the tick after;
+  // nothing on the screen changes.
+  char line[160];
   logLines.clear();
   CHECK(r.app.tick(r.t += 100) == Refresh::None);
-  char line[160];
+  std::snprintf(line, sizeof(line), "ui: reader cover_job queued book=%08lx kind=sleep", static_cast<unsigned long>(keeper));
+  CHECK(logged(line) && r.app.sleepCoverBook() == 0);
+  r.app.coverWork().work();
+  CHECK(r.app.tick(r.t += 100) == Refresh::None);
   std::snprintf(line, sizeof(line), "ui: sleep_cover book=%08lx is=made source=meta format=jpeg result=ok size=600x900",
                 static_cast<unsigned long>(keeper));
   CHECK(logged(line) && logged(" gray=1 "));
@@ -288,13 +293,13 @@ void test_sleep_screen_book_cover() {
     Rig d(o);
     d.app.setBooks(&rc.books);
     d.app.devOpenApp("reader", d.t += 1000, found);
-    for (int i = 0; i < 4; ++i) d.app.tick(d.t += 100);
+    tickCovers(d);
     // The same book on another App, as after a restart: its cover read
     // from the cache, not made again.
     for (int k = 0; k < 4; ++k)
       if (d.app.readerBookAt(k) == keeper) tapBook(d, k);
     logLines.clear();
-    d.app.tick(d.t += 100);
+    tickAndWork(d);
     if (d.app.sleepCoverBook() == keeper) {
       std::snprintf(line, sizeof(line), "ui: sleep_cover book=%08lx is=cached", static_cast<unsigned long>(keeper));
       CHECK(logged(line) && logged(" gray=1 "));
@@ -317,11 +322,11 @@ void test_sleep_screen_book_cover() {
     Rig e(s);
     e.app.setBooks(&rc.books);
     e.app.devOpenApp("reader", e.t += 1000, found);
-    for (int i = 0; i < 4; ++i) e.app.tick(e.t += 100);
+    tickCovers(e);
     for (int k = 0; k < 4; ++k)
       if (e.app.readerBookAt(k) == keeper) tapBook(e, k);
     logLines.clear();
-    e.app.tick(e.t += 100);
+    tickAndWork(e);
     std::snprintf(line, sizeof(line), "ui: sleep_cover book=%08lx is=made", static_cast<unsigned long>(keeper));
     CHECK(logged(line) && logged(" gray=1 "));
     CHECK(coverFiles(rc).count(grayCoverFileName(keeper, kScreenW, kScreenH)));
@@ -335,7 +340,7 @@ void test_sleep_screen_book_cover() {
   for (int k = 0; k < 4; ++k)
     if (r.app.readerBookAt(k) == garden) tapBook(r, k);
   logLines.clear();
-  r.app.tick(r.t += 100);
+  tickAndWork(r);
   std::snprintf(line, sizeof(line), "ui: sleep_cover book=%08lx is=none", static_cast<unsigned long>(garden));
   CHECK(logged(line));
   CHECK(r.app.sleepCoverBook() == 0);
@@ -348,7 +353,7 @@ void test_sleep_screen_book_cover() {
   tapMenu(r, 0);
   for (int k = 0; k < 4; ++k)
     if (r.app.readerBookAt(k) == tides) tapBook(r, k);
-  r.app.tick(r.t += 100);
+  tickAndWork(r);
   CHECK(r.app.sleepCoverBook() == tides);
   // Text chosen: the cover is let go.
   r.key(Key::BottomButton);

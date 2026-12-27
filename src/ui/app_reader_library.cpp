@@ -38,8 +38,6 @@ constexpr int kBarX = 21, kBarIn = 39, kBarFoot = 27;
 constexpr int kBarThick = 5, kAuthorLines = 2;
 // Over a picture, the progress bar's white plate reaches this far past it.
 constexpr int kBarPlate = 4;
-// How long one tick may spend making covers, after the first.
-constexpr uint32_t kReaderCoverBudgetMs = 1500;
 
 // A before b, A to Z, ignoring case (ASCII): less than 0, 0, or more.
 int compared(const std::string& a, const std::string& b) {
@@ -231,33 +229,103 @@ void App::readerCoverSize(const ReaderGrid& g, int& w, int& h) const {
   h = inside.h;
 }
 
+static const char* coverKindName(CoverJob::Kind k) { return k == CoverJob::Kind::Sleep ? "sleep" : "library"; }
+
+void App::cancelCover(const char* why, const CoverJob::Kind* kind) {
+  const CoverJob* j = coverWork_.job();
+  if (!j || coverWork_.cancelled() || (kind && j->kind != *kind)) return;
+  coverWork_.cancel();
+  log("ui: reader cover_job cancelled book=%08lx kind=%s why=%s", static_cast<unsigned long>(j->key),
+      coverKindName(j->kind), why);
+}
+
+void App::takeCover() {
+  CoverResult done;
+  if (!coverWork_.take(done)) return;
+  const CoverJob& j = done.job;
+  const CoverMade& m = done.made;
+  if (m.is == CoverMade::Is::Stopped) {
+    log("ui: reader cover_job stopped book=%08lx kind=%s ms=%lu", static_cast<unsigned long>(j.key),
+        coverKindName(j.kind), static_cast<unsigned long>(m.ms));
+    if (j.kind == CoverJob::Kind::Sleep) tookSleepCover(done);
+    return;
+  }
+  if (j.kind == CoverJob::Kind::Sleep) {
+    tookSleepCover(done);
+    return;
+  }
+  // `ms` is the worker's time on it: opening the book, reading its
+  // picture, making it and writing it to the cache.
+  log("ui: reader cover book=%08lx is=%s source=%s format=%s result=%s size=%dx%d shrink=%d bytes=%lu box=%dx%d ms=%lu",
+      static_cast<unsigned long>(j.key), coverMadeName(m.is), m.source, picture::formatName(m.format),
+      picture::resultName(m.result), m.info.width, m.info.height, m.info.shrink, static_cast<unsigned long>(m.bytes),
+      j.w, j.h, static_cast<unsigned long>(m.ms));
+  ReaderCovers& covers = reader().covers;
+  if (!covers.took(j.key, j.w, j.h, j.listing, m, std::move(done.pic), done.kept)) return;
+  // A picture for the page shown is drawn when the page has all of its own.
+  for (int i = 0; i < readerRowsPerPage(); ++i)
+    if (readerBookAt(i) == j.key) covers.noteFresh();
+}
+
 Refresh App::readerCoverTick() {
-  if (screen_ != Screen::Reader || readerView_ != ReaderView::Library || readerWaiting_) return Refresh::None;
+  static constexpr CoverJob::Kind kLibrary = CoverJob::Kind::Library;
+  if (screen_ != Screen::Reader || readerView_ != ReaderView::Library || readerWaiting_) {
+    cancelCover(screen_ != Screen::Reader ? "left" : readerWaiting_ ? "card" : "open", &kLibrary);
+    coversQueuedMs_ = 0;
+    return Refresh::None;
+  }
   ReaderData& r = reader();
-  if (!r.listed || !r.covers.listed() || !books_ || !books_->ready() || r.shelf.empty()) return Refresh::None;
+  if (!r.listed || !r.covers.listed() || !books_ || !books_->ready() || r.shelf.empty()) {
+    cancelCover("card", &kLibrary);
+    coversQueuedMs_ = 0;
+    return Refresh::None;
+  }
   const UseFont use(*this, screenFont());
   const ReaderGrid g = readerGrid();
   int pw = 0, ph = 0;
   readerCoverSize(g, pw, ph);
   r.covers.setSize(pw, ph);
-  const uint32_t began = books_->nowMs();
-  int made = 0, shown = 0;
+  // The page's covers not made yet: the first handed to the worker when it
+  // is free, the rest after it, one at a time.
+  const CoverJob* j = coverWork_.job();
+  const bool ours = j && j->kind == kLibrary && j->listing == r.covers.listing() && j->w == pw && j->h == ph;
+  bool left = false, inHand = false;
   const int first = readerCurrentPage() * g.perPage();
   for (int k = 0; k < g.perPage() && first + k < static_cast<int>(r.shelf.size()); ++k) {
     const ReaderShelfBook& b = r.shelf[static_cast<size_t>(first + k)];
     const picture::Bitmap* pic = nullptr;
     if (r.covers.look(*books_, b.key, pic) != ReaderCovers::Look::Wanted) continue;
-    if (made > 0 && books_->nowMs() - began >= kReaderCoverBudgetMs) break;
-    const CoverMade m = r.covers.make(*books_, b);
-    ++made;
-    if (m.is == CoverMade::Is::Made || m.is == CoverMade::Is::NotSaved) ++shown;
-    log("ui: reader cover book=%08lx is=%s source=%s format=%s result=%s size=%dx%d shrink=%d bytes=%lu box=%dx%d ms=%lu",
-        static_cast<unsigned long>(b.key), coverMadeName(m.is), m.source, picture::formatName(m.format),
-        picture::resultName(m.result), m.info.width, m.info.height, m.info.shrink, static_cast<unsigned long>(m.bytes),
-        pw, ph, static_cast<unsigned long>(m.ms));
+    left = true;
+    if (ours && j->key == b.key) {
+      inHand = true;
+      continue;
+    }
+    if (coverWork_.busy()) continue;
+    CoverJob job;
+    job.file = b.file;
+    job.key = b.key;
+    job.w = pw;
+    job.h = ph;
+    job.listing = r.covers.listing();
+    if (!coverWork_.start(*books_, std::move(job))) continue;
+    log("ui: reader cover_job queued book=%08lx kind=library", static_cast<unsigned long>(b.key));
+    if (coversQueuedMs_ == 0) coversQueuedMs_ = nowMs_ | 1;
+    j = coverWork_.job();
+    inHand = true;
   }
-  // Drawn again only for a picture: a book with none looks as it did.
-  return shown > 0 ? Refresh::Fast : Refresh::None;
+  // One no longer wanted here: another page, another font's size, or a
+  // list made again since.
+  if (j && j->kind == kLibrary && !inHand)
+    cancelCover(j->listing != r.covers.listing() ? "card" : j->w != pw || j->h != ph ? "size" : "page", &kLibrary);
+  if (left) return Refresh::None;
+  // None of the page's left to make: drawn once, if any of them came as a
+  // picture since the page was last drawn. A book with none looks as it did.
+  const int fresh = r.covers.takeFresh();
+  if (fresh > 0)
+    log("ui: reader covers drawn page=%d pictures=%d waited_ms=%lu", readerCurrentPage() + 1, fresh,
+        static_cast<unsigned long>(coversQueuedMs_ ? nowMs_ - coversQueuedMs_ : 0));
+  coversQueuedMs_ = 0;
+  return fresh > 0 ? Refresh::Fast : Refresh::None;
 }
 
 }  // namespace ui

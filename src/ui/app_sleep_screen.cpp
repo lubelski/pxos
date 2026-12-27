@@ -7,10 +7,12 @@
 //
 // The sleep screen is drawn just before the card powers down, with the card
 // copy perhaps holding its lock, so nothing is read from the card at a
-// sleep: the cover is made beforehand, on the App's tick, and held in bulk
-// memory (48,000 bytes) until the book last open changes or Book cover is
-// no longer chosen. A sleep before it is made, or with no cover to make,
-// shows a picture.
+// sleep: the cover is made beforehand, handed out on the App's tick to the
+// cover's worker (reader_covers.h, CoverWork), off the UI's loop, and held
+// in bulk memory (48,000 bytes) until the book last open changes or Book
+// cover is no longer chosen. A sleep before it is made, or with no cover
+// to make, shows a picture; a sleep while it is being made stops it, and
+// it is made again after the wake.
 #include <cstdio>
 #include <utility>
 
@@ -44,9 +46,10 @@ void App::sleepCoverTick() {
   if (settings_.sleepScreen != SleepScreen::BookCover || asleep_) return;
   const uint32_t want = readerLastBook();
   if (want == 0 || want == sleepCoverKey_ || want == sleepCoverTried_) return;
-  // Not while the Reader waits for the card to list or reopen its books:
-  // that comes first.
-  if (!books_ || !books_->ready() || (screen_ == Screen::Reader && readerWaiting_)) return;
+  // Not while the Reader waits for the card to list or reopen its books,
+  // nor while the cover's worker has a job in hand (the library's covers
+  // go first): those come first.
+  if (!books_ || !books_->ready() || (screen_ == Screen::Reader && readerWaiting_) || coverWork_.busy()) return;
   if (sleepCoverKey_ != 0) dropSleepCover("book");
   sleepCoverTried_ = want;
   readReaderFiles();  // the titles, with each book's file's name
@@ -55,16 +58,36 @@ void App::sleepCoverTick() {
     log("ui: sleep_cover book=%08lx is=missing", static_cast<unsigned long>(want));
     return;
   }
-  picture::Bitmap pic, gray;
-  const CoverMade m = readOrMakeCover(*books_, b.file, want, kScreenW, kScreenH, pic, &gray);
-  const bool held = m.is == CoverMade::Is::Made || m.is == CoverMade::Is::Cached || m.is == CoverMade::Is::NotSaved;
+  // Made on the cover's worker, off the UI's loop: tookSleepCover() holds it.
+  CoverJob job;
+  job.kind = CoverJob::Kind::Sleep;
+  job.file = b.file;
+  job.key = want;
+  job.w = kScreenW;
+  job.h = kScreenH;
+  if (coverWork_.start(*books_, std::move(job)))
+    log("ui: reader cover_job queued book=%08lx kind=sleep", static_cast<unsigned long>(want));
+}
+
+void App::tookSleepCover(CoverResult& r) {
+  const uint32_t key = r.job.key;
+  const CoverMade& m = r.made;
+  if (m.is == CoverMade::Is::Stopped) {
+    // Stopped by a sleep or Drive: tried again after it.
+    if (sleepCoverTried_ == key) sleepCoverTried_ = 0;
+    return;
+  }
+  // Held while it is still the cover wanted: Book cover chosen, and that
+  // book the last one open.
+  const bool held = (m.is == CoverMade::Is::Made || m.is == CoverMade::Is::Cached || m.is == CoverMade::Is::NotSaved) &&
+                    settings_.sleepScreen == SleepScreen::BookCover && key == readerLastBook();
   if (held) {
-    sleepCover_ = std::move(pic);
-    sleepGray_ = std::move(gray);
-    sleepCoverKey_ = want;
+    sleepCover_ = std::move(r.pic);
+    sleepGray_ = std::move(r.gray);
+    sleepCoverKey_ = key;
   }
   log("ui: sleep_cover book=%08lx is=%s source=%s format=%s result=%s size=%dx%d shrink=%d bytes=%lu gray=%d ms=%lu",
-      static_cast<unsigned long>(want), coverMadeName(m.is), m.source, picture::formatName(m.format),
+      static_cast<unsigned long>(key), coverMadeName(m.is), m.source, picture::formatName(m.format),
       picture::resultName(m.result), m.info.width, m.info.height, m.info.shrink, static_cast<unsigned long>(m.bytes),
       held && !sleepGray_.empty() ? 1 : 0, static_cast<unsigned long>(m.ms));
 }

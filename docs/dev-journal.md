@@ -5945,3 +5945,41 @@ the inputs queued ahead of it apply. A tap that lands on a key while an
 earlier queued tap is still to open the keyboard (behind a launcher icon's
 second step, `hasPendingStep()`) logs its place. The keyboard is not on
 the screen yet then, so it is believed rare.
+
+## 2026-12-27: Covers off the UI's loop
+
+The library made its covers on the App's tick, up to 1.5 s of them a
+pass, and the device measured 0.34 to 1.25 s a cover, about 5.2 s for a
+first page of nine, with no touch served meanwhile
+([hardware-journal.md](hardware-journal.md)). They are made on a worker
+now ([reader.md](reader.md#made-off-the-uis-loop)).
+
+**Decision: a worker task, not one cover a pass.** One cover a pass would
+still hold a touch for up to 1.25 s. The decoders cannot be sliced finer
+without changing them, and their state is on the heap already, so the
+job moves whole to a task on core 0, the shape of the web fetch's worker:
+the App hands out one job and takes back the result, the worker touches
+nothing of the App's. The card needs nothing new: every `book::Books` call
+takes the card's lock, as the card copy's worker's files do, and each
+cache file is one call. What did need changing was two tables in the book
+code built the first time they were used (inflate's fixed code, the zip's
+CRC table); with two tasks inflating, one could read a table the other
+was rebuilding (`build()` clears it first). They are built before `main()`.
+
+**Decision: one refresh a page.** A fast refresh is about half a second
+and flashes, so the page is drawn once, when none of its covers is left
+to make. The pictures wait for the slowest of the page, at most some
+seconds the first time a library shows, and a refresh the person causes
+meanwhile shows those that are in. Drawing after a quiet moment, or every
+few covers, would show the first ones sooner at the cost of more flashes;
+that is for the device to judge.
+
+**Decision: the sleep screen's cover on the same worker.** It was made on
+the tick just after a book opened: two pictures at 480 x 800, likely the
+longest of all, as the book's first page wanted touches. It is one more
+kind of job, after the library's.
+
+**Limit.** The worker's stack is 16 KB of internal RAM while covers are
+being made (half a second after the last), beside the web fetch's when
+both run. The pictures in a book's text (`readerPictureTick()`) are still
+made on the UI's loop.
