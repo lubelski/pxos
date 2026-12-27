@@ -118,6 +118,20 @@ def source(data, count, pem_text):
         f"const int kRootBundleCerts = {count};\n"
         "\n"
         "}  // namespace net\n"
+        "\n"
+        "#ifdef ESP_PLATFORM\n"
+        "// ESP-IDF's esp_crt_bundle.c refers to a bundle of its own, which its build\n"
+        "// embeds as _binary_x509_crt_bundle_start/_end (Mozilla's list, about 69 KB),\n"
+        "// for esp_crt_bundle_attach() to fall back to when no bundle was set. This\n"
+        "// project sets this one before every handshake (setCACertBundle()), so that\n"
+        "// one is never read. Naming this bundle with its two symbols makes it the\n"
+        "// fallback too, and the linker no longer takes IDF's from libmbedtls.a\n"
+        "// (docs/web.md, \"Certificates\"). package.sh checks the result.\n"
+        "asm(\".global _binary_x509_crt_bundle_start\\n\"\n"
+        "    \".global _binary_x509_crt_bundle_end\\n\"\n"
+        "    \".set _binary_x509_crt_bundle_start, _ZN3net11kRootBundleE\\n\"\n"
+        f"    \".set _binary_x509_crt_bundle_end, _ZN3net11kRootBundleE + {len(data)}\\n\");\n"
+        "#endif\n"
     )
 
 

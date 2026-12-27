@@ -163,6 +163,16 @@ before it checks a chain at all; the connection's own callback is used in
 place of the one it sets. A server that sends the older root itself as
 well, after the cross-signed copy, is still refused.
 
+ESP-IDF's `esp_crt_bundle` has a bundle of its own, Mozilla's list as its
+build embeds it (about 69 KB, `_binary_x509_crt_bundle_start` to `_end`),
+which `esp_crt_bundle_attach()` reads only when no bundle was set. Every
+connection here sets this one first, so that copy was never read. The
+generated file gives those two names to this bundle (under `ESP_PLATFORM`),
+so the linker no longer takes IDF's copy, and the fallback, were it ever
+reached, would be this bundle too. `package.sh` checks the built image: the
+two names on `net::kRootBundle` and its length, and IDF's object not in the
+map.
+
 **Dates.** The framework's mbedTLS checks no dates itself: its prebuilt
 `sdkconfig` has `CONFIG_MBEDTLS_HAVE_TIME` but not
 `CONFIG_MBEDTLS_HAVE_TIME_DATE`, so it never flags a certificate expired
