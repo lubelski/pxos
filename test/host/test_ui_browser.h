@@ -252,12 +252,14 @@ void test_browser() {
   CHECK(over(r, "none") && r.at("screen=browser:bookmarks"));
 
   // Failures, in plain words.
-  const auto fails = [&](const char* reason, int status, const char* headline, const char* render) {
+  const auto fails = [&](const char* reason, int status, const char* headline, const char* render,
+                         bool certOutOfDate = false) {
     tapBrowserRow(r, 0);
     r.app.takeWebFetch(asked);
     WebFetchEnd e;
     e.reason = reason;
     e.status = status;
+    e.certOutOfDate = certOutOfDate;
     e.network = "Example Wi-Fi";
     logLines.clear();
     CHECK(r.app.webFetchEnded(e, r.t += 1000) == Refresh::Fast);
@@ -272,6 +274,8 @@ void test_browser() {
   fails("dns", 0, "Site not found", "browser-failed-not-found");
   fails("connect", 0, "Connection refused", nullptr);
   fails("tls", 0, "Certificate not accepted", "browser-failed-certificate");
+  // Refused for its dates alone: the device's date may be what is wrong.
+  fails("tls", 0, "Certificate out of date", "browser-failed-certificate-date", true);
   fails("status", 404, "Page not found", nullptr);
   fails("status", 503, "The site said no", nullptr);
   fails("too_large", 0, "Page too large", nullptr);

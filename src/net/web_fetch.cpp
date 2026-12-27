@@ -501,11 +501,12 @@ WebFetchReport webFetch(WebTransport& t, std::string_view urlText, const WebFetc
       break;
     }
     WebOpen open;
-    std::unique_ptr<WebConnection> c = t.open(url, open);
+    std::unique_ptr<WebConnection> c = t.open(url, o.clockSeconds, open);
     r.dnsMs += open.dnsMs;
     r.tcpMs += open.tcpMs;
     r.tlsMs += open.tlsMs;
     r.tlsError = open.tlsError;
+    r.tlsFlags = open.tlsFlags;
     if (!c) {
       r.reason = open.reason;
       logLine(o,

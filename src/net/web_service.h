@@ -55,8 +55,11 @@ class WebService {
   // checks the card, the network and the radio's other users first.
   // `keepRadio`: a radio this fetch turns on is left on after it (the
   // Browser's, which turns it off itself, docs/browser.md); else it is
-  // turned off again, as it always was for `web fetch`.
-  bool start(const std::string& url, bool gzip, const char*& refused, bool keepRadio = false);
+  // turned off again, as it always was for `web fetch`. `clockSeconds`: the
+  // device's clock now, read by the main loop, for the certificates' dates
+  // (WebTransport::open); kNoClock checks none.
+  bool start(const std::string& url, bool gzip, const char*& refused, bool keepRadio = false,
+             int64_t clockSeconds = kNoClock);
   // The main loop: the fetch running, or waiting, stops as soon as it can
   // (before the next connection or read; a join at its next wait), and
   // ends with the reason "cancelled".
@@ -107,6 +110,7 @@ class WebService {
   std::string url_;
   bool gzip_ = true;
   bool keepRadio_ = false;
+  int64_t clockSeconds_ = kNoClock;
   Done last_;
 };
 

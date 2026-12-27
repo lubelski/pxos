@@ -131,10 +131,15 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   from `third_party/mozilla-ca/cacert.pem` by `scripts/make_root_bundle.py`
   (stdlib Python; `--check` is in `host_test.sh`). Do not use the Arduino
   core's `tools/gen_crt_bundle.py`: it writes a format ESP-IDF 5.5's
-  `esp_crt_bundle` rejects. Code that needs a socket on the device goes
-  behind an interface (`net::WebTransport`, `net::RadioFns`) with a model
-  in `sim/` and a fake in the host test, so everything above the socket
-  runs on the computer. A task made with `xTaskCreatePinnedToCore` gets
+  `esp_crt_bundle` rejects. The vendored mbedTLS (`third_party/mbedtls`)
+  has no X.509 or signatures, so code that needs them goes in a file the
+  host tests do not build (`root_bundle_mbedtls.cpp`), its decisions in
+  one they do (`root_bundle.cpp`). Host tests run from the repo root, so a
+  fixture is read by its path from there (`test/host/fixtures/`). Code
+  that needs a socket on the device goes behind an interface
+  (`net::WebTransport`, `net::RadioFns`) with a model in `sim/` and a fake
+  in the host test, so everything above the socket runs on the computer.
+  A task made with `xTaskCreatePinnedToCore` gets
   its stack checked in `package.sh` by `stack_frames.py --path <its
   function>`; give the function a unique, non-anonymous name, since the
   check takes the first match.

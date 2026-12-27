@@ -124,9 +124,69 @@ The roots are Mozilla's, as curl publishes them
 (`third_party/mozilla-ca/cacert.pem`, MPL-2.0). `scripts/make_root_bundle.py`
 turns them into `src/net/root_bundle_data.cpp`, in the format ESP-IDF's
 certificate bundle reads (`esp_crt_bundle`): each root's subject and public
-key only, sorted by subject, 52,032 bytes for 113 roots. The check at
-handshake time finds the root by the issuer of the chain's last
-certificate and verifies that certificate's signature with the root's key.
+key only, sorted by subject, 52,032 bytes for 113 roots.
+
+At handshake time mbedTLS builds a chain from the certificates the server
+sent, checking each one's signature with the key of the one above it and
+the host name, then hands each certificate to this project's callback
+(`src/net/root_bundle_mbedtls.cpp`). The callback checks the
+certificate's dates (below), then asks `rootsVouchFor()`
+(`src/net/root_bundle.h`, no mbedTLS in it) whether the roots settle it.
+They do in one of two ways:
+
+- **Signed by a root.** The chain's top certificate names a root as its
+  issuer and verifies with that root's key. This is all ESP-IDF's own
+  callback (`esp_crt_bundle`) does.
+- **A root itself, in another form.** Some servers end the chain with a
+  root's cross-signed copy: the same name and key, signed by an older root
+  that has since left Mozilla's list (example.com sends SSL.com TLS ECC
+  Root CA 2022 signed by AAA Certificate Services; Cloudflare's sites send
+  GTS Root R4 signed by GlobalSign Root CA). Above the server's own
+  certificate, a certificate whose subject name and public key are byte
+  for byte a root's stands for that root, since mbedTLS has already
+  checked that the certificate under it verifies with that key. Its own
+  signature and dates are the older root's word and do not count, as a
+  root's dates do not (the bundle carries none). A root's name with
+  another key, or any other fault (the host name, an expired certificate
+  under it, a signature that does not verify), still fails. ESP-IDF's
+  callback looks up only the issuer of the top certificate, so it refused
+  these chains (`tls_error=-12288 tls_flags=ffffffff`).
+
+The older roots are not added to the bundle. A chain the roots do not
+settle keeps mbedTLS's flags and the handshake fails with them
+(`tls_error=-9984`, `tls_flags` as below). The bundle still goes to
+`esp_crt_bundle` (`setCACertBundle`), whose stand-in root mbedTLS needs
+before it checks a chain at all; the connection's own callback is used in
+place of the one it sets. A server that sends the older root itself as
+well, after the cross-signed copy, is still refused.
+
+**Dates.** The framework's mbedTLS checks no dates itself: its prebuilt
+`sdkconfig` has `CONFIG_MBEDTLS_HAVE_TIME` but not
+`CONFIG_MBEDTLS_HAVE_TIME_DATE`, so it never flags a certificate expired
+or not yet valid. The callback does it: each certificate's notBefore and
+notAfter (which mbedTLS reads either way) against the device's clock
+(`certDateFlags()`), adding `0x1` (expired) or `0x200` (not yet valid). The
+server's own certificate and every one under a root are checked; only a
+root's own other form is let off, as above. The clock keeps the local time
+the person set, with no time zone, so a certificate counts as expired
+only a day after its notAfter, and as not yet valid until a day before
+its notBefore.
+
+The clock is read on the main loop when the fetch is asked for, never on
+the fetch's task, and handed to it with the URL. It is used only when the
+organizer vouches for it (`App::clockVouched()`): read well from the clock
+chip, or set by Set Time or Set Date, at the boot or since. While the
+clock is not set (the chip lost its time), or runs from the time last
+saved because the chip did not answer at the boot, no dates are checked,
+and the fetch's first line says `dates=unchecked`, so that a device with
+no date can still load pages; an expired certificate is then not
+refused. A Browser page refused for its dates alone says "Certificate out
+of date" and to check the device's date ([browser.md](browser.md)).
+
+`test_web` runs the
+decisions on chains real servers sent (`test/host/fixtures/tls/`), the
+dates by a pretend clock.
+
 The Arduino core's `tools/gen_crt_bundle.py` writes an older format that
 ESP-IDF 5.5 rejects, so this project has its own generator, whose output
 is byte for byte what ESP-IDF 5.5.5's `gen_crt_bundle.py` makes.
@@ -160,7 +220,7 @@ Every fetch logs, in order:
 
 | Line | When |
 |---|---|
-| `ui: web fetch start host= tls=0\|1 encoding=gzip\|identity` | the task starts |
+| `ui: web fetch start host= tls=0\|1 encoding=gzip\|identity dates=checked\|unchecked` | the task starts; `dates` says whether certificates' dates are checked (the clock vouched for) |
 | `ui: heap when=web_before ...` | before the join |
 | `ui: wifi join ok= reason= radio_ms= joined_ms= address_ms= rssi= disconnect_reason=` | a join of its own, then `ui: heap when=web_joined` |
 | `ui: heap when=web_connected` | after each connection and its handshake: TLS's buffers are in use |
@@ -186,7 +246,7 @@ The heap lines are the device's (`ui: heap when=` as elsewhere,
 |---|---|
 | `no_network`, `join` | no network set, or the join failed (its own line says why) |
 | `url` | the URL did not parse |
-| `dns`, `connect`, `tls` | the lookup, the TCP connection, or the handshake failed; `tls_error` is mbedTLS's code (`-1`: the handshake passed 10 s), `tls_flags` its certificate check's flags (`0x8` not trusted, `0x1` expired, `0x4` the name does not match) |
+| `dns`, `connect`, `tls` | the lookup, the TCP connection, or the handshake failed; `tls_error` is mbedTLS's code (`-1`: the handshake passed 10 s), `tls_flags` its certificate check's flags (`0x8` not trusted, `0x1` expired, `0x200` not yet valid, `0x4` the name does not match; the two dates only with `dates=checked`) |
 | `send`, `timeout`, `closed` | the request could not be sent; nothing came for 15 s, or the hops passed 90 s; the server closed before the head or the body was whole |
 | `head` | the response head did not parse or passed 16 KB |
 | `status` | the last response was not 2xx |
@@ -321,14 +381,14 @@ a few seconds, and a typical article of 50 to 300 KB well under one.
 | `src/net/web_service.h`, `.cpp` | the radio around a fetch, and the card write through a function `main.cpp` gives it |
 | `src/net/web_transport_esp32.cpp` | the device's connections: `Network.hostByName`, `NetworkClient`, and `NetworkClientSecure` with the root bundle |
 | `src/net/web_worker_esp32.cpp` | the device's task |
-| `src/net/root_bundle*.{h,cpp}`, `scripts/make_root_bundle.py` | the roots |
+| `src/net/root_bundle*.{h,cpp}`, `scripts/make_root_bundle.py` | the roots, and the certificate check against them (`root_bundle_mbedtls.cpp` the device's callback) |
 | `sim/web_model.cpp`, `sim/web_worker.cpp` | the simulator's sites and its worker |
 | `src/web/html_page.h`, `.cpp` | a page's HTML into the Reader's blocks, its links and its title |
 | `src/web/web_pages.h`, `.cpp` | the sidecar, and the pages read from the card |
 | `src/ui/app_reader_web.cpp` | the Reader's page code with a web page in it: reading it from the card, its links shown |
 | `src/web/web_lists.h`, `.cpp`, `src/ui/app_browser.cpp` | the Browser ([browser.md](browser.md)) |
 | `src/ui/reader_links.h`, `.cpp` | where a page's links are drawn, for the underline and for taps |
-| `test/host/test_web.cpp`, `test/host/web_pages.h` | the fetch's host tests, and the placeholder pages they and the simulator share |
+| `test/host/test_web.cpp`, `test/host/web_pages.h`, `test/host/fixtures/tls/` | the fetch's host tests, the placeholder pages they and the simulator share, and real servers' certificates for the certificate check |
 | `test/host/test_web_page.cpp`, `test/host/test_ui_web.h` | the host tests for reading a page, in tag soup written for them, and the Browser with one open |
 
 The https connection is made in two steps so the log can tell them apart:
@@ -371,7 +431,8 @@ Preferences > Wi-Fi), and the serial monitor open:
 4. An article linked from it, by its full URL: `done ok=1`, and the file on
    the card opens on the Mac as the page.
 5. `web fetch http://hckrnews.com/`: a redirect to https, `redirects=1`.
-6. `web fetch https://expired.badssl.com/` and
+6. `web fetch https://expired.badssl.com/` (with the clock set, so the
+   start line says `dates=checked`) and
    `https://wrong.host.badssl.com/`: `reason=tls`, with `tls_flags` 0x1
    and 0x4. `https://untrusted-root.badssl.com/`: 0x8. None writes a file.
 7. While a fetch runs: tap through the launcher (it should not stall), and

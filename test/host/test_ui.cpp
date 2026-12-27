@@ -5363,7 +5363,7 @@ void test_clock_from_chip() {
     FakeChip chip(&r.t);
     r.app.useClockChip(&chip, r.t);
     CHECK(logged("ui: clock boot read=good chip=2026-11-29T15:04:05 clock=2026-11-29T15:04:05 source=chip"));
-    CHECK(r.app.clockKnown());
+    CHECK(r.app.clockKnown() && r.app.clockVouched());
     DateTime t = r.app.now(r.t);
     CHECK(t.hour == 15 && t.minute == 4 && t.second == 5);
     CHECK(r.app.now(r.t + 60000).minute == 5);
@@ -5404,6 +5404,7 @@ void test_clock_from_chip() {
     r.app.wake(r.t, 123456789000);
     CHECK(r.app.clockMs(r.t) == 123456789000);
     CHECK(r.app.clockKnown());
+    CHECK(r.app.clockVouched());  // counted on from a good read across the sleep
   }
   {
     // After a deep sleep: the chip's time too.
@@ -5455,6 +5456,8 @@ void test_clock_from_chip() {
     r.app.useClockChip(&chip, r.t);
     CHECK(logged("ui: clock boot read=no_answer chip=none clock=2027-01-02T03:04:05 source=settings"));
     CHECK(r.app.clockKnown() && r.app.now(r.t).year == 2027);
+    // The time last saved can be long past: not vouched for.
+    CHECK(!r.app.clockVouched());
     CHECK(r.at("screen=launcher page=1/1 overlay=none"));
     // Set Time still saves the time, and says the chip took none of it.
     openPrefs(r);
@@ -5462,6 +5465,13 @@ void test_clock_from_chip() {
     tapButton(r, 0);
     CHECK(logged("ui: clock chip_write ok=0 "));
     CHECK(r.app.takeSettingsChanged());
+    CHECK(r.app.clockVouched());  // the person set it
+  }
+  {
+    // No chip at all (as the host tests run): the time last saved, not
+    // vouched for.
+    Rig r;
+    CHECK(r.app.clockKnown() && !r.app.clockVouched());
   }
 }
 
@@ -5476,7 +5486,7 @@ void test_clock_not_set() {
     CHECK(logged("ui: clock boot read=not_set chip=none clock=none source=none"));
     CHECK(logged("ui: dialog open name=set_time why=clock_not_set"));
     CHECK(r.at("screen=launcher page=1/1 overlay=set_time"));
-    CHECK(!r.app.clockKnown());
+    CHECK(!r.app.clockKnown() && !r.app.clockVouched());
     renderBoth(r.app, r.t, "first-set-time");
     // The time the dialog starts at is the one last set: 9:41. To 9:42.
     CHECK(r.tap(kSpinUpAt.x, kSpinUpAt.y) == Refresh::Fast);
@@ -5490,7 +5500,7 @@ void test_clock_not_set() {
     CHECK(tapButton(r, 0) != Refresh::None);
     CHECK(r.at("screen=launcher page=1/1 overlay=none"));
     CHECK(chip.writes == 1 && chip.written == toSeconds({2026, 11, 30, 9, 42, 0}));
-    CHECK(r.app.clockKnown() && chip.state == ChipTime::Good);
+    CHECK(r.app.clockKnown() && r.app.clockVouched() && chip.state == ChipTime::Good);
     CHECK(r.app.takeSettingsChanged());
     // From now on the chip's time, read every minute, is the clock.
     r.t += 60000;
