@@ -12,10 +12,13 @@ read twice costs one fetch. This page is about the fetch and about
 reading a page; the app is in browser.md. Books' library lists
 books only.
 
-**None of it has run on the device yet.** The host tests and the
-simulator cover everything but the radio, the TLS handshake, the card's
-own timing and how long the chip takes to read a large page. What to try
-on the device is at the end.
+**It has run on the device** (2026-12-26, one X4 Pro): fetches over
+HTTPS, the certificate check, and the Browser's lists, links, flicks, Save
+and bookmarks. The figures are in
+[hardware-journal.md](hardware-journal.md#2026-12-26--web-fetch-the-browser-and-covers).
+Not tried there yet: Cancel during a fetch, the radio going off 3 minutes
+after the last fetch, and a page near the 2 MiB limit. The checklist is at
+the end.
 
 ## The command
 

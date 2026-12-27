@@ -3,9 +3,13 @@
 Preferences > Wi-Fi joins the device to a network, so a sync
 ([sync.md](sync.md)) needs no cable and no serial command. It follows Palm
 OS's Network panel in spirit: one switch, the network in use, and a list to
-choose from, in this firmware's own controls. **The radio code has not run
-on the device yet**; the simulator models the radio and the networks in
-range (`sim/wifi_model.cpp`). What to try on the device is at the end.
+choose from, in this firmware's own controls. **The radio has run on the device**
+(2026-12-26): `wifi probe` and the joins a web fetch makes, with a network
+already saved
+([hardware-journal.md](hardware-journal.md#2026-12-26--web-fetch-the-browser-and-covers)).
+The panel's own scan and join have not been driven there by a developer;
+the simulator models the radio and the networks in range
+(`sim/wifi_model.cpp`). What to try on the device is at the end.
 
 ## The panel
 
