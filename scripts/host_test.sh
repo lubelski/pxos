@@ -126,7 +126,7 @@ WX="src/wx/shell.cpp src/wx/menu.cpp src/wx/parts.cpp src/wx/keyboard.cpp src/wx
     echo "test_card_records: test/host/test_card_records.cpp src/storage/card.cpp src/ui/records.cpp $STORE"
     echo "test_datebook: test/host/test_datebook.cpp src/ui/datebook.cpp src/storage/card.cpp src/ui/records.cpp $STORE"
     echo "test_store_memory: test/host/test_store_memory.cpp src/storage/card.cpp src/ui/records.cpp $STORE"
-    echo "test_power: test/host/test_power.cpp src/power/power.cpp"
+    echo "test_power: test/host/test_power.cpp src/power/power.cpp src/power/crash_report.cpp"
     echo "test_drive: test/host/test_drive.cpp src/drive/drive_session.cpp src/drive/drive_records.cpp src/drive/fat_volume.cpp"
     echo "test_serial_log: test/host/test_serial_log.cpp src/log/serial_log.cpp"
     echo "test_dev: test/host/test_dev.cpp src/dev/dev_command.cpp"

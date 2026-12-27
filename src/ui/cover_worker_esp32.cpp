@@ -31,8 +31,9 @@ std::atomic<bool> running{false};
 bool failedSaid = false;
 
 // A tick's wait, so core 0's idle task runs: the task watchdog watches it
-// (5 s, then a reset), and a large picture's decoding has no wait of its
-// own. The job does this every CoverWork::kYieldEveryMs at most.
+// (60 s, docs/power.md "The watchdog", then a reset), and a large
+// picture's decoding has no wait of its own. The job does this every
+// CoverWork::kYieldEveryMs at most.
 void letIdleRun() { vTaskDelay(1); }
 
 }  // namespace

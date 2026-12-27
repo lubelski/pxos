@@ -86,6 +86,12 @@ void test_tap_and_hold() {
   for (const Kind k : {Kind::Down, Kind::Move, Kind::Up}) CHECK(!allowedWhenOff(k));
   CHECK(std::strcmp(kindName(Kind::Down), "down") == 0 && std::strcmp(kindName(Kind::Move), "move") == 0 &&
         std::strcmp(kindName(Kind::Up), "up") == 0);
+  // The watchdog's and the core dump's tests: a hang and a crash, each a
+  // word alone, and never with developer mode off.
+  CHECK(ok("hang", c) && c.kind == Kind::Hang && ok("crash", c) && c.kind == Kind::Crash);
+  CHECK(refused("hang 5", "unknown") && refused("crash now", "unknown"));
+  CHECK(!allowedWhenOff(Kind::Hang) && !allowedWhenOff(Kind::Crash));
+  CHECK(std::strcmp(kindName(Kind::Hang), "hang") == 0 && std::strcmp(kindName(Kind::Crash), "crash") == 0);
   CHECK(refused("tap 240", "unknown"));
   CHECK(refused("tap 240 128 5", "unknown"));
   CHECK(refused("tap -1 5", "bad_number"));

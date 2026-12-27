@@ -32,6 +32,8 @@ enum class Kind : uint8_t {
   Down,    // dev down X Y: a touch at (X, Y) that stays down until dev up
   Move,    // dev move X Y [MS]: that touch moved to (X, Y), at once or over MS
   Up,      // dev up: that touch lifted where it is
+  Hang,    // dev hang: the loop stops coming round, for the watchdog to restart the device
+  Crash,   // dev crash: a deliberate panic, for the core dump read at the next boot
 };
 const char* kindName(Kind k);  // "status", "tap", ...
 

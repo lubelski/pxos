@@ -59,6 +59,8 @@ line="..."` (`unknown`, `bad_number`, `bad_button`, `too_long`, `no_name`).
 | `dev home` | back to the launcher, as Home does; nothing when it is there already with nothing open, where Home would change the category | `ui: dev home` |
 | `dev settle [MS]` | waits until the screen has settled, at most MS ms (10000 by default, at most 120000) | `ui: dev settled ms=N refreshes=N`, or `ui: dev settle timeout ms=N` |
 | `dev shot [MS]` | settles as above, then sends the screen | the frame below |
+| `dev hang` | saves what is in memory as a restart does, then stops the loop: the [watchdog](power.md#the-watchdog) restarts the device 60 s later. Refused in the simulator (`reason=simulator`), which has no watchdog | `ui: dev hang saving=1 watchdog_s=60`; the next boot `ui: power reset=task_wdt` and `ui: coredump when=boot found=1 task=loopTask ...` |
+| `dev crash` | the same save, then a deliberate panic, for the core dump ([serial-log.md](serial-log.md#after-a-crash)). Refused in the simulator | `ui: dev crash saving=1 watchdog_s=60`; the next boot `ui: power reset=panic` and `ui: coredump ... reason="abort() was called ..."` |
 
 **Coordinates** are the screen's as held, x to the reader's right and y
 down: 480 x 800 upright, 800 x 480 turned. That is the frame of the
@@ -202,6 +204,7 @@ moment pixel for pixel, and that the panel's screens are the host tests'.
 |---|---|
 | The commands' parsing, the gating, the screenshot's packing, base64 and CRC | `src/dev/dev_command.h`, `.cpp`, pure C++, tested in `test/host/test_dev.cpp` |
 | Carrying them out: the touch queue, settle, the frame | `devCommand()`, `serviceDev()`, `devSendShot()` in `src/main.cpp` |
+| `dev hang`, `dev crash` | `devBreak()` in `src/main.cpp` |
 | `dev open`, `dev home` | `App::devOpenApp()`, `App::devHome()` in `src/ui/app_dev.cpp` |
 | The switch | `Settings::developerMode` (`src/ui/settings.h`), the General panel in `src/ui/app.cpp`, tested in `test_ui.cpp` (`test_settings_format`, the Auto-sleep picker's test) |
 | The Mac's side | `scripts/device.py`, tested offline by `scripts/test_device.py` |

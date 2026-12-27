@@ -60,6 +60,8 @@ const char* kindName(Kind k) {
     case Kind::Down: return "down";
     case Kind::Move: return "move";
     case Kind::Up: return "up";
+    case Kind::Hang: return "hang";
+    case Kind::Crash: return "crash";
   }
   return "?";
 }
@@ -128,6 +130,10 @@ bool parse(std::string_view text, Command& out, const char*& why) {
     }
   } else if (verb == "up" && n == 1) {
     c.kind = Kind::Up;
+  } else if (verb == "hang" && n == 1) {
+    c.kind = Kind::Hang;
+  } else if (verb == "crash" && n == 1) {
+    c.kind = Kind::Crash;
   } else if (verb == "press") {
     if (n < 2) return false;
     why = "bad_button";

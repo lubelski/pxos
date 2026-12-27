@@ -301,7 +301,7 @@ runs it (`src/ui/cover_worker_esp32.cpp`, 16 KB of stack), made when a job
 waits and ended half a second after the last. Every 100 ms at most, at a
 step or between two rows of the decoding, it waits a tick, so that core
 0's idle task runs: the task watchdog resets the device when that task has
-not run for 5 s, and a large picture's decoding has no wait of its own. The simulator runs the job
+not run for 60 s ([power.md](power.md#the-watchdog)), and a large picture's decoding has no wait of its own. The simulator runs the job
 in its main loop (`sim/cover_worker.cpp`); a host test calls
 `CoverWork::work()` itself. The sleep screen's Book cover is made the same
 way, after the library's covers of the page shown

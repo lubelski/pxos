@@ -276,3 +276,66 @@ slowdown on the cable is elsewhere. A sleep between steps 1 and 3 can end
 the stall on its own: the sleep's `flush()` gives up and clears the core's
 `connected` flag, and the core then stops waiting until the host reads
 again.
+
+## After a crash
+
+ESP-IDF writes a core dump to the `coredump` partition (112 KB at
+`0xfe4000`, `partitions.csv`) at every panic, task watchdog and interrupt
+watchdog: the framework's sdkconfig has `CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH`
+in ELF form, and the panic output itself goes to a USB port that is about
+to reset, so it is usually lost. The boot after such a reset
+(`ui: power reset=panic`, `task_wdt` or `int_wdt`) prints the dump's
+summary once, the line after `ui: power`:
+
+```
+ui: coredump when=boot found=1 task=loopTask pc=0x4201a2b3 cause=29 vaddr=0x00000000 backtrace="0x4201a2b3 0x4201f00c 0x42008e11" depth=3 corrupted=0 elf=3f2a9c01b same_build=1 reason="StoreProhibited"
+```
+
+- `task`: the FreeRTOS task that crashed. A watchdog reset names the task
+  the watchdog was waiting for when it was on the other core
+  (`loopTask` for a hang of the loop, [power.md](power.md#the-watchdog)).
+- `pc`, `backtrace`: where it stopped, and the return addresses of the
+  calls that led there, innermost first; `depth` how many, `corrupted=1`
+  when the walk met a frame it could not read.
+- `cause`, `vaddr`: Xtensa's exception cause (EXCCAUSE: 28 a load from a
+  bad address, 29 a store, 0 an illegal instruction) and the address it
+  faulted on.
+- `elf`: the start of the crashed image's ELF SHA-256, as ESP-IDF's boot
+  banner prints it; `same_build=1` when it is the image running now, so
+  the addresses can be read against this build's `firmware.elf`.
+- `reason`: the panic's own words (`abort() was called at PC ...`,
+  `task_wdt`), any quote or control character made `?`.
+
+Only names and addresses are printed. The dump also holds copies of every
+task's stack, which can hold whatever was being worked on; they stay in
+flash and are never printed. `found=0` says there is no whole dump.
+
+| Command | Does |
+|---|---|
+| `coredump` | prints the summary again, `when=command` |
+| `coredump erase` | erases the dump: `ui: coredump erase ok=1`; the next `coredump` says `found=0` |
+
+Neither needs developer mode. The dump stays until it is erased or the
+next crash writes over it, so a `coredump` long after a crash can be of an
+older build (`same_build=0`).
+
+To turn the addresses into functions and lines, use the `firmware.elf` of
+the build that crashed (`dist/firmware.elf`, kept by `build.sh`; check
+`same_build=1`, or the `elf=` prefix against that build's boot banner):
+
+```sh
+.pio-core/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-addr2line \
+  -pfiaC -e dist/firmware.elf 0x4201a2b3 0x4201f00c 0x42008e11
+```
+
+The whole dump, with every task's backtrace (useful after a watchdog
+reset, where the loop is not the only task of interest), can be read off
+the device with esptool and decoded with ESP-IDF's `esp-coredump`, if it
+is installed (it is not part of this repository's toolchain):
+
+```sh
+.pio-core/penv/bin/esptool --chip esp32s3 read-flash 0xfe4000 0x1c000 coredump.bin
+esp-coredump info_corefile --core coredump.bin --core-format raw dist/firmware.elf
+```
+
+That file holds the tasks' stacks: keep it off anything public.

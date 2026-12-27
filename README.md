@@ -167,6 +167,15 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   twice, in the compile loop and in the `UI` link list. The web's pages
   (`src/web/`) read HTML into the Reader's blocks with their own front end,
   not the EPUB parser's (`docs/web.md`).
+- The board's calls (`src/power/board.h`) have two bodies: the device's
+  in `src/power/board.cpp` and the simulator's in `sim/power_board.cpp`,
+  so a new one needs both or the simulator does not link. ESP-IDF's
+  headers are under `.pio-core/packages/framework-arduinoespressif32-libs/esp32s3/include/`,
+  and the framework's sdkconfig, which this repo does not change, is
+  `esp32s3/qio_opi/include/sdkconfig.h` beside it (the task watchdog,
+  the core dump, mbedTLS's options). Arduino's own sources, such as the
+  loop task that feeds the watchdog, are in
+  `.pio-core/packages/framework-arduinoespressif32/cores/esp32/`.
 - In a `sim/scenarios/*.txt` file a `;` splits steps even in a `#`
   comment, so a comment holding one fails with `sim: bad step`.
   A key press is `KEY:RIGHT` (or `LEFT`, `UP`, `DOWN`), not `RIGHT`

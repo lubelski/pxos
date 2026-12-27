@@ -1,6 +1,7 @@
 // Host tests for src/power/power.h: the power button, the auto-sleep timer,
 // the clock chip's registers, the time asleep, the sleep record's round
-// trip, and the last sleep and wake lines. The App's side of sleep (the sleep screen, wake and restore) is in
+// trip, the last sleep and wake lines, and the crash summary's log line
+// (crash_report.h). The App's side of sleep (the sleep screen, wake and restore) is in
 // test_ui.cpp.
 //
 // Build and run: scripts/host_test.sh
@@ -10,6 +11,7 @@
 #include <cstring>
 #include <initializer_list>
 
+#include "../../src/power/crash_report.h"
 #include "../../src/power/power.h"
 #include "../../src/ui/clock.h"
 
@@ -646,7 +648,51 @@ void test_dev_sleep_hold() {
   }
 }
 
+// The core dump's summary as one line: names and addresses only, the
+// reason quoted with anything that could break the line or the quoting
+// made a `?`, the backtrace cut at its depth, and only the resets that
+// write a dump print one at the boot.
+void test_crash_report() {
+  CHECK(crashReset("panic") && crashReset("task_wdt") && crashReset("int_wdt"));
+  CHECK(!crashReset("wdt") && !crashReset("poweron") && !crashReset("deepsleep") && !crashReset("sw") &&
+        !crashReset(nullptr));
+  Crash c;
+  std::strcpy(c.task, "loopTask");
+  c.pc = 0x42012345;
+  c.cause = 29;
+  c.vaddr = 0x10;
+  c.depth = 3;
+  c.backtrace[0] = 0x42012345;
+  c.backtrace[1] = 0x42000abc;
+  c.backtrace[2] = 0x40380001;
+  c.backtrace[3] = 0xdeadbeef;  // past the depth: not printed
+  std::strcpy(c.elf, "3f2a9c01b");
+  c.sameBuild = true;
+  std::strcpy(c.reason, "abort() was called at PC 0x42012345 on core 1");
+  char line[512];
+  CHECK(formatCrash(c, line, sizeof(line)) > 0);
+  CHECK(std::strcmp(line,
+                    "task=loopTask pc=0x42012345 cause=29 vaddr=0x00000010 backtrace=\"0x42012345 0x42000abc "
+                    "0x40380001\" depth=3 corrupted=0 elf=3f2a9c01b same_build=1 reason=\"abort() was called at PC "
+                    "0x42012345 on core 1\"") == 0);
+  // A reason with a quote, a newline and a byte past ASCII; a task name with
+  // a space; a depth past 16; nothing known.
+  std::strcpy(c.reason, "a \"b\"\nc\xc3\xa9");
+  std::strcpy(c.task, "my task");
+  c.depth = 40;
+  c.corrupted = true;
+  CHECK(formatCrash(c, line, sizeof(line)) > 0);
+  CHECK(std::strstr(line, "reason=\"a ?b??c??\"") != nullptr && std::strstr(line, "task=my?task ") == line);
+  CHECK(std::strstr(line, "depth=16 corrupted=1") != nullptr && std::strchr(line, '\n') == nullptr);
+  Crash none;
+  CHECK(formatCrash(none, line, sizeof(line)) > 0);
+  CHECK(std::strcmp(line,
+                    "task=? pc=0x00000000 cause=0 vaddr=0x00000000 backtrace=\"\" depth=0 corrupted=0 elf=? "
+                    "same_build=0 reason=\"\"") == 0);
+}
+
 int main() {
+  test_crash_report();
   test_timer_wake();
   test_power_button();
   test_auto_sleep();

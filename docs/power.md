@@ -244,6 +244,7 @@ The code is `src/ui/app_sleep_screen.cpp`; the pictures are
 | Sleep and wake, and the clock's and the battery's reads | `src/main.cpp`: `sleepNow()`, `wakeFromLight()`, `deepSleepNow()`, `readBattery()`, `takeBattery()`, and the deep-sleep wake in `setup()`. |
 | The sleep screen, what is saved, and the screen to return to | `src/ui/app.h`: `App::sleep()`, `wake()`, `resumeState()`, `restore()`. `src/ui/resume.h`. Tested in `test_ui.cpp` (`test_sleep`). |
 | The clock from the chip, the first-start question, the battery's icon, row and alert | `src/ui/clock_chip.h`; `App::useClockChip()`, `syncClock()`, `setBattery()`, `lowBattery()`; `drawBatteryTank()` in `src/ui/icons.cpp`. Tested in `test_ui.cpp` (`test_clock_from_chip`, `test_clock_not_set`, `test_battery_icon`, `test_low_battery`). |
+| The loop's watchdog, and the core dump's summary | `power::board::watchLoop()`, `pauseLoopWatch()`, `readCrash()` in `src/power/board.h`; the summary's line in `src/power/crash_report.h`, tested in `test_power.cpp` (`test_crash_report`); `kLoopWatchMs`, `LoopWatchPause` and `printCrash()` in `src/main.cpp`. |
 | The splash screen | `src/ui/splash.h`, tested in `test/host/test_ui_splash.h` and, as WxOS draws it, `test_wx.cpp` (`test_splash`); `startSplash()` and `finishSplash()` in `src/main.cpp`, and WxOS's own of the same name in `src/wx/wx_main.cpp`. |
 | The card powered down | `storage::Card::powerDown()`, tested in `test_storage.cpp`. |
 
@@ -516,7 +517,9 @@ One line per event, in the `ui:` style. Times are ms.
 
 | Line | When | Fields |
 |---|---|---|
-| `ui: power` | boot | `reset` (the chip's reset reason: `poweron`, `deepsleep`, `sw`, `usb`, ...), `resumed` (1 when a deep-sleep record was read), `auto_sleep_min`, `light_sleep_min` (0 when built with deep sleep only) |
+| `ui: power` | boot | `reset` (the chip's reset reason: `poweron`, `deepsleep`, `sw`, `usb`, `panic`, `task_wdt` (the [watchdog](#the-watchdog)), `int_wdt`, `wdt`, `brownout`, `other`), `resumed` (1 when a deep-sleep record was read), `auto_sleep_min`, `light_sleep_min` (0 when built with deep sleep only) |
+| `ui: coredump` | boot, after a `panic`, `task_wdt` or `int_wdt` reset | the crash's summary from the core dump ([serial-log.md](serial-log.md#after-a-crash)) |
+| `ui: loop_watchdog` | the end of `setup()` | `timeout_s`, `on` (0: the watchdog would not take the loop, or the simulator) |
 | `ui: input power` | a short press when the button comes up, a long one when the hold reaches 2 s | `press` (`short` or `long`), `held_ms`, `t` |
 | `ui: charging` | the STAT line changes, and at boot when it reads charging | 0 or 1, `t` |
 | `ui: sleep cause=` | sleep starts | `cause` (`button`, `auto` or `battery`), `press`, `held_ms`, `stage` (the first: `light`, or `deep` when built without light sleep), `idle_ms`, `from` (the screen), `battery` (-1: no answer), `charging`, `clock_chip` (`none` when it does not read well), `clock` (the organizer's), `t` |
@@ -539,6 +542,58 @@ One line per event, in the `ui:` style. Times are ms.
 
 `battery` and `clock_chip` at sleep and at wake let a long sleep be
 checked against the clock chip, and the battery's drain read off.
+
+## The watchdog
+
+A hang of the loop restarts the device instead of leaving it frozen on its
+last screen. At the end of `setup()` the firmware sets ESP-IDF's task
+watchdog to 60 seconds (`kLoopWatchMs`) and puts Arduino's loop task under
+it (`power::board::watchLoop()`); Arduino feeds it before each `loop()`.
+A `loop()` that does not come round within the 60 s makes the chip panic:
+ESP-IDF writes a core dump, the chip restarts, and the boot says
+`ui: power reset=task_wdt`, then the dump's summary
+([serial-log.md](serial-log.md#after-a-crash)).
+
+The timeout is long on purpose. A false reset loses what was on screen
+and costs a boot, which is worse than no watchdog, so 60 s is many times
+the longest stretch a pass is known to take:
+
+- the sleep screen's blocking full refresh, its gray pass (1.5 s) and the
+  store's compaction before sleep (about 1.4 s at 500 records,
+  [storage.md](storage.md));
+- the card's check and a folder's listing, each cut off at 2 s;
+- a card app's script, cut off at 2 s;
+- `store compact`, `dev shot`, a restart.
+
+A book's opening and layout, the parse of a fetched page when its fetch
+hands it over, and applying a restore also run on the loop and have not
+been timed on the device; nothing seen so far is near a minute. Books'
+covers are made on a worker of their own on core 0 ([reader.md](reader.md)),
+off the loop; that worker yields a tick every 100 ms, so core 0's idle
+task keeps running for the watchdog.
+
+What may rightly run longer takes the loop off the watchdog while it runs,
+and puts it back fed (`LoopWatchPause`, `pauseLoopWatch()`):
+
+| Stretch | Why |
+|---|---|
+| Light sleep (`sleepNow()`) | up to an hour asleep inside `lightSleep()` |
+| A sync session from the Sync app | joining takes up to 20 s, pairing waits up to 130 s for the code, and the session grows with the records |
+| The serial `sync` command | the same join and session |
+| Sharing as a drive (`driveShare()`) | waits for the card copy and checks the whole Drive image; ends in a restart or a refusal |
+| `bench N` | as long as `N` records take |
+
+`setup()` itself is not watched: the loop task is put under the watchdog
+at its end. The Drive image has a 5 s watchdog of its own
+([drive.md](drive.md)). The framework's sdkconfig already watched the idle
+task on core 0 at 5 s; ESP-IDF has one timeout for everything it watches,
+so that task is now watched at 60 s too. The loop runs on core 1, whose
+idle task is not watched, as before.
+
+`dev hang`, with developer mode on, saves what is in memory and stops the
+loop on purpose, to see the watchdog work: 60 s later the device restarts
+with `reset=task_wdt`. `dev crash` aborts at once, `reset=panic`
+([developer-mode.md](developer-mode.md)).
 
 ## Reading a sleep from the host
 

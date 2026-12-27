@@ -19,16 +19,24 @@
 #include <BoardConfig.h>
 #include <Wire.h>
 
+#include <algorithm>
+#include <cctype>
+#include <cstring>
+
 #include "driver/gpio.h"
 #include "driver/rtc_io.h"
+#include "esp_app_desc.h"
+#include "esp_core_dump.h"
 #include "esp_rtc_time.h"
 #include "esp_sleep.h"
 #include "esp_system.h"
+#include "esp_task_wdt.h"
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wvolatile"
 #include "hal/usb_serial_jtag_ll.h"
 #pragma GCC diagnostic pop
 
+#include "crash_report.h"
 #include "power.h"
 
 namespace power::board {
@@ -103,8 +111,10 @@ const char* resetReason() {
       return "usb";
     case ESP_RST_PANIC:
       return "panic";
-    case ESP_RST_INT_WDT:
     case ESP_RST_TASK_WDT:
+      return "task_wdt";
+    case ESP_RST_INT_WDT:
+      return "int_wdt";
     case ESP_RST_WDT:
       return "wdt";
     case ESP_RST_BROWNOUT:
@@ -115,6 +125,73 @@ const char* resetReason() {
 }
 
 bool wokeFromDeepSleep() { return esp_reset_reason() == ESP_RST_DEEPSLEEP; }
+
+namespace {
+bool loopWatched = false;  // watchLoop() put the loop under the watchdog
+int loopWatchPauses = 0;
+}  // namespace
+
+bool watchLoop(uint32_t timeoutMs) {
+  esp_task_wdt_config_t config = {};
+  config.timeout_ms = timeoutMs;
+  // The idle tasks the framework's sdkconfig has it watch (core 0's), as
+  // before: only the timeout is ours.
+#if CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0
+  config.idle_core_mask |= 1u << 0;
+#endif
+#if CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1
+  config.idle_core_mask |= 1u << 1;
+#endif
+  config.trigger_panic = true;
+  esp_err_t err = esp_task_wdt_reconfigure(&config);
+  if (err == ESP_ERR_INVALID_STATE) err = esp_task_wdt_init(&config);  // not started at boot
+  if (err != ESP_OK) return false;
+  enableLoopWDT();  // Arduino's: subscribes the loop task, and feeds it before each loop()
+  loopWatched = esp_task_wdt_status(nullptr) == ESP_OK;
+  return loopWatched;
+}
+
+void pauseLoopWatch() {
+  if (loopWatched && loopWatchPauses++ == 0) disableLoopWDT();
+}
+
+void resumeLoopWatch() {
+  if (!loopWatched || loopWatchPauses == 0 || --loopWatchPauses > 0) return;
+  enableLoopWDT();
+  feedLoopWDT();
+}
+
+bool readCrash(Crash& out) {
+  out = Crash();
+  if (esp_core_dump_image_check() != ESP_OK) return false;
+  // About 250 bytes: off the stack.
+  auto* s = static_cast<esp_core_dump_summary_t*>(calloc(1, sizeof(esp_core_dump_summary_t)));
+  if (!s) return false;
+  const bool ok = esp_core_dump_get_summary(s) == ESP_OK;
+  if (ok) {
+    std::memcpy(out.task, s->exc_task, std::min(sizeof(out.task) - 1, sizeof(s->exc_task)));
+    out.pc = s->exc_pc;
+    out.cause = s->ex_info.exc_cause;
+    out.vaddr = s->ex_info.exc_vaddr;
+    out.depth = static_cast<int>(std::min<uint32_t>(s->exc_bt_info.depth, Crash::kMaxBacktrace));
+    for (int i = 0; i < out.depth; ++i) out.backtrace[i] = s->exc_bt_info.bt[i];
+    out.corrupted = s->exc_bt_info.corrupted;
+    // The image's ELF SHA-256 as the dump gives it, a few hex digits, beside
+    // the running image's to the same length.
+    size_t n = 0;
+    for (; n < sizeof(s->app_elf_sha256) && n + 1 < sizeof(out.elf) && std::isxdigit(s->app_elf_sha256[n]); ++n)
+      out.elf[n] = static_cast<char>(s->app_elf_sha256[n]);
+    out.elf[n] = '\0';
+    char mine[sizeof(out.elf)] = "";
+    esp_app_get_elf_sha256(mine, n + 1);
+    out.sameBuild = n > 0 && std::strncmp(mine, out.elf, n) == 0;
+    if (esp_core_dump_get_panic_reason(out.reason, sizeof(out.reason)) != ESP_OK) out.reason[0] = '\0';
+  }
+  free(s);
+  return ok;
+}
+
+bool eraseCrash() { return esp_core_dump_image_erase() == ESP_OK; }
 
 void releaseSleepPins() {
   const int8_t pin = BoardConfig::ACTIVE.input.power;
