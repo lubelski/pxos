@@ -82,7 +82,9 @@ FONT_DATA="src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_da
   src/ui/font_data_digits.cpp src/ui/font_data_drafts.cpp src/ui/font_data_glance.cpp"
 BOOK="src/book/inflate.cpp src/book/zip.cpp src/book/xml.cpp src/book/epub.cpp src/book/card_books.cpp"
 # The picture code (src/picture/), both shells': decoding, drawing, and the
-# sleep pictures, every one in src/picture/sleep/ built in.
+# sleep pictures, every one in src/picture/sleep/ built in. The sleep
+# pictures are inflated by src/book/inflate.cpp, which is in $BOOK, so a
+# binary with $PICTURE and not $BOOK adds it.
 PICTURE="src/picture/picture.cpp src/picture/codec_gif.cpp src/picture/draw.cpp src/picture/sleep_pictures.cpp $(echo src/picture/sleep/*.cpp)"
 WEB="src/web/html_page.cpp src/web/web_pages.cpp src/web/web_lists.cpp src/web/json.cpp src/web/instapaper.cpp"
 UI="src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp src/ui/marks.cpp \
@@ -91,7 +93,7 @@ UI="src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp src/ui/marks.cpp \
 
 # WxOS's shell (src/wx/, docs/wxos.md) and what it shares with PxOS's.
 WX="src/wx/shell.cpp src/wx/menu.cpp src/wx/parts.cpp src/wx/keyboard.cpp src/wx/dialog.cpp src/wx/thumbnail.cpp \
-  $PICTURE src/ui/gfx.cpp src/ui/marks.cpp \
+  $PICTURE src/book/inflate.cpp src/ui/gfx.cpp src/ui/marks.cpp \
   src/ui/icons.cpp src/ui/fonts.cpp src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/splash.cpp src/ui/memos.cpp src/ui/tasks.cpp \
   src/ui/records.cpp src/ui/text.cpp src/storage/card.cpp $FONT_DATA $STORE"
 
@@ -129,7 +131,7 @@ WX="src/wx/shell.cpp src/wx/menu.cpp src/wx/parts.cpp src/wx/keyboard.cpp src/wx
     echo "test_serial_log: test/host/test_serial_log.cpp src/log/serial_log.cpp"
     echo "test_dev: test/host/test_dev.cpp src/dev/dev_command.cpp"
     echo "test_book: test/host/test_book.cpp $BOOK src/picture/picture.cpp src/picture/codec_gif.cpp src/storage/card.cpp"
-    echo "test_picture: test/host/test_picture.cpp $PICTURE src/ui/gfx.cpp src/ui/fonts.cpp $FONT_DATA"
+    echo "test_picture: test/host/test_picture.cpp $PICTURE src/book/inflate.cpp src/ui/gfx.cpp src/ui/fonts.cpp $FONT_DATA"
     echo "test_reader_layout: test/host/test_reader_layout.cpp src/ui/reader_layout.cpp src/ui/text.cpp src/ui/fonts.cpp \
       src/ui/gfx.cpp $FONT_DATA $BOOK src/picture/picture.cpp src/picture/codec_gif.cpp"
   fi
@@ -199,6 +201,7 @@ if [ "$RENDERS" -eq 0 ]; then
   start "base letters current" python3 tools/fonts/base_letters.py --check
   start "font workbench files" python3 -I tools/fonts/workbench/test_font_file.py
   start "root bundle current" python3 -I scripts/make_root_bundle.py --check
+  start "sleep pictures current" python3 -I scripts/sleep_picture.py --check
 fi
 start "test_probe" "$OUT/test_probe" ${SHOTS:+"$SHOTS"}
 start "test_refresh_probe" "$OUT/test_refresh_probe" ${SHOTS:+"$SHOTS"}

@@ -99,6 +99,14 @@ layout ([x4-pro-bringup.md](x4-pro-bringup.md#if-it-is-cut-off)), and the
 web fetch's TLS client and root certificates ([web.md](web.md)) from
 2,104,928 to 2,328,576 bytes.
 
+On 2026-12-27 three changes took back 154,112 bytes (2,571,968 to
+2,417,856): ESP-IDF's own copy of Mozilla's roots, which the web fetch
+never read, is no longer linked (68,992; [web.md](web.md#certificates));
+the RMT driver for the devkit's colour LED, which the X4 Pro does not
+have, is left out with `ESP32_ARDUINO_NO_RGB_BUILTIN` (23,408, and 4 KB of
+IRAM); and the three sleep pictures are stored deflated (61,712;
+[power.md](power.md#the-sleep-screen)).
+
 `.pio/build/x4pro/firmware.map` says where the bytes go, and
 `.pio-core/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-nm
 --size-sort -r -C -S .pio/build/x4pro/firmware.elf` lists the largest

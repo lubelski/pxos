@@ -704,10 +704,13 @@ class App {
   // which draw() draws in Mono). sleepGrayCover() is the same cover in 2
   // bits, upright on the panel, or null when none is held: a Gray4 build's
   // draw() draws it, and the Mono build's glue shows it with a gray pass
-  // after the 1-bit one (docs/power.md#the-gray-pass).
+  // after the 1-bit one (docs/power.md#the-gray-pass). A picture that
+  // could not be drawn (its inflate failed) gives way to Text.
   enum class SleepShows : uint8_t { Text, Picture, Cover };
-  SleepShows sleepShows() const { return sleepShows_; }
-  const picture::SleepPicture* sleepPicture() const { return sleepShows_ == SleepShows::Picture ? sleepPicture_ : nullptr; }
+  SleepShows sleepShows() const { return sleepPictureFailed_ ? SleepShows::Text : sleepShows_; }
+  const picture::SleepPicture* sleepPicture() const {
+    return sleepShows() == SleepShows::Picture ? sleepPicture_ : nullptr;
+  }
   const picture::Bitmap* sleepCover() const { return sleepShows_ == SleepShows::Cover ? &sleepCover_ : nullptr; }
   const picture::Bitmap* sleepGrayCover() const {
     return sleepShows_ == SleepShows::Cover && !sleepGray_.empty() ? &sleepGray_ : nullptr;
@@ -1984,7 +1987,8 @@ class App {
   static const char* sleepScreenKey(SleepScreen s);  // "text", "pictures", "book_cover"
   // At a sleep: what the screen shows, and the log's line for it.
   void chooseSleepScreen();
-  void drawSleepPicture(Surface& s) const;
+  // False when the picture could not be drawn: draw() shows Text instead.
+  bool drawSleepPicture(Surface& s) const;
   // Opens the book the Reader was left in (readerReopenKey_), with no
   // other opened and no list. False when it is gone or does not open.
   bool readerReopenBook();
@@ -2317,6 +2321,9 @@ class App {
   bool sleepLowBattery_ = false;
   SleepShows sleepShows_ = SleepShows::Text;
   const picture::SleepPicture* sleepPicture_ = nullptr;  // the last sleep's picture
+  // This sleep's picture failed to draw (drawSleepPicture()): Text from then
+  // on, until the next sleep chooses again.
+  mutable bool sleepPictureFailed_ = false;
   // The pictures' shuffle (picture::shuffledSleepPicture()), seeded from the
   // clock at the first sleep after a boot; 0 until then.
   uint32_t sleepShuffle_ = 0;

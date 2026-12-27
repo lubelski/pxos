@@ -10,10 +10,12 @@ Commons marks as public domain. None is under a Creative Commons licence that
 asks for attribution. They are credited here all the same.
 
 Each `KEY.cpp` is what `scripts/sleep_picture.py` made from the source named
-in its header, with the arguments written there; `KEY.png` is the same
-pixels to look at. To make one again, download the source from its page
-below and run the command from the `.cpp` file's header, with the source's
-path.
+in its header, with the arguments written there, its pixels deflated;
+`KEY.png` is the same pixels to look at. To make one again, download the
+source from its page below and run the command from the `.cpp` file's
+header, with the source's path. `sleep_picture.py --repack KEY` writes
+`KEY.cpp` again from `KEY.png` alone, and `--check` (run by
+`host_test.sh`) fails unless every `KEY.cpp` inflates to its `KEY.png`.
 
 ## great-wave: Great Wave
 

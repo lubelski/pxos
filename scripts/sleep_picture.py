@@ -5,14 +5,21 @@ it to the panel's 3:5, scale it to 480 x 800, set its levels, and dither it to
 
   KEY.cpp  the picture as it is stored: 48,000 bytes, rows top to bottom,
            60 bytes a row, the leftmost pixel in the byte's high bit, 1 for
-           black. src/picture/sleep_pictures.cpp lists it by its array's name,
+           black, deflated (raw deflate, RFC 1951, as book/inflate.h reads
+           it). src/picture/sleep_pictures.cpp lists it by its array's name,
            kPicture followed by KEY in camel case ("great-wave":
-           kPictureGreatWave).
+           kPictureGreatWave), and its length's, that name and Bytes.
   KEY.png  the same pixels as a 1-bit PNG, for looking at.
 
 Usage:
   sleep_picture.py SOURCE KEY [--box X,Y,W] [--levels BLACK,WHITE]
                    [--gamma G] [--dither atkinson|floyd] [--out-dir DIR]
+  sleep_picture.py --repack KEY [--out-dir DIR]
+  sleep_picture.py --check [--out-dir DIR]
+
+--repack writes KEY.cpp again from KEY.png, keeping the command in its
+header, with no source needed. --check exits 1 unless every KEY.cpp in
+OUT_DIR inflates to exactly its KEY.png's pixels (host_test.sh runs it).
 
 SOURCE is a PNG (8-bit gray, gray-alpha, RGB or RGBA, as compare_renders.py
 reads), or on macOS any image sips opens (JPEG, TIFF), which sips turns into
@@ -176,25 +183,86 @@ def array_name(key):
     return "kPicture" + "".join(part.capitalize() for part in key.split("-"))
 
 
+def deflate(bits):
+    """Raw deflate (no zlib header), as small as zlib makes it."""
+    z = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
+    return z.compress(bits) + z.flush()
+
+
 def write_cpp(path, key, bits, made_with):
     name = array_name(key)
+    packed = deflate(bits)
     lines = [
         "// Sleep picture \"%s\" (src/picture/sleep/SOURCES.md): 480 x 800, 1 bit," % key,
         "// rows top to bottom, 60 bytes a row, the leftmost pixel in the high bit,",
-        "// 1 for black. Generated; do not edit. Made with:",
+        "// 1 for black; its 48,000 bytes deflated (raw deflate) to %d." % len(packed),
+        "// Generated; do not edit. Made with:",
         "//   " + made_with,
+        "#include <cstddef>",
         "#include <cstdint>",
         "",
         "namespace picture::art {",
         "",
-        "extern const uint8_t %s[%d];" % (name, len(bits)),
-        "const uint8_t %s[%d] = {" % (name, len(bits)),
+        "extern const uint8_t %s[%d];" % (name, len(packed)),
+        "extern const size_t %sBytes;" % name,
+        "const uint8_t %s[%d] = {" % (name, len(packed)),
     ]
-    for i in range(0, len(bits), 20):
-        lines.append("  " + ",".join("0x%02x" % b for b in bits[i:i + 20]) + ",")
-    lines += ["};", "", "}  // namespace picture::art", ""]
+    for i in range(0, len(packed), 20):
+        lines.append("  " + ",".join("0x%02x" % b for b in packed[i:i + 20]) + ",")
+    lines += ["};", "const size_t %sBytes = %d;" % (name, len(packed)), "", "}  // namespace picture::art", ""]
     with open(path, "w") as f:
         f.write("\n".join(lines))
+
+
+def read_cpp(path):
+    """(made_with, the stored bytes) of a KEY.cpp."""
+    with open(path) as f:
+        text = f.read()
+    made_with = None
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if line.endswith("Made with:"):
+            made_with = lines[i + 1][len("//   "):]
+            break
+    body = text[text.index("] = {") + len("] = {"):text.index("};")]
+    packed = bytes(int(v, 16) for v in body.replace("\n", "").split(",") if v.strip())
+    return made_with, packed
+
+
+def png_bits(path):
+    """A KEY.png's pixels packed as KEY.cpp stores them."""
+    w, h, gray = read_png(path)
+    if (w, h) != (W, H):
+        sys.exit("sleep_picture.py: %s is %d x %d, not %d x %d" % (path, w, h, W, H))
+    return pack(gray)
+
+
+def repack(key, out_dir):
+    cpp, png = os.path.join(out_dir, key + ".cpp"), os.path.join(out_dir, key + ".png")
+    made_with, _ = read_cpp(cpp) if os.path.exists(cpp) else (None, None)
+    if not made_with:
+        sys.exit("sleep_picture.py: %s has no \"Made with\" line to keep" % cpp)
+    write_cpp(cpp, key, png_bits(png), made_with)
+    print("%s: %s.cpp written again from %s.png" % (key, key, key))
+
+
+def check(out_dir):
+    keys = sorted(n[:-4] for n in os.listdir(out_dir) if n.endswith(".cpp"))
+    bad = 0
+    for key in keys:
+        _, packed = read_cpp(os.path.join(out_dir, key + ".cpp"))
+        try:
+            bits = zlib.decompress(packed, -15)
+        except zlib.error:
+            bits = None
+        if bits != png_bits(os.path.join(out_dir, key + ".png")):
+            print("%s.cpp does not inflate to %s.png's pixels: run scripts/sleep_picture.py --repack %s"
+                  % (key, key, key), file=sys.stderr)
+            bad += 1
+    if not keys or bad:
+        return 1
+    print("sleep pictures current: %s" % ", ".join(keys))
+    return 0
 
 
 def floats(text, n):
@@ -204,7 +272,20 @@ def floats(text, n):
     return parts
 
 
+DEFAULT_OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "picture", "sleep")
+
+
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] in ("--repack", "--check"):
+        ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+        ap.add_argument("--repack", metavar="KEY")
+        ap.add_argument("--check", action="store_true")
+        ap.add_argument("--out-dir", default=DEFAULT_OUT)
+        a = ap.parse_args()
+        if a.check:
+            return check(a.out_dir)
+        repack(a.repack, a.out_dir)
+        return 0
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("source")
     ap.add_argument("key", help="lower case and hyphens: great-wave")
@@ -212,8 +293,7 @@ def main():
     ap.add_argument("--levels", type=lambda t: floats(t, 2), default=[0, 255], help="BLACK,WHITE, 0-255")
     ap.add_argument("--gamma", type=float, default=1.0)
     ap.add_argument("--dither", choices=["atkinson", "floyd"], default="atkinson")
-    ap.add_argument("--out-dir", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src",
-                                                      "picture", "sleep"))
+    ap.add_argument("--out-dir", default=DEFAULT_OUT)
     a = ap.parse_args()
     if not a.key.replace("-", "").isalnum() or a.key != a.key.lower():
         sys.exit("sleep_picture.py: a key is lower case letters, digits and hyphens")
@@ -242,4 +322,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

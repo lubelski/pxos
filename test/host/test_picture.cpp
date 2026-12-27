@@ -2,11 +2,14 @@
 // JPEG (baseline and progressive, gray and colour), PNG (each kind of
 // pixel) and GIF (its first frame), made into small pictures of 1 and 2 bits, cut and fitted to a
 // box; a picture's size read from its first bytes; the BMP form they are
-// kept in on the card; and drawing one, turned for dark mode.
+// kept in on the card; drawing one, turned for dark mode; and the sleep
+// pictures stored deflated, inflated as they are drawn.
 //
 // Build and run: scripts/host_test.sh
 
+#include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -14,6 +17,8 @@
 
 #include "../../src/picture/draw.h"
 #include "../../src/picture/picture.h"
+#include "../../src/picture/sleep_pictures.h"
+#include "../../src/store/memory.h"
 #include "picture_builder.h"
 
 using namespace picture;
@@ -337,6 +342,65 @@ void test_draw() {
   CHECK(s.at(479, 799) == 0);
 }
 
+// How many pixels of `s`'s whole screen are not white.
+int notWhite(const ui::Surface& s) {
+  int n = 0;
+  for (int y = 0; y < ui::kScreenH; ++y)
+    for (int x = 0; x < ui::kScreenW; ++x) n += s.at(x, y) != 255;
+  return n;
+}
+
+// The bulk memory the stored pictures inflate into: refused for the
+// picture's block alone, so nothing else in the test is starved.
+void* noPictureBlock(size_t n) { return n == static_cast<size_t>(kPictureBytes) ? nullptr : std::malloc(n); }
+
+// Each stored picture inflates whole and draws black and white; one whose
+// data is damaged, or whose 48,000 bytes cannot be had, draws nothing,
+// leaves the screen white and says why, so a sleep can show something
+// else (App::drawSleepPicture(), WxOS's shell).
+void test_sleep_pictures_stored() {
+  std::vector<uint8_t> px(static_cast<size_t>(ui::kScreenW) * ui::kScreenH, 200);
+  ui::Surface s(px.data(), ui::RenderMode::Mono);
+  int stored = 0;
+  for (const SleepPicture* p : builtInSleepPictures()) {
+    std::fill(px.begin(), px.end(), 200);
+    const char* why = "unset";
+    CHECK(p->draw(s, &why));
+    CHECK(std::string(why) == "unset");
+    int black = 0, other = 0;
+    for (uint8_t v : px) {
+      black += v == 0;
+      other += v != 0 && v != 255;
+    }
+    CHECK(other == 0 && black > 0 && black < static_cast<int>(px.size()));
+    const std::string key = p->key();
+    if (key == "great-wave" || key == "sudden-shower" || key == "peacock-skirt") ++stored;
+  }
+  CHECK(stored == 3);
+
+  // Damaged: a block type deflate does not have (BTYPE 3).
+  const uint8_t damaged[] = {0x07, 0x00, 0x00, 0x00};
+  std::fill(px.begin(), px.end(), 200);
+  const char* why = nullptr;
+  CHECK(!drawPackedPicture(s, damaged, sizeof(damaged), &why));
+  CHECK(why && std::string(why) == "damaged" && notWhite(s) == 0);
+  // Short: one stored block of 10 bytes, the last, where 48,000 were due.
+  const uint8_t shortStream[] = {0x01, 0x0a, 0x00, 0xf5, 0xff, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+  std::fill(px.begin(), px.end(), 200);
+  CHECK(!drawPackedPicture(s, shortStream, sizeof(shortStream), &why));
+  CHECK(std::string(why) == "short" && notWhite(s) == 0);
+  // No memory for the picture's 48,000 bytes.
+  store::setBulkMemory(noPictureBlock, nullptr);
+  const SleepPicture* wave = findSleepPicture("great-wave");
+  std::fill(px.begin(), px.end(), 200);
+  CHECK(wave && !wave->draw(s, &why));
+  CHECK(std::string(why) == "no_memory" && notWhite(s) == 0);
+  // A pattern needs no memory and never fails.
+  CHECK(findSleepPicture("arcs")->draw(s) && notWhite(s) > 0);
+  store::setBulkMemory(nullptr, nullptr);
+  CHECK(wave->draw(s));
+}
+
 }  // namespace
 
 int main() {
@@ -351,6 +415,7 @@ int main() {
   test_stop();
   test_bmp();
   test_draw();
+  test_sleep_pictures_stored();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

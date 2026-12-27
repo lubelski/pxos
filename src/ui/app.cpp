@@ -3836,14 +3836,14 @@ Refresh App::tapSetDate(int x, int y) {
 Rect App::draw(Surface& s, uint32_t nowMs, bool keepUnchanged) const {
   s.setOrientation(orientation());
   const Rect screen = {0, 0, s.width(), s.height()};
-  if (asleep_ && sleepShows_ != SleepShows::Text) {
+  if (asleep_ && drawSleepPicture(s)) {
     // Upright: the surface stays so, and is presented so.
-    drawSleepPicture(s);
     changedRow_ = -2;
     redrawAll_ = true;  // the screen after it is drawn whole
     return {0, 0, s.width(), s.height()};
   }
   if (asleep_) {
+    s.setOrientation(orientation());  // a picture that failed left it upright
     // White on black, the whole screen. Turned, the 480 px column of lines
     // is centered across the screen; drawSleep centers it down it.
     s.clear(kBlack);

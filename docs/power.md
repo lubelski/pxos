@@ -129,6 +129,13 @@ over it; and the same in Dark, as the text is, since the sleep screen is
 never turned over. The sleep at a low battery is Text whatever the choice:
 it has to say to plug in the charger.
 
+The three works of art are stored deflated and inflated into 48,000 bytes
+of PSRAM as the sleep screen is drawn, then let go. Nothing may stop a
+sleep, so if that fails (no memory, or damaged data) the screen is Text
+instead, and the log says so once: `ui: sleep_screen shows=text
+choice=pictures why=picture_failed picture=great-wave result=no_memory`
+(or `choice=book_cover`, when Book cover had fallen back to a picture).
+
 **The cover is made before the sleep.** The sleep screen is drawn just
 before the card powers down, and the card copy may hold the card's lock
 for a file, so nothing is read from the card at a sleep. With Book cover

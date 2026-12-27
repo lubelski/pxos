@@ -534,6 +534,26 @@ void test_sleep_pictures() {
   CHECK(logged("wx: sleep_picture choice=great-wave why=settings"));
   r.shell.sleep();
   CHECK(r.shell.sleepPicture() == picture::findSleepPicture("great-wave"));
+
+  // A stored picture that cannot be inflated (no memory for its 48,000
+  // bytes): Arcs, a pattern that never fails, in its place, said once.
+  store::setBulkMemory(
+      [](size_t n) -> void* { return n == static_cast<size_t>(picture::kPictureBytes) ? nullptr : std::malloc(n); },
+      nullptr);
+  logLines.clear();
+  Screen failed, again;
+  {
+    Surface s(failed.px.data(), RenderMode::Mono);
+    r.shell.draw(s, r.t);
+    Surface s2(again.px.data(), RenderMode::Mono);
+    r.shell.draw(s2, r.t);
+  }
+  store::setBulkMemory(nullptr, nullptr);
+  int said = 0;
+  for (const std::string& l : logLines)
+    said += l.find("wx: sleep_picture failed picture=great-wave result=no_memory shown=arcs") != std::string::npos;
+  CHECK(said == 1);
+  CHECK(failed.px == pictureAlone(*picture::findSleepPicture("arcs")).px && again.px == failed.px);
 }
 
 void test_launcher_behind_favourites() {

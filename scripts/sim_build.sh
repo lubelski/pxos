@@ -91,7 +91,7 @@ $CXX -o "$OUT/x4sim-probe" src/probe/probe_main.cpp $SHARED
 # WxOS (docs/wxos.md): its own glue and shell, with the store, the fonts,
 # the drawing layer and the data that PxOS's shell shares.
 WX="$OBJ/src_wx_shell.cpp.o $OBJ/src_wx_menu.cpp.o $OBJ/src_wx_parts.cpp.o $OBJ/src_wx_keyboard.cpp.o $OBJ/src_wx_dialog.cpp.o $OBJ/src_wx_thumbnail.cpp.o \
-  $OBJ/src_picture_picture.cpp.o $OBJ/src_picture_draw.cpp.o $PICTURES \
+  $OBJ/src_picture_picture.cpp.o $OBJ/src_picture_draw.cpp.o $PICTURES $OBJ/src_book_inflate.cpp.o \
   $OBJ/src_ui_gfx.cpp.o $OBJ/src_ui_marks.cpp.o $OBJ/src_ui_icons.cpp.o $OBJ/src_ui_fonts.cpp.o $OBJ/src_ui_font_data_classic.cpp.o \
   $OBJ/src_ui_font_data_thin.cpp.o $OBJ/src_ui_font_data_compact.cpp.o $OBJ/src_ui_font_data_block.cpp.o \
   $OBJ/src_ui_font_data_digits.cpp.o $OBJ/src_ui_font_data_drafts.cpp.o $OBJ/src_ui_font_data_glance.cpp.o \
