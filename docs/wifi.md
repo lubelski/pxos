@@ -63,7 +63,9 @@ network that was remembered as it was. The failure sentences
 - **Kept only in NVS** (`wifi-password`, 64 bytes at most), where the
   serial command `wifi password` also puts it. Not in the settings record,
   the card's `settings.txt`, a snapshot, a backup or the sleep record.
-- **Never logged.** Keys typed in the dialog log `ui: kb key=*`; the join
+- **Never logged.** Keys typed in the dialog log `ui: kb key=*`, and
+  the taps on them `ui: tap seq=N kb=1` with no place, which would be the
+  key ([serial-log.md](serial-log.md#what-is-not-in-it)); the join
   logs `secured=0|1`, never the name or the password. The dialog's text is
   wiped when it closes. `sim_test.sh` counts zero lines holding a model
   password or network name in every Wi-Fi run.

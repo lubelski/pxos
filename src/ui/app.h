@@ -185,6 +185,15 @@ class App {
   // ("ui: contact ..."). Any other contact's release does nothing and logs
   // nothing.
   Refresh release(int x, int y, uint32_t heldMs, uint32_t nowMs);
+  // True when a touch at portrait (x, y), as tap() takes it, is on the
+  // on-screen keyboard: it is open, and the point is in its place, upright
+  // from its rule down across the whole width, turned the strip's keys out
+  // to the screen's edge (a tap on the black border beside them reaches
+  // them, tapAny()). Whatever field it types into and whatever is open
+  // over the screen. There a touch's place is a key, so the log leaves it
+  // out (`ui: tap seq=N kb=1`, docs/serial-log.md), as it leaves out the
+  // character a key types (`ui: kb key=*`).
+  bool touchOnKeyboard(int x, int y) const;
   // The finger down is at portrait (x, y) now. Only a drag near the right
   // edge (docs/scrolling.md) and a contact on content take any notice, and
   // what it changes is drawn by scrollStep(), or by restTap() once

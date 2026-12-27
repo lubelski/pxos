@@ -5916,3 +5916,32 @@ move had changed, read which app each meant from its cell, and moved it
 to that app's new cell; the turned ones were moved by hand. The host
 tests tap by name. The web page notice for a page cut short says "longer
 than the Browser takes".
+
+## 2026-12-26: No touch places on the keyboard in the log
+
+The log hid the characters keys typed (`ui: kb key=*`) but not where each
+tap landed (`ui: tap seq=N x=X y=Y`, the release's `last=X,Y`), and on the
+keyboard a place is a key: a log saved while a Wi-Fi password was typed
+held the password. Such a touch now logs `kb=1` in place of its places,
+keeping its sequence number and time ([serial-log.md](serial-log.md#what-is-not-in-it)).
+
+**Decision: the keyboard's place while it is open, for every field.**
+`App::touchOnKeyboard()` is true when the keyboard is open and the point
+is in its place: upright from its rule down, across the whole width;
+turned, the strip's keys out to the screen's edge. Both include the black
+border beside the keys, since a tap there reaches the edge key. Every
+field, not only a password, as `kb key=*` is for every field. It does not
+ask whether a key was hit, or what is open over the keyboard: hiding a
+touch that typed nothing costs only that touch's place. A release is
+hidden when its press was, or when it lifts on the keyboard. Developer
+mode's `dev tap`, `hold`, `down`, `flick`, `move` and `up` answers follow
+the same rule, the Sync session's ignored taps too, and WxOS's
+`wx: contact` line. A touch's place stays everywhere else, and in the
+`ui: contact` lines of a flick on a list, which start above the keyboard
+(`scrollBottom()` is its rule).
+
+**Limit.** The decision reads the App's state when the touch is read, before
+the inputs queued ahead of it apply. A tap that lands on a key while an
+earlier queued tap is still to open the keyboard (behind a launcher icon's
+second step, `hasPendingStep()`) logs its place. The keyboard is not on
+the screen yet then, so it is believed rare.

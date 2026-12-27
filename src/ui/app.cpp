@@ -1591,6 +1591,17 @@ Rect App::stripKeysRect() const {
   return {x, 0, keyboard::kStripKeysW, kScreenW};
 }
 
+bool App::touchOnKeyboard(int x, int y) const {
+  if (!kbOpen_) return false;
+  const Point p = portraitToScreen(orientation(), x, y);
+  // Upright, from the rule down: the keys reach the area's foot, and a tap
+  // on the border at either side or below is taken on the edge key.
+  if (!turned(orientation())) return p.y >= areaRect().y + kbRuleY();
+  // Turned, the strip's keys and the border between them and the edge.
+  const Rect k = stripKeysRect();
+  return orientation() == Orientation::RightEdgeDown ? p.x < k.right() : p.x >= k.x;
+}
+
 // Six across where the turned area is whole; four upright, and beside the
 // strip (468 px). The cells share the area's width.
 int App::launcherCols() const { return area().w >= kTurnedCols * kCellW ? kTurnedCols : kScreenW / kCellW; }

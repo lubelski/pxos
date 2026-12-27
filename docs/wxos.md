@@ -256,8 +256,9 @@ when the memo is left. Going back to the list after one, PxOS's alert says
 so: "Not saved. The memo store is full or not available."
 
 The log, which never holds what was typed (`wx: kb key=*`, as PxOS's
-`ui: kb key=*`): `wx: keyboard up why=memo cursor=C`, `wx: cursor at=C`,
-`wx: kb key=*` (or `space`, `return`, `del`), `wx: kb layout=...`, `wx:
+`ui: kb key=*`, and a contact that came down or lifted on the keyboard as
+`wx: contact kb=1 held_ms=N move=... reason=...`, with no places):
+`wx: keyboard up why=memo cursor=C`, `wx: cursor at=C`, `wx: kb key=*` (or `space`, `return`, `del`), `wx: kb layout=...`, `wx:
 memo scroll id=N from=1 to=11 of=K`, `wx: keyboard down why=hide` (or
 `back`, `home`, `launcher`, `app`, `deleted`), `wx: memo new category=N
 from=foot` (or `menu`), and for each save `wx: memo save id=N why=W
