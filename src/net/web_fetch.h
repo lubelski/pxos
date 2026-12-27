@@ -20,6 +20,14 @@
 //     the log when it fails.
 // It never logs the URL's path or query, which may hold a token.
 //
+// An API's bearer token (WebFetchOptions::bearer, docs/instapaper.md) goes
+// in an Authorization header under three rules: only over TLS (a fetch of
+// an http URL with a token is refused, "auth"); only to the host and port
+// the fetch was asked for, so a redirect to another host, or from https to
+// http, drops it for that hop and every hop after; and never into a log
+// line, an error or a report. The request that held it is overwritten
+// once sent.
+//
 // Later steps (reading the page, links, a cache for later) call webFetch()
 // as it is.
 #pragma once
@@ -176,6 +184,11 @@ struct WebFetchOptions {
   bool (*stopped)() = nullptr;
   // For the certificates' dates (WebTransport::open).
   int64_t clockSeconds = kNoClock;
+  // An API's token, sent as "Authorization: Bearer <token>" under the rules
+  // above; empty: none. It must outlast the fetch.
+  std::string_view bearer;
+  // The Accept header's value; null: a web page's.
+  const char* accept = nullptr;
 };
 
 struct WebFetchReport {
@@ -187,7 +200,8 @@ struct WebFetchReport {
   // (a redirect with no usable Location); "status" (the last response was
   // not 2xx); "chunked" (bad chunk framing); "encoding" (a Content-Encoding
   // not asked for); "gzip"; "too_large"; "no_memory"; "cancelled"
-  // (WebFetchOptions::stopped said so).
+  // (WebFetchOptions::stopped said so); "auth" (a bearer token for an http
+  // URL, or one holding a byte a header cannot carry).
   const char* reason = "none";
   int status = 0;     // the last response's
   int redirects = 0;  // followed
@@ -205,14 +219,23 @@ struct WebFetchReport {
   size_t sentBytes = 0;    // the body as sent (compressed, if it was)
   int tlsError = 0;
   uint32_t tlsFlags = 0;  // the last connection's (WebOpen)
+  // With a bearer token: the hops it went with, and whether a redirect
+  // dropped it.
+  int authHops = 0;
+  bool authDropped = false;
 };
 
 // Fetches `url` into `body` (cleared first). On failure `body` is empty.
 WebFetchReport webFetch(WebTransport& transport, std::string_view url, const WebFetchOptions& options, WebBody& body);
 
-// The request webFetch sends for `url`: GET, Host, User-Agent, Accept,
-// Accept-Encoding (gzip or identity), Connection: close.
-std::string webRequest(const Url& url, bool gzip);
+// The request webFetch sends for `url`: GET, Host, User-Agent, Accept
+// (`accept`, else a web page's), Accept-Encoding (gzip or identity),
+// Authorization when `bearer` is not empty, Connection: close. The caller
+// has checked the rules above.
+std::string webRequest(const Url& url, bool gzip, std::string_view bearer = {}, const char* accept = nullptr);
+// Whether `token` can go in a header as it is: 1 to 512 bytes of printable
+// ASCII other than space.
+bool bearerFits(std::string_view token);
 
 // A file name for what `url` fetched, inside /pxos/web/: the host, path
 // and query, every run of characters outside [A-Za-z0-9.-] one '-', cut to

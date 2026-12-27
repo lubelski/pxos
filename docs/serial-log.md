@@ -107,6 +107,12 @@ Until 2026-12-10 memos', tasks' and events' first words, every key typed but a
 password's, and those names were. The host tests fail if one is logged
 (`kOwnersWords` in `test_ui.cpp`).
 
+Nor is a secret: the Wi-Fi password, or Instapaper's token
+([instapaper.md](instapaper.md)), however it came (typed, from the card's
+file, or in a fetch's header, which logs only `auth=`), nor the
+Instapaper account's name. The host tests and `sim_test.sh` fail if the
+placeholder token or account is in a line.
+
 A touch on the on-screen keyboard is logged without its place: on the
 keyboard a place is a key, so the places of the taps that typed a Wi-Fi
 password would spell it. Its sequence number and time stay, so a touch

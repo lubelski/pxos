@@ -198,7 +198,9 @@ uint32_t crc32(const uint8_t* p, size_t n) {
 const char* const kOwnersWords[] = {
     "grocery",    "call the garage", "milk",        "water the plants", "watering",       "buy stamps",
     "call mum",   "coffee with",     "garden",      "lamp keeper",      "notes on tides", "a. placeholder",
-    "b. example", "unabridged",      "examplesworth", "lamp-keeper",    "chapter one",    "the keeper climbed"};
+    "b. example", "unabridged",      "examplesworth", "lamp-keeper",    "chapter one",    "the keeper climbed",
+    // Instapaper's placeholder token and account (test_ui_instapaper.h).
+    "test-token-not-real", "reader@example.test"};
 std::vector<std::string> logLines;
 void collect(const char* line) {
   logLines.push_back(line);
@@ -7965,6 +7967,7 @@ void test_scroll_bar_style() {
 #include "test_ui_reader_text_pictures.h"
 #include "test_ui_web.h"
 #include "test_ui_browser.h"
+#include "test_ui_instapaper.h"
 #include "test_ui_drive.h"
 #include "test_ui_icon_stipple.h"
 #include "test_ui_splash.h"
@@ -8042,6 +8045,7 @@ int main(int argc, char** argv) {
     test_reader_book();
     test_reader_web_page();
     test_browser();
+    test_instapaper();
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
   }
@@ -8218,6 +8222,7 @@ int main(int argc, char** argv) {
   test_reader_book();
   test_reader_web_page();
   test_browser();
+  test_instapaper();
   test_kerning();
   test_substitute_letters();
   test_fonts_drafts();

@@ -312,9 +312,10 @@ constexpr const char* kReaderOptions[] = {"Font…", "Preferences…", "About"};
 constexpr chrome::Menu kReaderMenus[] = {{"Book", kReaderBook, 2}, {"Options", kReaderOptions, 3}};
 constexpr chrome::Menu kReaderLibraryMenus[] = {{"Options", kReaderOptions, 3}};
 // The Browser (docs/browser.md): Go to… from its lists and from a page; on
-// a page, Save Page and Add Bookmark, or their undoing.
-constexpr const char* kBrowserListOptions[] = {"Go to…", "Font…", "Preferences…", "About"};
-constexpr chrome::Menu kBrowserListMenus[] = {{"Options", kBrowserListOptions, 4}};
+// a page, Save Page and Add Bookmark, or their undoing. Instapaper… from
+// its lists (docs/instapaper.md).
+constexpr const char* kBrowserListOptions[] = {"Go to…", "Font…", "Preferences…", "Instapaper…", "About"};
+constexpr chrome::Menu kBrowserListMenus[] = {{"Options", kBrowserListOptions, 5}};
 constexpr const char* kBrowserPage[2][2][4] = {
     {{"Save Page", "Add Bookmark", "Reload", "Go to…"}, {"Save Page", "Remove Bookmark", "Reload", "Go to…"}},
     {{"Remove from Saved", "Add Bookmark", "Reload", "Go to…"},
@@ -379,7 +380,7 @@ constexpr const char* kOverlayNames[] = {"none",          "menu",           "pop
                                          "category_question", "memo_details",  "calc_tape",  "timer_done",
                                          "app_category",  "wifi_text",      "confirm_forget_mac", "event_details",
                                          "event_time",    "confirm_mac_restore", "file_details", "reader_font",
-                                         "floating_bar",  "web_address"};
+                                         "floating_bar",  "web_address",    "instapaper",     "instapaper_token"};
 
 // "2026-11-29T09:41:00", or "none".
 void isoTime(bool valid, int64_t seconds, char* out, size_t len) {
@@ -1785,6 +1786,10 @@ Rect App::overlayButtonIn(int i) const {
       return i < 2 ? wifiDialogButton(i) : Rect{};
     case Overlay::WebAddress:
       return i < 2 ? webAddressButton(i) : Rect{};
+    case Overlay::Instapaper:
+      return i < 4 ? instapaperButton(i) : Rect{};
+    case Overlay::InstapaperToken:
+      return i < 2 ? instapaperTokenButton(i) : Rect{};
     case Overlay::ConfirmDelete:
     case Overlay::ConfirmRestart:
     case Overlay::ConfirmPurge:
@@ -2215,6 +2220,7 @@ Refresh App::goHome() {
   if (leavingApp && screen_ == Screen::Files) fileList_ = FileList();
   leaveSnapshots();
   dropImportQuestion();
+  wipeInstapaperField();
   if (catKbOpened_ || webKbOpened_) {
     // The name dialog's keyboard goes with it, and Go to…'s.
     catKbOpened_ = webKbOpened_ = false;
@@ -2551,6 +2557,7 @@ Refresh App::closeOverlay(const char* why) {
   // The timer's alert closed by anything but its OK (a sleep) opens again
   // once the screen is free.
   if (overlay_ == Overlay::TimerDone && timer_.state() == TimerState::Done) timerDoneWaiting_ = true;
+  wipeInstapaperField();
   if (catKbOpened_ || webKbOpened_) {
     // The keyboard the name dialog (or Go to…) opened closes with it.
     catKbOpened_ = webKbOpened_ = false;
@@ -3211,7 +3218,7 @@ Refresh App::tapAny(int x, int y) {
   // With anything open over the screen, it is a tap outside that.
   if (stripOpen() && overlay_ != Overlay::FloatingBar &&
       (overlay_ == Overlay::None || overlay_ == Overlay::NameCategory || overlay_ == Overlay::WifiText ||
-       overlay_ == Overlay::WebAddress) &&
+       overlay_ == Overlay::WebAddress || overlay_ == Overlay::InstapaperToken) &&
       stripKeysRect().contains(x, y)) {
     const Rect k = stripKeysRect();
     const keyboard::Key* key = keyboard::stripKeyHit(kbLayout_, x - k.x, y - k.y);
@@ -3219,6 +3226,7 @@ Refresh App::tapAny(int x, int y) {
     if (overlay_ == Overlay::NameCategory) return nameCategoryKey(*key);
     if (overlay_ == Overlay::WifiText) return wifiDialogKey(*key);
     if (overlay_ == Overlay::WebAddress) return webAddressKey(*key);
+    if (overlay_ == Overlay::InstapaperToken) return instapaperTokenKey(*key);
     return editing() ? pressKey(*key) : keyOnScreen(*key);
   }
   // Everything else is in the app area, in its coordinates.
@@ -3626,6 +3634,10 @@ Refresh App::tapOverlay(int x, int y) {
       return tapWifiDialog(x, y);
     case Overlay::WebAddress:
       return tapWebAddress(x, y);
+    case Overlay::Instapaper:
+      return tapInstapaper(x, y);
+    case Overlay::InstapaperToken:
+      return tapInstapaperToken(x, y);
     case Overlay::CategoryQuestion:
       return tapCategoryQuestion(x, y);
     case Overlay::MemoDetails:
@@ -4551,6 +4563,12 @@ void App::drawOverlay(Surface& s) const {
       return;
     case Overlay::WebAddress:
       drawWebAddress(s);
+      return;
+    case Overlay::Instapaper:
+      drawInstapaper(s);
+      return;
+    case Overlay::InstapaperToken:
+      drawInstapaperToken(s);
       return;
     case Overlay::CategoryQuestion:
       drawCategoryQuestion(s);

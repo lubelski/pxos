@@ -78,7 +78,7 @@ uint32_t elapsed(uint32_t from, uint32_t to) { return to - from; }
 void logLine(const WebFetchOptions& o, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
 void logLine(const WebFetchOptions& o, const char* fmt, ...) {
   if (!o.log) return;
-  char buf[200];
+  char buf[256];
   va_list ap;
   va_start(ap, fmt);
   std::vsnprintf(buf, sizeof(buf), fmt, ap);
@@ -317,14 +317,27 @@ const char* gunzip(const uint8_t* in, size_t len, size_t max, WebBody& out) {
   return "none";
 }
 
-std::string webRequest(const Url& url, bool gzip) {
+std::string webRequest(const Url& url, bool gzip, std::string_view bearer, const char* accept) {
   std::string r = "GET " + url.target + " HTTP/1.1\r\n";
   r += "Host: " + url.authority() + "\r\n";
   r += std::string("User-Agent: ") + kWebUserAgent + "\r\n";
-  r += "Accept: text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5\r\n";
+  r += std::string("Accept: ") +
+       (accept ? accept : "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5") + "\r\n";
   r += std::string("Accept-Encoding: ") + (gzip ? "gzip" : "identity") + "\r\n";
+  if (!bearer.empty()) {
+    r += "Authorization: Bearer ";
+    r.append(bearer.data(), bearer.size());
+    r += "\r\n";
+  }
   r += "Connection: close\r\n\r\n";
   return r;
+}
+
+bool bearerFits(std::string_view token) {
+  if (token.empty() || token.size() > 512) return false;
+  for (char c : token)
+    if (static_cast<unsigned char>(c) <= 0x20 || static_cast<unsigned char>(c) >= 0x7F) return false;
+  return true;
 }
 
 namespace {
@@ -338,11 +351,20 @@ struct Hop {
   bool chunked = false;
 };
 
-Hop runHop(WebConnection& c, WebTransport& t, const Url& url, const WebFetchOptions& o, uint32_t deadline,
-           WebBody& raw, uint8_t* buf) {
+// The request held a token: its bytes overwritten before they are let go.
+void wipeRequest(std::string& s) {
+  volatile char* p = s.data();
+  for (size_t i = 0; i < s.size(); ++i) p[i] = '\0';
+  s.clear();
+}
+
+Hop runHop(WebConnection& c, WebTransport& t, const Url& url, const WebFetchOptions& o, std::string_view bearer,
+           uint32_t deadline, WebBody& raw, uint8_t* buf) {
   Hop h;
-  const std::string request = webRequest(url, o.gzip);
-  if (!c.write(request.data(), request.size())) {
+  std::string request = webRequest(url, o.gzip, bearer, o.accept);
+  const bool wrote = c.write(request.data(), request.size());
+  if (!bearer.empty()) wipeRequest(request);
+  if (!wrote) {
     h.reason = "send";
     return h;
   }
@@ -488,6 +510,14 @@ WebFetchReport webFetch(WebTransport& t, std::string_view urlText, const WebFetc
     r.reason = "url";
     return r;
   }
+  // The token goes over TLS only, to the host asked for only.
+  const bool authorized = !o.bearer.empty();
+  if (authorized && (!url.tls || !bearerFits(o.bearer))) {
+    r.reason = "auth";
+    return r;
+  }
+  const Url origin = url;
+  bool sendAuth = authorized;
   ReadBuffer buffer;
   if (!buffer.get()) {
     r.reason = "no_memory";
@@ -495,6 +525,13 @@ WebFetchReport webFetch(WebTransport& t, std::string_view urlText, const WebFetc
   }
   WebBody raw;
   for (int hop = 0;; ++hop) {
+    // Dropped for good once a hop leaves the origin or TLS.
+    if (sendAuth && (!url.tls || url.host != origin.host || url.port != origin.port)) {
+      sendAuth = false;
+      r.authDropped = true;
+    }
+    // " auth=sent|dropped" on an authorized fetch's hop lines; nothing else.
+    const char* authNote = !authorized ? "" : sendAuth ? " auth=sent" : " auth=dropped";
     r.finalUrl = url.text();
     if (o.stopped && o.stopped()) {
       r.reason = "cancelled";
@@ -511,15 +548,16 @@ WebFetchReport webFetch(WebTransport& t, std::string_view urlText, const WebFetc
       r.reason = open.reason;
       logLine(o,
               "ui: web hop n=%d host=%s tls=%d status=0 reason=%s dns_ms=%lu tcp_ms=%lu tls_ms=%lu tls_error=%d "
-              "tls_flags=%lx",
+              "tls_flags=%lx%s",
               hop, url.authority().c_str(), url.tls ? 1 : 0, open.reason, static_cast<unsigned long>(open.dnsMs),
               static_cast<unsigned long>(open.tcpMs), static_cast<unsigned long>(open.tlsMs), open.tlsError,
-              static_cast<unsigned long>(open.tlsFlags));
+              static_cast<unsigned long>(open.tlsFlags), authNote);
       break;
     }
     if (o.heap) o.heap("web_connected");
     raw.clear();
-    const Hop h = runHop(*c, t, url, o, deadline, raw, buffer.get());
+    if (sendAuth) ++r.authHops;
+    const Hop h = runHop(*c, t, url, o, sendAuth ? o.bearer : std::string_view(), deadline, raw, buffer.get());
     c.reset();
     r.wireBytes += h.wireBytes;
     r.status = h.head.status;
@@ -529,11 +567,11 @@ WebFetchReport webFetch(WebTransport& t, std::string_view urlText, const WebFetc
     r.contentType = h.head.contentType;
     logLine(o,
             "ui: web hop n=%d host=%s tls=%d status=%d reason=%s dns_ms=%lu tcp_ms=%lu tls_ms=%lu first_byte_ms=%lu "
-            "body_ms=%lu wire_bytes=%llu",
+            "body_ms=%lu wire_bytes=%llu%s",
             hop, url.authority().c_str(), url.tls ? 1 : 0, h.head.status, h.reason,
             static_cast<unsigned long>(open.dnsMs), static_cast<unsigned long>(open.tcpMs),
             static_cast<unsigned long>(open.tlsMs), static_cast<unsigned long>(h.firstByteMs),
-            static_cast<unsigned long>(h.bodyMs), static_cast<unsigned long long>(h.wireBytes));
+            static_cast<unsigned long>(h.bodyMs), static_cast<unsigned long long>(h.wireBytes), authNote);
     if (std::strcmp(h.reason, "none") != 0) {
       r.reason = h.reason;
       break;

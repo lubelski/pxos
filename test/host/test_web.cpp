@@ -983,6 +983,152 @@ void test_service_browser() {
   CHECK(!web.cancelled());
 }
 
+
+// --- A bearer token (docs/instapaper.md) ---
+
+constexpr const char* kToken = "test-token-not-real";
+const std::string kApi = "https://api.example.test/api/2/me";
+bool hasAuth(const std::string& request) { return request.find("Authorization: Bearer ") != std::string::npos; }
+bool anyLineHolds(const char* needle) { return logged(needle); }
+
+void test_fetch_bearer() {
+  // Sent to the host asked for, over TLS, with the Accept asked for.
+  {
+    FakeTransport t;
+    t.sites[kApi].response = ok("Content-Type: application/json\r\nContent-Length: 8\r\n", "{\"id\":1}");
+    WebFetchOptions o;
+    o.bearer = kToken;
+    o.accept = "application/json";
+    o.log = collect;
+    lines.clear();
+    WebBody body;
+    const WebFetchReport r = webFetch(t, kApi, o, body);
+    CHECK(r.ok && r.authHops == 1 && !r.authDropped && bodyText(body) == "{\"id\":1}");
+    CHECK(t.requests.size() == 1);
+    CHECK(t.requests[0].find(std::string("Authorization: Bearer ") + kToken + "\r\n") != std::string::npos);
+    CHECK(t.requests[0].find("Accept: application/json\r\n") != std::string::npos);
+    CHECK(logged("ui: web hop n=0 host=api.example.test tls=1 status=200 reason=none ") && logged(" auth=sent"));
+    CHECK(!anyLineHolds(kToken) && !anyLineHolds("Bearer"));
+  }
+  // A redirect on the same host keeps it; to another host, or to http,
+  // drops it for that hop and every one after, even back on the host.
+  {
+    FakeTransport t;
+    t.sites[kApi].response = "HTTP/1.1 302 Found\r\nLocation: /api/2/me2\r\n\r\n";
+    t.sites["https://api.example.test/api/2/me2"].response =
+        "HTTP/1.1 302 Found\r\nLocation: https://cdn.example.test/x\r\n\r\n";
+    t.sites["https://cdn.example.test/x"].response =
+        "HTTP/1.1 302 Found\r\nLocation: https://api.example.test/api/2/back\r\n\r\n";
+    t.sites["https://api.example.test/api/2/back"].response = ok("Content-Length: 2\r\n", "{}");
+    WebFetchOptions o;
+    o.bearer = kToken;
+    o.log = collect;
+    lines.clear();
+    WebBody body;
+    const WebFetchReport r = webFetch(t, kApi, o, body);
+    CHECK(r.ok && r.redirects == 3 && r.authHops == 2 && r.authDropped);
+    CHECK(t.requests.size() == 4);
+    CHECK(hasAuth(t.requests[0]) && hasAuth(t.requests[1]) && !hasAuth(t.requests[2]) && !hasAuth(t.requests[3]));
+    CHECK(logged(" auth=dropped") && !anyLineHolds(kToken));
+  }
+  {
+    FakeTransport t;
+    t.sites[kApi].response = "HTTP/1.1 301 Moved\r\nLocation: http://api.example.test/api/2/me\r\n\r\n";
+    t.sites["http://api.example.test/api/2/me"].response = ok("Content-Length: 2\r\n", "{}");
+    WebFetchOptions o;
+    o.bearer = kToken;
+    WebBody body;
+    const WebFetchReport r = webFetch(t, kApi, o, body);
+    CHECK(r.ok && r.authDropped && t.requests.size() == 2 && hasAuth(t.requests[0]) && !hasAuth(t.requests[1]));
+  }
+  // Another port on the same host is another origin.
+  {
+    FakeTransport t;
+    t.sites[kApi].response = "HTTP/1.1 302 Found\r\nLocation: https://api.example.test:8443/x\r\n\r\n";
+    t.sites["https://api.example.test:8443/x"].response = ok("Content-Length: 2\r\n", "{}");
+    WebFetchOptions o;
+    o.bearer = kToken;
+    WebBody body;
+    CHECK(webFetch(t, kApi, o, body).ok && t.requests.size() == 2 && !hasAuth(t.requests[1]));
+  }
+  // Never over plain http, and never a token a header cannot carry: refused
+  // before any connection.
+  {
+    FakeTransport t;
+    t.sites["http://api.example.test/api/2/me"].response = ok("Content-Length: 2\r\n", "{}");
+    WebFetchOptions o;
+    o.bearer = kToken;
+    WebBody body;
+    WebFetchReport r = webFetch(t, "http://api.example.test/api/2/me", o, body);
+    CHECK(!r.ok && same(r.reason, "auth") && t.opens == 0);
+    o.bearer = "bad\r\nX-Injected: 1";
+    r = webFetch(t, kApi, o, body);
+    CHECK(!r.ok && same(r.reason, "auth") && t.opens == 0);
+    o.bearer = "has space";
+    CHECK(same(webFetch(t, kApi, o, body).reason, "auth"));
+  }
+  // Without one, no header and no auth note: requests as before.
+  {
+    FakeTransport t;
+    t.sites[kApi].response = ok("Content-Length: 2\r\n", "{}");
+    WebFetchOptions o;
+    o.log = collect;
+    lines.clear();
+    WebBody body;
+    CHECK(webFetch(t, kApi, o, body).ok && !hasAuth(t.requests[0]) && !logged("auth="));
+    CHECK(t.requests[0].find("Accept: text/html,") != std::string::npos);
+  }
+  CHECK(bearerFits(kToken) && !bearerFits("") && !bearerFits("a b") && !bearerFits(std::string(513, 'a')));
+}
+
+// The service: an API's call kept in memory, its token in no line, the
+// token's copy wiped, and an http URL with a token refused.
+void test_service_memory() {
+  FakeTransport t;
+  serviceTransport = &t;
+  const std::string me = "{\"id\":42,\"username\":\"reader@example.test\",\"x\":1}  ";
+  t.sites[kApi].response =
+      ok("Content-Type: application/json\r\nContent-Length: " + std::to_string(me.size()) + "\r\n", me);
+  t.sites["https://api.example.test/api/2/denied"].response =
+      "HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}";
+  WebFns fns{fakeJoin, fakeOff, fakeIsOn, fakeCredentials, fakeSave, fakeHeap, collect, fakeNow};
+  WebService web(fns, t);
+  saved.clear();
+  lines.clear();
+  radioOn = false;
+  const char* why = nullptr;
+  WebRequest q;
+  q.url = kApi;
+  q.bearer = kToken;
+  q.accept = "application/json";
+  q.toMemory = true;
+  CHECK(web.start(std::move(q), why));
+  CHECK(q.bearer.empty());  // the caller's copy wiped
+  WebBody body;
+  CHECK(!web.takeBody(body));  // not yet
+  CHECK(web.work());
+  CHECK(web.last().ok && web.last().file.empty() && web.last().written == 0 && saved.empty());
+  CHECK(web.takeBody(body) && bodyText(body).rfind("{\"id\":42,", 0) == 0);
+  CHECK(!web.takeBody(body));  // once
+  CHECK(hasAuth(t.requests.back()));
+  CHECK(logged("ui: web fetch start host=api.example.test tls=1 encoding=gzip dates=unchecked auth=1"));
+  CHECK(logged("file=memory"));
+  CHECK(!anyLineHolds(kToken) && !anyLineHolds("reader@example.test") && !anyLineHolds("/api/2/me"));
+  // A 401: no body kept, the status said.
+  WebRequest d;
+  d.url = "https://api.example.test/api/2/denied";
+  d.bearer = kToken;
+  d.toMemory = true;
+  CHECK(web.start(std::move(d), why) && web.work());
+  CHECK(!web.last().ok && same(web.last().reason, "status") && web.last().fetch.status == 401 && !web.takeBody(body));
+  // An http URL with a token: refused at once, its copy wiped all the same.
+  WebRequest h;
+  h.url = "http://api.example.test/api/2/me";
+  h.bearer = kToken;
+  CHECK(!web.start(std::move(h), why) && same(why, "url") && h.bearer.empty() && !web.busy());
+  CHECK(!anyLineHolds(kToken));
+}
+
 }  // namespace
 
 int main() {
@@ -1001,6 +1147,8 @@ int main() {
   test_cert_dates();
   test_service();
   test_service_browser();
+  test_fetch_bearer();
+  test_service_memory();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }
