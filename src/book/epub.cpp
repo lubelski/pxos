@@ -433,6 +433,13 @@ bool Book::readFile(const std::string& path, store::Text& out, size_t maxBytes) 
   return !path.empty() && zip_.extract(path, out, maxBytes);
 }
 
+bool Book::fileEntry(const std::string& path, ZipEntry& out) const {
+  const int i = path.empty() ? -1 : zip_.find(path);
+  if (i < 0) return false;
+  out = zip_.entry(i);
+  return true;
+}
+
 int Book::spineIndexOf(const std::string& path) const {
   for (size_t i = 0; i < spine_.size(); ++i)
     if (spine_[i] == path) return static_cast<int>(i);

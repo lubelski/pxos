@@ -204,6 +204,20 @@ void test_zip() {
   CHECK(out.empty());
   CHECK(!z.extract("c.txt", out, 1000));
   CHECK(z.error() == ZipError::Missing);
+  // An entry found before, read through another Source of the same file,
+  // as the cover's worker reads a picture while the UI keeps the book open.
+  {
+    MemorySource again(bytes.data(), bytes.size());
+    ZipError e = ZipError::Damaged;
+    CHECK(extractEntry(again, z.entry(1), out, 1000, &e) && e == ZipError::None);
+    CHECK(std::string(out.data(), out.size()) == "deflated text, deflated text, deflated text");
+    CHECK(extractEntry(again, z.entry(0), out, 1000) && std::string(out.data(), out.size()) == "plain stored text");
+    CHECK(!extractEntry(again, z.entry(1), out, 10, &e) && e == ZipError::TooLarge && out.empty());
+    // An entry whose local header is not where it says: damaged.
+    ZipEntry moved = z.entry(1);
+    moved.localOffset += 3;
+    CHECK(!extractEntry(again, moved, out, 1000, &e) && e == ZipError::Damaged && out.empty());
+  }
 
   // A byte of an entry's data changed: its CRC-32 catches it.
   std::vector<uint8_t> bad = bytes;
@@ -540,6 +554,15 @@ void test_book_pictures() {
   // The picture's file, whole, for making it.
   store::Text file;
   CHECK(b.readFile(std::string(c.source(1)), file, kMaxPictureBytes) && file.size() > 0);
+  // Its ZIP entry, to read it through another Source of the book: the same
+  // bytes. None for a file not in the book.
+  ZipEntry entry;
+  CHECK(b.fileEntry(std::string(c.source(1)), entry) && entry.size == file.size());
+  MemorySource second(bytes.data(), bytes.size());
+  store::Text same;
+  CHECK(extractEntry(second, entry, same, kMaxPictureBytes) && same.size() == file.size() &&
+        std::equal(same.data(), same.data() + same.size(), file.data()));
+  CHECK(!b.fileEntry(std::string(c.source(4)), entry) && !b.fileEntry("", entry));
 }
 
 void test_book_failures() {

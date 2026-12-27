@@ -348,10 +348,19 @@ bool CoverWork::work() {
   CoverResult& r = result_;
   yieldedMs_ = books_->nowMs();
   const picture::KeepGoing going{keepGoing, this};
-  if (job_.kind == CoverJob::Kind::Sleep)
-    r.made = readOrMakeCover(*books_, job_.file, job_.key, job_.w, job_.h, r.pic, &r.gray, &going);
-  else
-    r.made = makeCover(*books_, job_.file, job_.key, job_.w, job_.h, r.pic, r.kept, &going);
+  switch (job_.kind) {
+    case CoverJob::Kind::Sleep:
+      r.made = readOrMakeCover(*books_, job_.file, job_.key, job_.w, job_.h, r.pic, &r.gray, &going);
+      break;
+    case CoverJob::Kind::Library:
+      r.made = makeCover(*books_, job_.file, job_.key, job_.w, job_.h, r.pic, r.kept, &going);
+      break;
+    case CoverJob::Kind::Text:
+      r.text = makeBookPicture(*books_, job_.file, job_.entry, job_.key, job_.path, job_.w, job_.h, job_.room, r.pic,
+                                  r.kept, &going);
+      break;
+  }
+  r.stackFree = stackFree_ ? stackFree_() : 0;
   // Asked to stop after its last step, it says what it made all the same:
   // the file is in the cache, and the App decides what to show of it.
   state_ = State::Done;

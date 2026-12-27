@@ -235,13 +235,21 @@ void App::cancelCover(const char* why, const CoverJob::Kind* kind) {
   const CoverJob* j = coverWork_.job();
   if (!j || coverWork_.cancelled() || (kind && j->kind != *kind)) return;
   coverWork_.cancel();
-  log("ui: reader cover_job cancelled book=%08lx kind=%s why=%s", static_cast<unsigned long>(j->key),
-      coverKindName(j->kind), why);
+  if (j->kind == CoverJob::Kind::Text)
+    log("ui: reader picture_job cancelled book=%08lx spine=%d n=%u why=%s", static_cast<unsigned long>(j->key),
+        j->spine + 1, static_cast<unsigned>(j->n), why);
+  else
+    log("ui: reader cover_job cancelled book=%08lx kind=%s why=%s", static_cast<unsigned long>(j->key),
+        coverKindName(j->kind), why);
 }
 
 void App::takeCover() {
   CoverResult done;
   if (!coverWork_.take(done)) return;
+  if (done.job.kind == CoverJob::Kind::Text) {
+    takeBookPicture(done);
+    return;
+  }
   const CoverJob& j = done.job;
   const CoverMade& m = done.made;
   if (m.is == CoverMade::Is::Stopped) {

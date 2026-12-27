@@ -1,7 +1,8 @@
 // Pictures in a book's text (app_reader_pictures.cpp, reader_pictures.h,
 // docs/reader.md#pictures-in-the-text): laid out at their files' sizes
 // before they are made, so nothing moves when they come; drawn as a frame
-// first, then made on the App's tick (JPEG, PNG, GIF), kept in the card's
+// first, then made off the UI's loop by the cover's worker, handed out on
+// the App's tick (JPEG, PNG, GIF), kept in the card's
 // cache and read from it after a restart, the next page's made ahead; as
 // themselves in the dark; a chapter of one picture filling its page; one
 // that cannot be made keeping its frame and its alt text; a tap showing
@@ -101,6 +102,19 @@ std::vector<uint8_t> aroundPictures(const App& app, std::vector<uint8_t> px) {
   return px;
 }
 
+// Ticks, the cover's worker (CoverWork) running the job handed out after
+// each, as main.cpp's does on the device; how many of the ticks drew (the
+// page is drawn once, when none of its pictures is left to make).
+template <class R>
+int tickPictures(R& r, int ticks = 12) {
+  int drew = 0;
+  for (int i = 0; i < ticks; ++i) {
+    drew += r.app.tick(r.t += 100) != Refresh::None;
+    r.app.coverWork().work();
+  }
+  return drew;
+}
+
 // On to the first page with a picture.
 template <class R>
 void toPicture(R& r, Key onward = Key::RightButton) {
@@ -127,9 +141,10 @@ void test_reader_text_pictures() {
   CHECK(px[static_cast<size_t>(corner.y * kScreenW + corner.x + 10)] < 0x80);
   CHECK(pictureFiles(rc).empty());
   const std::vector<uint8_t> around = aroundPictures(r.app, px);
-  // The tick makes the page's pictures and draws them: the harbour's black
-  // half and white half, in its box; nothing else on the page moved.
-  CHECK(r.app.tick(r.t += 100) == Refresh::Fast);
+  // The worker makes the page's pictures, and the page is drawn once with
+  // them: the harbour's black half and white half, in its box; nothing else
+  // on the page moved.
+  CHECK(tickPictures(r) == 1);
   char line[200];
   std::snprintf(line, sizeof(line),
                 "ui: reader picture spine=1 n=0 page=shown is=made format=jpeg result=ok size=1200x600 shrink=2 ");
@@ -146,10 +161,14 @@ void test_reader_text_pictures() {
   {
     BookRig ahead(rc, readersSettings());
     toPicture(ahead);
-    ahead.app.tick(ahead.t += 100);
+    tickPictures(ahead);
     bool buoy = false;
     for (int k = 0; k < 8 && !buoy; ++k) {
-      for (int i = 0; i < 3; ++i) CHECK(ahead.app.tick(ahead.t += 100) == Refresh::None);
+      for (int i = 0; i < 3; ++i) {
+        CHECK(ahead.app.tick(ahead.t += 100) == Refresh::None);
+        ahead.app.coverWork().work();
+      }
+      CHECK(ahead.app.tick(ahead.t += 100) == Refresh::None);
       ahead.key(Key::RightButton);
       const Rect b = ahead.app.readerPictureRect(0);
       if (b.w != 160 || b.h != 240) continue;
@@ -169,7 +188,7 @@ void test_reader_text_pictures() {
     if (!system) setReaderPref(d, 7, 1);
     toPicture(d);
     logLines.clear();
-    CHECK(d.app.tick(d.t += 100) == Refresh::None || !logged("page=shown is=made"));  // read from the cache
+    CHECK(tickPictures(d) == 0 && !logged("page=shown is=made"));  // read from the cache
     const std::vector<uint8_t> dp = d.pixels();
     const Rect b = d.app.readerPictureRect(0);
     CHECK(blackIn(d.app, dp, leftHalf(b)) > 75 && blackIn(d.app, dp, rightHalf(b)) < 25);
@@ -231,7 +250,7 @@ void test_reader_text_pictures() {
   CHECK(logged("spine=2/3"));
   const Rect plate = r.app.readerPictureRect(0);
   CHECK(plate.h > 500 && plate.w == plate.h / 2);
-  r.app.tick(r.t += 100);
+  CHECK(tickPictures(r) == 1);
   CHECK(logged("is=made format=png result=ok size=300x600"));
   px = r.pixels();
   const int lit = blackIn(r.app, px, plate);
@@ -243,7 +262,7 @@ void test_reader_text_pictures() {
   logLines.clear();
   r.key(Key::RightButton);
   CHECK(logged("spine=3/3"));
-  for (int k = 0; k < 4; ++k) r.app.tick(r.t += 100);
+  tickPictures(r);
   CHECK(logged("is=bad format=jpeg result=damaged size=400x300"));
   CHECK(pictureFiles(rc).count(badPictureFileName(key, picturePathKey("OEBPS/images/lamp.jpg"))));
   for (int k = 0; k < 4 && r.app.readerPictureRect(0).w <= 0; ++k) r.key(Key::RightButton);
@@ -283,7 +302,7 @@ void test_reader_text_pictures_turned() {
   BookRig t(rc, readersSettings(Orientation::RightEdgeUp));
   CHECK(logged(" columns=2 column="));
   toPicture(t, Key::LeftButton);  // onward, held right edge up
-  t.app.tick(t.t += 100);
+  CHECK(tickPictures(t) == 1);
   for (int n = 0;; ++n) {
     const Rect b = t.app.readerPictureRect(n);
     if (b.w <= 0) break;
@@ -328,6 +347,246 @@ void test_reader_gif_cover() {
                 static_cast<unsigned long>(key));
   CHECK(logged(line));
   CHECK(!coverFiles(rc).count(badCoverFileName(key, "gif")));
+}
+
+// The pictures in the text are made off the UI's loop, by the covers'
+// worker (reader_covers.h, CoverWork): a tick hands out one job and returns
+// at once, the page is served while it waits, the page is drawn once when
+// it has all of its own, and a job the page no longer wants (the page
+// turned, the library shown, the Reader left, the card gone, a sleep,
+// Drive) stops and writes nothing.
+void test_reader_text_pictures_off_the_loop() {
+  ReaderCard rc;
+  rc.add("pictures.epub", epub_builder::makeEpub(picturesBook()));
+  const uint32_t key = keyOfFile(rc, "pictures.epub");
+  BookRig r(rc, readersSettings());
+  toPicture(r);
+  const std::pair<int, int> pages = pageOf(r);
+  const Rect wide = r.app.readerPictureRect(0);
+  const std::vector<uint8_t> framed = r.pixels();
+  char line[200];
+
+  // One job handed out, nothing made on the tick itself: the frame stays.
+  logLines.clear();
+  CHECK(r.app.tick(r.t += 100) == Refresh::None);
+  CHECK(r.app.coverWork().waiting());
+  const CoverJob* j = r.app.coverWork().job();
+  CHECK(j && j->kind == CoverJob::Kind::Text && j->key == key && j->w == wide.w && j->h == wide.h && j->shown);
+  CHECK(j && j->path == picturePathKey("OEBPS/images/harbour.jpg") && j->room && j->file == "pictures.epub");
+  std::snprintf(line, sizeof(line), "ui: reader picture_job queued book=%08lx spine=1 n=0 page=shown box=%dx%d",
+                static_cast<unsigned long>(key), wide.w, wide.h);
+  CHECK(logged(line));
+  CHECK(pictureFiles(rc).empty() && r.pixels() == framed);
+  // Ticks while it waits hand out nothing more and draw nothing.
+  CHECK(r.app.tick(r.t += 100) == Refresh::None && r.app.coverWork().waiting());
+  CHECK(r.app.coverWork().job()->path == picturePathKey("OEBPS/images/harbour.jpg"));
+
+  // The page turned while it waits: served at once, and the job, of the
+  // page left, stops when the worker comes to it, writing nothing.
+  logLines.clear();
+  CHECK(r.key(Key::RightButton) == Refresh::Fast);
+  r.app.tick(r.t += 100);
+  std::snprintf(line, sizeof(line), "ui: reader picture_job cancelled book=%08lx spine=1 n=0 why=page",
+                static_cast<unsigned long>(key));
+  CHECK(logged(line));
+  r.app.coverWork().work();
+  logLines.clear();
+  r.app.tick(r.t += 100);
+  std::snprintf(line, sizeof(line), "ui: reader picture_job stopped book=%08lx spine=1 n=0 ms=",
+                static_cast<unsigned long>(key));
+  CHECK(logged(line));
+  CHECK(!pictureFiles(rc).count(pictureFileName(key, picturePathKey("OEBPS/images/harbour.jpg"), wide.w, wide.h)));
+
+  // Back to it: made, and the page drawn once with all of its own, nothing
+  // else on it moved. The log says how long it took, step by step.
+  CHECK(r.key(Key::LeftButton) == Refresh::Fast);
+  CHECK(pageOf(r) == pages);
+  logLines.clear();
+  CHECK(tickPictures(r) == 1);
+  CHECK(logged("ui: reader pictures drawn page="));
+  CHECK(logged("ui: reader picture spine=1 n=0 page=shown is=made format=jpeg result=ok size=1200x600 shrink=2 "));
+  CHECK(logged(" read_ms=") && logged(" decode_ms=") && logged(" queued_ms=") && logged(" stack_min_free=0"));
+  const std::vector<uint8_t> made = r.pixels();
+  CHECK(made != framed && aroundPictures(r.app, made) == aroundPictures(r.app, framed));
+  CHECK(blackIn(r.app, made, leftHalf(wide)) > 75 && blackIn(r.app, made, rightHalf(wide)) < 25);
+  // Nothing more for the page: nothing drawn again.
+  CHECK(tickPictures(r) == 0);
+
+  // With the cache gone, on an App of its own each: the harbour handed out
+  // again, and then not wanted.
+  auto fresh = [&](const char* why, auto&& then) {
+    for (auto it = rc.card.files.begin(); it != rc.card.files.end();)
+      it = it->first.rfind("/pxos/cache/", 0) == 0 ? rc.card.files.erase(it) : std::next(it);
+    BookRig f(rc, readersSettings());
+    toPicture(f);
+    f.app.tick(f.t += 100);
+    CHECK(f.app.coverWork().waiting() && f.app.coverWork().job()->kind == CoverJob::Kind::Text);
+    logLines.clear();
+    then(f);
+    std::snprintf(line, sizeof(line), "ui: reader picture_job cancelled book=%08lx spine=1 n=0 why=%s",
+                  static_cast<unsigned long>(key), why);
+    CHECK(logged(line));
+    // The worker comes to it: it stops before it opens the book.
+    f.app.coverWork().work();
+    f.app.tick(f.t += 100);
+    std::snprintf(line, sizeof(line), "ui: reader picture_job stopped book=%08lx spine=1 n=0 ",
+                  static_cast<unsigned long>(key));
+    CHECK(logged(line));
+    CHECK(pictureFiles(rc).empty());
+  };
+  // The library shown.
+  fresh("view", [&](BookRig& f) {
+    readerMenu(f);
+    tapMenu(f, 0);
+    CHECK(f.at("screen=reader:library"));
+    f.app.tick(f.t += 100);
+  });
+  // Home: the Reader left.
+  fresh("left", [&](BookRig& f) {
+    f.key(Key::BottomButton);
+    CHECK(f.at("screen=launcher"));
+    f.app.tick(f.t += 100);
+  });
+  // The card gone.
+  fresh("card", [&](BookRig& f) {
+    rc.ready = false;
+    f.app.tick(f.t += 100);
+    rc.ready = true;
+  });
+  // A sleep: the card powers down. After the wake it is handed out again.
+  fresh("sleep", [&](BookRig& f) {
+    f.app.sleep(f.t += 1000, 80);
+    f.app.wake(f.t += 1000, f.app.clockMs(f.t));
+  });
+  // Drive starting: the card goes to the computer.
+  fresh("drive", [&](BookRig& f) { f.app.driveStarting(); });
+
+  // Pictures that take long: the page is drawn with those in once 1.5 s
+  // have passed since its first was handed out, and again with the rest.
+  // A book of one page with two small pictures.
+  {
+    ReaderCard two;
+    epub_builder::BookSpec b = picturesBook();
+    b.chapters = {{"Two", "<h1>Two</h1><p><img src=\"../images/gull.gif\"/></p><p><img src=\"../images/buoy.png\"/></p>"}};
+    two.add("two.epub", epub_builder::makeEpub(b));
+    BookRig s(two, readersSettings());
+    toPicture(s);
+    CHECK(s.app.readerPictureRect(1).w > 0);
+    logLines.clear();
+    CHECK(s.app.tick(s.t += 100) == Refresh::None);
+    s.app.coverWork().work();
+    s.t += 2000;
+    CHECK(s.app.tick(s.t += 100) == Refresh::Fast);  // the gull in, the buoy handed out
+    CHECK(logged("ui: reader pictures drawn page=1 pictures=1 left=1 waited_ms=2"));
+    CHECK(s.app.coverWork().waiting() && s.app.coverWork().job()->path == picturePathKey("OEBPS/images/buoy.png"));
+    s.app.coverWork().work();
+    CHECK(s.app.tick(s.t += 100) == Refresh::Fast);
+    CHECK(logged("ui: reader pictures drawn page=1 pictures=1 left=0 waited_ms="));
+    CHECK(tickPictures(s) == 0);
+  }
+  // Only the cache is written: the books are as they were.
+  CHECK(rc.card.outsideCalls == 0);
+}
+
+// The worker's side of a picture in the text, without the App: a job of
+// its own kind, read through a Source of the book's own; stopped before it
+// runs or between the decoding's rows, it writes nothing; and what it made
+// taken in by ReaderPictures only for what it still knows.
+void test_reader_picture_work() {
+  ReaderCard rc;
+  rc.add("pictures.epub", epub_builder::makeEpub(picturesBook()));
+  const uint32_t key = keyOfFile(rc, "pictures.epub");
+  std::unique_ptr<book::Source> src = rc.books.open("pictures.epub");
+  book::Book bk;
+  CHECK(src && bk.open(*src));
+  book::ZipEntry harbour, gull, lamp;
+  CHECK(bk.fileEntry("OEBPS/images/harbour.jpg", harbour) && bk.fileEntry("OEBPS/images/gull.gif", gull) &&
+        bk.fileEntry("OEBPS/images/lamp.jpg", lamp));
+  const uint32_t path = picturePathKey("OEBPS/images/harbour.jpg");
+  const std::string folder = "/pxos/cache/pictures/";
+  CoverWork w;
+  CoverJob j;
+  j.kind = CoverJob::Kind::Text;
+  j.file = "pictures.epub";
+  j.key = key;
+  j.w = 300;
+  j.h = 150;
+  j.entry = harbour;
+  j.path = path;
+  j.room = true;
+  CoverResult done;
+  // Stopped before it runs: nothing read, nothing written.
+  CHECK(w.start(rc.books, j) && w.waiting());
+  w.cancel();
+  CHECK(w.work() && w.take(done) && !w.busy());
+  CHECK(done.text.is == PictureMade::Is::Stopped && done.kept.empty() && done.pic.empty() && done.text.bytes == 0);
+  CHECK(!rc.card.files.count(folder + pictureFileName(key, path, 300, 150)));
+  // Run whole: made at its box's size and kept.
+  CHECK(w.start(rc.books, j) && !w.cancelled() && w.work() && w.take(done));
+  CHECK(done.text.is == PictureMade::Is::Made && done.pic.w == 300 && done.pic.h == 150 && done.pic.bits == 1);
+  CHECK(done.kept == pictureFileName(key, path, 300, 150) && rc.card.files.count(folder + done.kept));
+  CHECK(done.text.info.format == picture::Format::Jpeg && done.text.bytes > 0 && done.stackFree == 0);
+  CHECK(done.job.kind == CoverJob::Kind::Text && done.job.path == path);
+  // A deflated one (the GIF), and one with no room left: shown, not kept.
+  j.entry = gull;
+  j.path = picturePathKey("OEBPS/images/gull.gif");
+  j.w = 160;
+  j.h = 120;
+  j.room = false;
+  CHECK(w.start(rc.books, j) && w.work() && w.take(done));
+  CHECK(done.text.is == PictureMade::Is::NotSaved && done.kept.empty() && done.pic.w == 160 &&
+        done.text.info.format == picture::Format::Gif);
+  // One that cannot be made: marked bad, never tried again.
+  j.entry = lamp;
+  j.path = picturePathKey("OEBPS/images/lamp.jpg");
+  j.room = true;
+  CHECK(w.start(rc.books, j) && w.work() && w.take(done));
+  CHECK(done.text.is == PictureMade::Is::Bad && done.kept == badPictureFileName(key, j.path) && done.pic.empty());
+
+  // Stopped between two rows of the decoding: Stopped, nothing written.
+  struct Asked {
+    int n = 0;
+  } asked;
+  const picture::KeepGoing tenth{[](void* a) { return ++static_cast<Asked*>(a)->n < 10; }, &asked};
+  picture::Bitmap pic;
+  std::string kept;
+  PictureMade m = makeBookPicture(rc.books, "pictures.epub", harbour, key, path, 240, 120, true, pic, kept, &tenth);
+  CHECK(m.is == PictureMade::Is::Stopped && m.result == picture::Result::Stopped && asked.n == 10);
+  CHECK(pic.empty() && kept.empty() && !rc.card.files.count(folder + pictureFileName(key, path, 240, 120)));
+  // The card gone: failed, and tried again when the book is opened again.
+  rc.ready = false;
+  m = makeBookPicture(rc.books, "pictures.epub", harbour, key, path, 240, 120, true, pic, kept);
+  CHECK(m.is == PictureMade::Is::Failed && kept.empty());
+  rc.ready = true;
+
+  // Taken in: only for what ReaderPictures still knows.
+  ReaderPictures rp;
+  rp.setBook(rc.books, key);
+  const uint32_t was = rp.generation();
+  m = makeBookPicture(rc.books, "pictures.epub", harbour, key, path, 240, 120, true, pic, kept);
+  CHECK(m.is == PictureMade::Is::Made);
+  rp.forget();
+  rp.setBook(rc.books, key);
+  CHECK(rp.generation() != was);
+  CHECK(!rp.took(was, {path, 240, 120}, m, std::move(pic), kept) && rp.held() == 0);
+  // Its file is in the cache all the same, and the listing found it.
+  const picture::Bitmap* out = nullptr;
+  CHECK(rp.look(rc.books, "OEBPS/images/harbour.jpg", 240, 120, out) == ReaderPictures::Look::Picture && out);
+  // Stopped: still wanted. Failed: its frame, until the book is opened again.
+  PictureMade stopped;
+  stopped.is = PictureMade::Is::Stopped;
+  CHECK(!rp.took(rp.generation(), {path, 200, 100}, stopped, {}, std::string()));
+  CHECK(rp.look(rc.books, "OEBPS/images/harbour.jpg", 200, 100, out) == ReaderPictures::Look::Wanted);
+  CHECK(!rp.took(rp.generation(), {path, 200, 100}, PictureMade{}, {}, std::string()));
+  CHECK(rp.look(rc.books, "OEBPS/images/harbour.jpg", 200, 100, out) == ReaderPictures::Look::Bad);
+  // Made and taken: held to draw, and counted as fresh until drawn.
+  m = makeBookPicture(rc.books, "pictures.epub", harbour, key, path, 180, 90, true, pic, kept);
+  CHECK(rp.took(rp.generation(), {path, 180, 90}, m, std::move(pic), kept) && rp.held() == 2);
+  CHECK(rp.cached("OEBPS/images/harbour.jpg", 180, 90));
+  rp.noteFresh();
+  CHECK(rp.fresh() == 1);
+  rp.keepOnly({{path, 180, 90}});
+  CHECK(rp.fresh() == 0 && rp.held() == 1);
 }
 
 // The cache's names, without the App.

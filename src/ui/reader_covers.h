@@ -29,6 +29,7 @@
 
 #include "../book/card_books.h"
 #include "../picture/picture.h"
+#include "reader_pictures.h"
 
 namespace ui {
 
@@ -152,6 +153,9 @@ class ReaderCovers {
 // One cover made off the UI's loop: the library's (makeCover()) or the
 // sleep screen's (readOrMakeCover()), each 0.3 to 1.3 s on the device
 // (docs/reader.md#covers), during which the UI went on serving touches.
+// The same worker makes the pictures in a book's text (makeBookPicture(),
+// docs/reader.md#pictures-in-the-text), a job of its own kind: one worker,
+// so one picture is decoded at a time, and the card has one more reader.
 //
 // Who runs what, as for the web fetch (net/web_service.h): the App, on the
 // UI's loop, hands out one job at a time (start()), asks it to stop
@@ -166,18 +170,41 @@ class ReaderCovers {
 // which power the card down under the same lock, wait for that write at
 // most, never for the decoding.
 struct CoverJob {
-  enum class Kind : uint8_t { Library, Sleep };
+  enum class Kind : uint8_t {
+    Library,  // a library's cover
+    Sleep,    // the sleep screen's cover
+    Text,     // a picture in the text of the book open
+  };
   Kind kind = Kind::Library;
   std::string file;  // the book's, in book::kBooksFolder
-  uint32_t key = 0;
+  uint32_t key = 0;  // the book's
   int w = 0, h = 0;
-  uint32_t listing = 0;  // Library: ReaderCovers::listing() when it was asked for
+  // Library: ReaderCovers::listing() when it was asked for; Text:
+  // ReaderPictures::generation().
+  uint32_t listing = 0;
+  // Text: the picture's file in the book's ZIP, its path's key, whether
+  // the book's room in the cache holds it (ReaderPictures::hasRoom()); for
+  // the log, its chapter (spine item, from 0) and number in it, whether it
+  // was for the page shown or made ahead for the next, and when it was
+  // handed out (the App's clock).
+  book::ZipEntry entry;
+  uint32_t path = 0;
+  bool room = false;
+  bool shown = false;
+  int spine = 0;
+  uint32_t n = 0;
+  uint32_t queuedMs = 0;
 };
 struct CoverResult {
   CoverJob job;
-  CoverMade made;
+  CoverMade made;        // Library, Sleep
+  PictureMade text;      // Text
   picture::Bitmap pic, gray;  // gray: the sleep screen's 2-bit one
-  std::string kept;           // Library: the cache file written, if any
+  std::string kept;           // Library, Text: the cache file written, if any
+  // The least of the worker's stack that was ever free, in bytes, when the
+  // job ended (setStackFree()); 0 where it is not known (the simulator,
+  // the host tests).
+  uint32_t stackFree = 0;
 };
 class CoverWork {
  public:
@@ -207,6 +234,9 @@ class CoverWork {
   // the decoding's rows at least every kYieldEveryMs. None by default.
   void setYield(void (*yield)()) { yield_ = yield; }
   static constexpr uint32_t kYieldEveryMs = 100;
+  // The device's worker: the least of its stack ever free, in bytes, asked
+  // after each job for its result's stackFree. None by default.
+  void setStackFree(uint32_t (*stackFree)()) { stackFree_ = stackFree; }
 
  private:
   enum class State : uint8_t { Idle, Waiting, Running, Done };
@@ -215,6 +245,7 @@ class CoverWork {
   std::atomic<State> state_{State::Idle};
   std::atomic<bool> stop_{false};
   void (*yield_)() = nullptr;
+  uint32_t (*stackFree_)() = nullptr;
   uint32_t yieldedMs_ = 0;  // the worker's
   // Set by start() before Waiting; read by the worker.
   book::Books* books_ = nullptr;

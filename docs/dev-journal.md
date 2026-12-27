@@ -5983,3 +5983,46 @@ kind of job, after the library's.
 being made (half a second after the last), beside the web fetch's when
 both run. The pictures in a book's text (`readerPictureTick()`) are still
 made on the UI's loop.
+
+## 2026-12-27: Pictures in the text off the UI's loop
+
+The pictures in a book's text were made on the App's tick, as many of the
+page's as fit in 1.5 s (at least one), so a large JPEG held the page turn
+and every touch for a second or two. They are made on the covers' worker
+now ([reader.md](reader.md#on-the-covers-worker)), a job of its own kind.
+
+**Decision: the covers' worker, not a second task.** The job is the
+covers' in shape (read a picture from a book, decode it at a size, write a
+BMP to the cache), the worker's yield, cancel and lifetime fit it as they
+are, and one worker decodes one picture at a time, so the memory a decode
+takes (the file, up to 2 MB, and the decoder's state) is held once and a
+second 16 KB stack is never needed. A cover and a picture in the text are
+never wanted at once but for the sleep screen's cover, which waits for the
+page's pictures, as it waits for the library's covers. No reason for a
+second task was found.
+
+**Decision: the worker reads one ZIP entry through a Source of its own.**
+The App's `book::Book` reads chapters as pages turn, so the worker cannot
+share it; opening the book whole on the worker, as a cover does, would read
+its directory and package again for every picture. The App finds the
+picture's entry in the directory it holds and hands out the entry; the
+worker opens the book's file again and reads that one entry
+(`book::extractEntry()`, what `Zip::extract()` did, now shared by both).
+The entry's local header is checked as before, so a book changed on the
+card since reads as damaged, not as another file's bytes.
+
+**Decision: the page drawn once, with a 1.5 s budget kept.** As the
+covers, the page is drawn when none of its pictures is left to make, so a
+page of several flashes once. The old budget stays, now in waiting time: a
+page whose pictures take longer than 1.5 s from the first handed out is
+drawn with those that are in, and again when the rest come. A picture that
+cannot be made changes the page too (its alt text in its frame), so it
+counts as one that came in.
+
+**Limit.** The picture's view (a tap) is still made on the UI's loop, two
+decodes at the screen's size; the person asked for it and nothing else is
+on screen, but no touch is served for that second either. A job that
+finishes just after the page is turned to its picture's page shows it
+with one more refresh, not in the turn's own: the page is drawn before the
+next tick takes the job in. Timing, stack and refresh counts on the device
+are not measured yet.

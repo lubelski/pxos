@@ -238,6 +238,10 @@ for mode in mono gray4; do
   python3 tools/books/make_sample_epub.py --pictures "$OUT/$mode/pictures-card/pxos/books/the-keepers-year.epub"
   runin $mode $bin ui-reader-pictures --card-dir "$OUT/$mode/pictures-card" --flash-dir "$OUT/$mode/pictures-flash"
   count "$mode/ui-reader-pictures.log" '^ui: reader picture spine=[0-9]+ n=[0-9]+ page=[a-z]+ is=made ' 2
+  # Each handed to the covers' worker once, and its page drawn once with it.
+  count "$mode/ui-reader-pictures.log" '^ui: reader picture_job queued ' 2
+  count "$mode/ui-reader-pictures.log" '^ui: reader picture_job (cancelled|stopped) ' 0
+  count "$mode/ui-reader-pictures.log" '^ui: reader pictures drawn ' 2
   if [ "$mode" = mono ]; then
     count "$mode/ui-reader-pictures.log" '^ui: picture_gray mode=absolute base=separate planes_ms=[0-9]+ gray_ms=[0-9]+ cleanup_ms=[0-9]+$' 1
   else

@@ -196,13 +196,16 @@ bool Zip::extract(std::string_view name, store::Text& out, size_t maxBytes) {
 }
 
 bool Zip::extract(int i, store::Text& out, size_t maxBytes) {
+  return extractEntry(*src_, entry(i), out, maxBytes, &error_);
+}
+
+bool extractEntry(Source& src, const ZipEntry& z, store::Text& out, size_t maxBytes, ZipError* error) {
   out.clear();
-  error_ = ZipError::None;
-  const ZipEntry& z = entry(i);
+  if (error) *error = ZipError::None;
   auto fail = [&](ZipError e) {
     out.clear();
     out.shrink_to_fit();
-    error_ = e;
+    if (error) *error = e;
     return false;
   };
   if (z.flags & 1) return fail(ZipError::Encrypted);
@@ -214,19 +217,19 @@ bool Zip::extract(int i, store::Text& out, size_t maxBytes) {
   if (z.method == 0 && z.compressedSize != z.size) return fail(ZipError::Damaged);
   if (z.method == 8 && z.compressedSize > z.size + z.size / 8 + 1024) return fail(ZipError::Damaged);
   uint8_t local[kLocalBytes];
-  if (!src_->read(z.localOffset, local, kLocalBytes)) return fail(ZipError::ReadFailed);
+  if (!src.read(z.localOffset, local, kLocalBytes)) return fail(ZipError::ReadFailed);
   if (u32(local) != kLocalSig) return fail(ZipError::Damaged);
   const uint64_t dataAt = static_cast<uint64_t>(z.localOffset) + kLocalBytes + u16(local + 26) + u16(local + 28);
-  if (dataAt + z.compressedSize > src_->size()) return fail(ZipError::Damaged);
+  if (dataAt + z.compressedSize > src.size()) return fail(ZipError::Damaged);
   out.resize(z.size);
   uint8_t* o = reinterpret_cast<uint8_t*>(out.data());
   if (z.method == 0) {
-    if (z.size && !src_->read(dataAt, o, z.size)) return fail(ZipError::ReadFailed);
+    if (z.size && !src.read(dataAt, o, z.size)) return fail(ZipError::ReadFailed);
   } else {
     store::Text packed;
     packed.resize(z.compressedSize);
     uint8_t* in = reinterpret_cast<uint8_t*>(packed.data());
-    if (z.compressedSize && !src_->read(dataAt, in, z.compressedSize)) return fail(ZipError::ReadFailed);
+    if (z.compressedSize && !src.read(dataAt, in, z.compressedSize)) return fail(ZipError::ReadFailed);
     size_t produced = 0;
     const InflateResult res = inflate(in, z.compressedSize, o, z.size, produced);
     if (res == InflateResult::NoMemory) return fail(ZipError::NoMemory);

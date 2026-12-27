@@ -1,5 +1,6 @@
 // Where a cover is made (reader_covers.h, CoverWork::work): off the UI's
-// loop, so the library's 0.3 to 1.3 s a cover never holds up a touch.
+// loop, so the library's 0.3 to 1.3 s a cover never holds up a touch. The
+// pictures in a book's text are made there too (reader_pictures.h).
 //
 // On the device, cover_worker_esp32.cpp starts a FreeRTOS task on core 0,
 // beside the card copy's worker, while a job waits and none runs; it runs

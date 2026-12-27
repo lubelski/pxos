@@ -11,8 +11,8 @@
 
 namespace {
 
-// The book's directory and package are parsed, and the picture decoded, on
-// this stack; the decoders' state, the picture's bytes and the cover are
+// The book's directory and package are parsed, and the picture decoded (a
+// cover, or a picture in a book's text), on this stack; the decoders' state, the picture's bytes and the cover are
 // bulk memory (docs/reader.md#covers). The same 16 KB as the UI's task,
 // where the covers were made before, and the web fetch's; scripts/
 // package.sh holds the chain the image shows to 12 KB of it.
@@ -35,6 +35,11 @@ bool failedSaid = false;
 // picture's decoding has no wait of its own. The job does this every
 // CoverWork::kYieldEveryMs at most.
 void letIdleRun() { vTaskDelay(1); }
+
+// The least of this task's stack ever free, in bytes (ESP-IDF counts a
+// stack in bytes), after each job: the App logs it with a picture in a
+// book's text (CoverResult::stackFree).
+uint32_t stackFreeNow() { return static_cast<uint32_t>(uxTaskGetStackHighWaterMark(nullptr)); }
 
 }  // namespace
 
@@ -64,6 +69,7 @@ void startCoverWorker(ui::CoverWork& work) {
   if (!work.waiting() || running) return;
   running = true;
   work.setYield(letIdleRun);
+  work.setStackFree(stackFreeNow);
   if (xTaskCreatePinnedToCore(coverWorkerTask, "cover", kStackBytes, &work, kPriority, nullptr, kCore) == pdPASS) {
     serial_log::print("ui: cover worker start core=%d stack=%lu\n", static_cast<int>(kCore),
                       static_cast<unsigned long>(kStackBytes));
