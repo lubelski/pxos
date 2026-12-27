@@ -155,6 +155,24 @@ fi
 "$PY" -I scripts/stack_frames.py .pio-core/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-objdump \
   "$OUT/wx/firmware.elf" --path loopTask --path-limit 12288 > /dev/null
 
+# One certificate bundle in the image: ESP-IDF's default bundle names are
+# this project's roots (src/net/root_bundle_data.cpp, docs/web.md,
+# "Certificates"), and IDF's own 69 KB copy is not linked.
+NM=.pio-core/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-nm
+sym() { "$NM" "$OUT/firmware.elf" | awk -v s="$1" '$3 == s { print $1 }'; }
+ROOTS_AT=$(sym _ZN3net11kRootBundleE)
+IDF_START=$(sym _binary_x509_crt_bundle_start)
+IDF_END=$(sym _binary_x509_crt_bundle_end)
+ROOTS_BYTES=$(sed -n 's/^const size_t kRootBundleBytes = \([0-9]*\);$/\1/p' src/net/root_bundle_data.cpp)
+if [ -z "$ROOTS_AT" ] || [ "$IDF_START" != "$ROOTS_AT" ] || [ -z "$ROOTS_BYTES" ] ||
+   [ $((0x${IDF_END:-0} - 0x$ROOTS_AT)) -ne "$ROOTS_BYTES" ] ||
+   grep -q 'x509_crt_bundle\.S\.obj' "$BUILD/firmware.map"; then
+  echo "firmware.elf: ESP-IDF's default certificate bundle is not the project's roots" \
+    "(net::kRootBundle at ${ROOTS_AT:-none}, $ROOTS_BYTES bytes;" \
+    "_binary_x509_crt_bundle_start ${IDF_START:-none}, _end ${IDF_END:-none})" >&2
+  exit 1
+fi
+
 # otadata for the move: both sectors written at once, seq 1 (boots app0,
 # ota_0) in the first and the second erased. The same state the stock
 # device was found in, so nothing left in otadata from the OEM layout
