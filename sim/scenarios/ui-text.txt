@@ -52,13 +52,13 @@
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=app_prefs .*n=14 
 0:SHOT:launcher-display-options.png
 # Spacing, the dialog's one row: Normal over the row, Wide under it.
-200:TAP:260,646
+200:TAP:275,332
 0:WAIT:^ui: popup open kind=app_pref control=1
 0:WAIT:^ui: shown .*overlay=popup .*n=15 
-200:TAP:300,706
+200:TAP:296,391
 0:WAIT:^ui: popup choose="Wide"
 0:WAIT:^ui: shown .*overlay=app_prefs .*n=16 
-200:TAP:110,740
+200:TAP:374,442
 0:WAIT:^ui: app prefs app=launcher spacing=Wide why=ok
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none .*n=17 
 0:WAIT:^ui: app prefs saved app=launcher key=ap-launcher bytes=12 ok=1

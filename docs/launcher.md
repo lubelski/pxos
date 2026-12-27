@@ -783,16 +783,19 @@ categories, Unfiled, Edit Categories…; no All). It edits a copy: OK
 applies every change in one write, Cancel drops them. The launcher stays
 on the category it showed.
 
-- **Layout** (rows 6c and R2-6c, Proposal A). 464 px wide, rows 64 px
-  apart, the first row's text 68 px below the dialog's top; the name at
-  24 px in, the picker's chevron at 242 and its value at 272. OK and
-  Cancel, 140 x 56, 12 px under the last row. Upright the dialog's foot is
-  at y 694 (8 px above the keyboard's rule when it is open), and it grows
-  a row per app: the seven from y 86.
+- **Layout** (rows 6c and R2-6c, Proposal A). As wide as every dialog
+  (444 px at Classic's line), rows 64 px apart, the first row's text 68 px
+  below the dialog's top; the name at 24 px in, the picker's chevron at
+  242 and its value at 272. OK at the right and Cancel to its left, 140 x
+  56, along the foot under a rule. It stands where every dialog does
+  ([layout.md](layout.md#dialogs)) and grows a row per app, moving up
+  when it must. Until 2026-12-27 it was 464 px wide with its foot at y
+  694.
 - **A longer list** stops growing when the dialog would reach y 22 and
-  pages: eight apps a page upright, five turned (where OK sits 4 px under
-  the rows and the dialog 8 px from the area's top and foot), three above
-  the keyboard. The launcher's scroll bar sits inside the dialog's right
+  pages: nine apps a page upright at Classic's line, four turned (where it
+  takes all but 4 px at the area's top and foot; five until 2026-12-27,
+  when the row of buttons gained its rule and margins), eight at
+  Compact's. The launcher's scroll bar sits inside the dialog's right
   edge, its middle 20 px in, showing where the page is; Up and Down, the
   side buttons and its arrows turn a page; choices are kept across pages.
   Turned, the seven take two pages of five. The host tests page a 23-app
@@ -1107,7 +1110,7 @@ simulator only.
   launcher App and Options, Memos Record and Options, and Preferences'
   and Timer's Options; Calc is not in the design at all
   ([calc.md](calc.md)).
-- **App > Category…'s title band** is the house dialogs' 56 px, where
+- **App > Category…'s title row** is the house dialogs' 56 px, where
   the design draws 48; the rows are where the design puts them.
 - **The battery** fills to the level read, in quarters; the design's
   drawing is its three quarters. The charging bolt, the question mark for

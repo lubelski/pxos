@@ -231,8 +231,10 @@ void test_empty_others() {
   c.menuTap();
   tapMenu(c, 0);
   CHECK(c.at("screen=calc page=1/1 overlay=calc_tape"));
-  // Under the dialog's title, 56 px, as tall as three lines, over OK.
-  CHECK(saidInTheMiddle(c, {16, 516 + 56, 448, c.app.overlayButtonAt(0).y - (516 + 56)}));
+  // Inside its 2 px border, under the dialog's title, 56 px, as tall as
+  // three lines, over the rule over OK (16 px over it, 2 px tall); the
+  // dialog at the dialogs' top, 220, 444 px wide from 16.
+  CHECK(saidInTheMiddle(c, {18, 220 + 56, 440, c.app.overlayButtonAt(0).y - 16 - 2 - (220 + 56)}));
   renderBoth(c.app, c.t, "empty-calc-tape");
 
   Rig k;

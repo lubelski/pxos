@@ -225,19 +225,23 @@ void test_black_border() {
     seedTasks(st2, {makeTask("Write thank-you cards", 3, dayOf(2026, 12, 5), false, "")});
     plain.openTasks();
     tapLowerLeft(plain, 1);
+    // The dialog keeps its margin and its top inside the frame: its
+    // buttons, right-aligned, 8 px further down (the top's) than without
+    // it and as tall; OK's right 8 px further left (the right side's); the
+    // row no wider, as the dialog is 16 px narrower.
     for (int i = 0; i < 3; ++i) {
       const Rect box = onScreen(r.app, r.app.overlayButtonAt(i));
       const Rect was = onScreen(plain.app, plain.app.overlayButtonAt(i));
-      // Across and in size as without the frame; up by the bottom side's
-      // 8 px, so it stays its 8 px clear of the area's foot.
-      CHECK(box.x == was.x && box.y == was.y - 8 && box.w == was.w && box.h == was.h);
+      CHECK(box.y == was.y + 8 && box.w <= was.w && box.h == was.h);
+      if (i == 0) CHECK(box.right() == was.right() - 8);
       CHECK(inside({8, 8, 464, 784}, box));
     }
-    // Its frame's left and right edges are drawn just inside the frame:
-    // as without the frame, 8 px from the screen's edges.
+    // Its frame's left edge is the margin in from the area's: 16 px inside
+    // the frame, 16 px from the screen's edge without it.
     const Rect cancel = onScreen(r.app, r.app.overlayButtonAt(1));
-    if (lay().px(464) == 464) CHECK(toneAt(r.app, r.t, 8, cancel.y) == kBlack && toneAt(r.app, r.t, 471, cancel.y) == kBlack);
-    if (lay().px(464) == 464) CHECK(toneAt(plain.app, plain.t, 8, cancel.y) == kBlack && toneAt(plain.app, plain.t, 471, cancel.y) == kBlack);
+    const int m = chrome::dialogMargin(lay());
+    CHECK(toneAt(r.app, r.t, 8 + m, cancel.y) == kBlack && toneAt(r.app, r.t, 8 + m - 1, cancel.y) == kWhite);
+    CHECK(toneAt(plain.app, plain.t, m, cancel.y) == kBlack && toneAt(plain.app, plain.t, m - 1, cancel.y) == kWhite);
     // Its buttons take taps where they are drawn: Cancel.
     CHECK(tapButton(r, 1) != Refresh::None);
     CHECK(r.at("screen=tasks page=1/1 overlay=none"));

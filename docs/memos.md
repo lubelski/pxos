@@ -212,7 +212,7 @@ How they are kept, in flash and on the card, is in
 ## Preferences
 
 Options > Preferences…, in the list or a memo, opens **Memos
-Preferences**, a dialog as Palm OS apps had their own: a title band, a
+Preferences**, a dialog as Palm OS apps had their own: a title, a
 picker row for each preference, and OK and Cancel. A choice changes the
 dialog's copy only; OK applies it and Cancel drops it, and so do Home and
 sleep. Until 2026-11-30 the item opened the device's Preferences app.

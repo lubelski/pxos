@@ -13,11 +13,11 @@
 200:TAP:80,112
 0:WAIT:^ui: dialog open name=set_time$
 0:WAIT:^ui: shown .*overlay=set_time 
-200:TAP:90,450
+200:TAP:90,370
 0:WAIT:^ui: shown .*overlay=set_time 
-200:TAP:420,400
+200:TAP:420,320
 0:WAIT:^ui: shown .*overlay=set_time 
-200:TAP:110,660
+200:TAP:374,588
 0:WAIT:^ui: set_time 10:41 am$
 0:WAIT:^ui: clock chip_write ok=1 clock=2026-11-29T10:41:00$
 # A minute and more of the chip being read once a minute.

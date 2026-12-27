@@ -22,7 +22,7 @@ constexpr AppPref kTimerStateList[] = {{"state", nullptr, nullptr, 0, 0},
 static_assert(sizeof(kTimerStateList) / sizeof(kTimerStateList[0]) == Timer::kStateWords);
 
 // The alert, the size of Categories' alerts.
-constexpr int kTimerDoneW = 464, kTimerDoneH = 296;
+constexpr int kTimerDoneH = 296;
 
 // The presets, in minutes.
 constexpr int kPresets[5] = {1, 3, 5, 10, 25};
@@ -332,21 +332,15 @@ void App::drawTimer(Surface& s) const {
   chrome::actionButton(s, l.second, "Reset");
 }
 
-// The alert is the house alert, as Categories' are (app_categories.cpp):
-// 464 px wide, standing where Set Time ends (dialogFoot()) upright, or 8 px above
-// the keyboard's rule, centered turned; an icon in a circle at its left,
-// the message beside it, and OK.
-Rect App::timerDoneRect() const {
-  const Size a = area();
-  const int x = (a.w - kTimerDoneW) / 2;
-  if (turned(orientation())) return {x, std::max(4, (a.h - kTimerDoneH) / 2), kTimerDoneW, kTimerDoneH};
-  const int bottom = kbBelow() ? kbRuleY() - 8 : dialogFoot();
-  return {x, std::max(4, bottom - kTimerDoneH), kTimerDoneW, kTimerDoneH};
-}
+// The alert is the house alert, as Categories' are (app_categories.cpp), at
+// Classic's sizes, standing where every dialog does; an icon in a circle at
+// its left, the message beside it, and OK.
+Rect App::timerDoneRect() const { return dialogPlace(kClassicLayout.dialogH(kTimerDoneH, 16), kClassicLayout); }
 
 Rect App::timerDoneOk() const {
-  const Rect r = timerDoneRect();
-  return {r.x + 16, r.bottom() - 72, 140, 56};
+  static constexpr int kW[1] = {140};
+  static constexpr const char* kLabels[1] = {"OK"};
+  return chrome::DialogBox{timerDoneRect(), kClassicLayout}.button(kW, kLabels, 0);
 }
 
 void App::drawTimerDone(Surface& s) const {
@@ -374,7 +368,7 @@ void App::drawTimerDone(Surface& s) const {
     while (!l.empty() && l.back() == ' ') l.pop_back();
     s.text(fonts::kStandard, textX, iy + 4 + static_cast<int>(i) * lh, l.c_str(), kBlack);
   }
-  chrome::commandButton(s, timerDoneOk(), "OK", true);
+  chrome::dialogButton(s, timerDoneOk(), "OK", true);
 }
 
 }  // namespace ui

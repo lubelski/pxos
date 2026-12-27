@@ -33,7 +33,7 @@
 0:WAIT:^ui: dialog open name=file_details$
 0:WAIT:^ui: shown screen=files:depth1 page=1/1 overlay=file_details refresh=fast
 0:SHOT:files-details.png
-700:TAP:89,740
+700:TAP:379,502
 0:WAIT:^ui: close overlay=file_details why=done$
 0:WAIT:^ui: shown screen=files:depth1 page=1/1 overlay=none
 # Options > Show Hidden Files, and up.

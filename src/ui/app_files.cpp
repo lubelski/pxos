@@ -30,7 +30,6 @@ constexpr uint32_t kLookMs = 5000;
 
 // Details, at Classic's line: the rows' margins across, and the room over
 // and under them, between the title and Done.
-constexpr int kDetailsW = 464, kDetailsWideW = 600;
 constexpr int kDetailsX = 16, kRowsTop = 21, kRowsBelow = 24;
 constexpr int kDoneW[1] = {130};
 constexpr const char* kDone[1] = {"Done"};
@@ -312,17 +311,15 @@ App::FileDetailsBox App::fileDetailsBox() const {
     changed[changed.find(", ") + 1] = '\n';  // the date, then the time
     says.emplace_back("Changed:", std::move(changed));
   }
-  // Upright its foot is the alerts', the keyboard open or not; turned it is
-  // in the middle.
-  const bool wide = turned(orientation());
-  const int rest = l.dialogTitleH() + l.px(kRowsTop) + l.px(kRowsBelow) + l.buttonH() + l.px(kRowsBelow);
+  // It stands where every dialog does, and a long one moves up as far as
+  // it must: its rows may take the whole height down to the margin above
+  // the area's foot (or the keyboard's rule) from the least top.
+  const int rest = l.dialogTitleH() + l.px(kRowsTop) + l.px(kRowsBelow) + l.dialogButtonBand();
+  const int room = dialogMostH(l);
   FileDetailsBox d;
-  d.r.w = std::min(wide ? kDetailsWideW : kDetailsW, a.w - 16);
-  d.r.x = (a.w - d.r.w) / 2;
-  d.says = layoutFileDetails(says, fonts::kStandard, fonts::kBold, l, d.r.w - 2 * l.px(kDetailsX),
-                             (wide ? a.h - 8 : dialogFoot() - 4) - rest);
-  d.r.h = rest + d.says.height;
-  d.r.y = std::max(4, wide ? (a.h - d.r.h) / 2 : dialogFoot() - d.r.h);
+  d.r.w = chrome::dialogWidth(a, l);
+  d.says = layoutFileDetails(says, fonts::kStandard, fonts::kBold, l, d.r.w - 2 * l.px(kDetailsX), room - rest);
+  d.r = dialogPlace(rest + d.says.height, l);
   d.done = chrome::DialogBox{d.r, l}.button(kDoneW, kDone, 0);
   return d;
 }
@@ -342,7 +339,7 @@ void App::drawFileDetails(Surface& s) const {
       s.text(*d.says.text, x + d.says.textX, top + row.top + static_cast<int>(k) * d.says.line, row.lines[k].c_str(),
              kBlack);
   }
-  chrome::commandButton(s, d.done, "Done", true, l);
+  chrome::dialogButton(s, d.done, "Done", true, l);
 }
 
 }  // namespace ui

@@ -13,7 +13,7 @@
 0:WAIT:^ui: alert open title="Battery"
 0:WAIT:^ui: shown screen=launcher .*overlay=alert 
 0:SHOT:low-battery-alert.png
-200:TAP:110,660
+200:TAP:374,538
 0:WAIT:^ui: close overlay=alert why=done
 0:BATTERY:9
 0:WAIT:^ui: battery percent=9 source=gauge .* why=timer 

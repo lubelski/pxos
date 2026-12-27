@@ -70,7 +70,7 @@
 0:WAIT:^ui: dialog open name=calc_tape lines=3
 0:WAIT:^ui: shown screen=calc page=1/1 overlay=calc_tape
 0:SHOT:calc-tape.png
-700:TAP:110,740
+700:TAP:374,454
 0:WAIT:^ui: close overlay=calc_tape why=ok
 0:WAIT:^ui: shown screen=calc page=1/1 overlay=none
 # 4 +, then Home: where it was is written once, and back, it is there.

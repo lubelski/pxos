@@ -70,17 +70,17 @@ void test_clock_format_prefs() {
   CHECK(r.tap(prefsCtl(0).x, prefsCtl(0).y) == Refresh::Fast);
   CHECK(r.at(generalAt(uprightWindow(), " overlay=set_time").c_str()));
   renderBoth(r.app, r.t, "set-time-24-hour");
-  CHECK(r.tap(95, 575) == Refresh::None);  // where am is on the 12-hour clock
-  CHECK(r.tap(90, 450) == Refresh::Fast);  // the hour
-  for (int i = 0; i < 11; ++i) r.tap(420, 400);
-  CHECK(r.tap(110, 660) == Refresh::Fast);
+  CHECK(tapDialog(r, 95, 575) == Refresh::None);  // where am is on the 12-hour clock
+  CHECK(tapDialog(r, 90, 450) == Refresh::Fast);  // the hour
+  for (int i = 0; i < 11; ++i) tapDialog(r, 420, 400);
+  CHECK(tapButton(r, 0) == Refresh::Fast);
   CHECK(logged("ui: set_time 12:30 am"));
   CHECK(r.app.now(r.t).hour == 0 && r.app.now(r.t).minute == 30);
   // Down from 0 is 23.
   r.tap(prefsCtl(0).x, prefsCtl(0).y);
-  r.tap(90, 450);
-  r.tap(420, 480);
-  r.tap(110, 660);
+  tapDialog(r, 90, 450);
+  tapDialog(r, 420, 480);
+  tapButton(r, 0);
   CHECK(logged("ui: set_time 11:30 pm"));
   CHECK(r.app.now(r.t).hour == 23);
 

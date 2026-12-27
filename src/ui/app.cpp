@@ -148,12 +148,9 @@ const AppPrefsSpec* const kAppPrefsSpecs[] = {&kMemosPrefs, &kMemosState, &kPref
                                               &kBrowserState};
 constexpr int kAppPrefsSpecCount = sizeof(kAppPrefsSpecs) / sizeof(kAppPrefsSpecs[0]);
 
-// An app's Preferences dialog: a 56 px title band, picker rows 72 px
-// apart from 96 px down, and OK and Cancel 80 px above its bottom, as Set
-// Time's. Upright with the keyboard closed its bottom is Set Time's
-// (dialogFoot(), 712 without the black border);
-// with the keyboard open, 8 px above the keyboard's rule.
-constexpr int kAppPrefsW = 464;
+// An app's Preferences dialog: a 56 px title row, picker rows 72 px
+// apart from 96 px down, and OK and Cancel along its foot, standing where
+// every dialog does (App::dialogPlace()).
 constexpr int kAppPrefsFirstRow = 96, kAppPrefsRowPitch = 72;
 constexpr int kAppPrefsLabelRight = 176;  // from the dialog's left
 constexpr int kAppPrefsLabelLeft = 16;    // the least room left of the widest label
@@ -225,20 +222,20 @@ constexpr Rect kQuestionCheckRow = {24, 462, 432, 56};
 
 // Set Time and Set Date dialogs share a frame (kDialog, app_layout.h),
 // spinners and buttons (kOk, kCancel).
-constexpr Rect kSpinUp = {384, 382, 72, 66};
-constexpr Rect kSpinDown = {384, 456, 72, 66};
+constexpr Rect kSpinUp = {376, 382, 72, 66};
+constexpr Rect kSpinDown = {376, 456, 72, 66};
 // The design's boxes are 120 and 160 px wide for "9" and "41"; at 120 px,
 // "10" and "00" need a little more, so the hour grows leftward from the
 // colon and the minute box is 172 px.
-constexpr Rect kHourBox = {12, 382, 146, 140};  // hit area; drawn to fit the hour
-constexpr Rect kMinuteBox = {198, 382, 172, 140};
+constexpr Rect kHourBox = {20, 382, 138, 140};  // hit area; drawn to fit the hour
+constexpr Rect kMinuteBox = {198, 382, 164, 140};
 constexpr Rect kAm = {40, 548, 110, 54};
 constexpr Rect kPm = {150, 548, 110, 54};
-constexpr Rect kDateBoxes[3] = {{24, 400, 96, 104}, {128, 400, 104, 104}, {240, 400, 132, 104}};
+constexpr Rect kDateBoxes[3] = {{24, 400, 96, 104}, {128, 400, 104, 104}, {240, 400, 124, 104}};
 
 // The alert box (About, Battery low, a store that is not available).
 constexpr Rect kAlert = {8, 360, 464, 352};
-constexpr Rect kAlertDone = {40, 632, 140, 56};
+constexpr int kAlertDoneW = 140;
 
 // Menus.
 // The launcher's App menu: Category…, which files each app under one of
@@ -1762,6 +1759,11 @@ Rect App::overlayRowAt(int i) const {
   return shifted(overlayRowIn(i), overlayShift());
 }
 
+Point App::overlayPoint(int x, int y) const {
+  const Point d = overlayShift();
+  return {x + d.x, y + d.y};
+}
+
 Rect App::overlayButtonIn(int i) const {
   const Overlay o = overlay_ == Overlay::Popup ? popupDialog() : overlay_;
   switch (o) {
@@ -1987,31 +1989,32 @@ int App::prefsShift() const {
   return std::min(prefsPage_ * step, over);
 }
 
+int App::dialogMostH(const LineLayout& l) const {
+  return chrome::dialogMostH(area(), l, kbBelow() ? kbRuleY() : -1);
+}
+
+Rect App::dialogPlace(int h, const LineLayout& l, int w) const {
+  return chrome::dialogPlace(area(), h, l, kbBelow() ? kbRuleY() : -1, w);
+}
+
+int App::dialogRoom(const LineLayout& l) const { return chrome::dialogRoom(area(), l, kbBelow() ? kbRuleY() : -1); }
+
 Point App::dialogShift(const Rect& r) const {
-  // Upright these dialogs keep their place down the screen, as far up as
-  // the area moved, and are centered across the area: inside an 8 px
-  // border on both sides that is where they were, 8 px from the screen's
-  // edges, and with uneven sides it keeps the space each side even. They
-  // keep the place on the screen they had above the device bar, until it
-  // went: laid out on an area 720 px tall, they end 88 px above the foot.
-  if (!turned(orientation())) return {(area().w - kScreenW) / 2, area().h - kScreenH};
-  return {(area().w - kScreenW) / 2, (area().h - r.h) / 2 - r.y};
+  const Rect at = dialogPlace(r.h, kClassicLayout, r.w);
+  return {at.x - r.x, at.y - r.y};
 }
 
 // The alerts' buttons: the action (or Done) 150 px wide at Classic's line,
-// Cancel beside it, 30 px above the alert's foot (Delete's, Import's) or
-// 24 (Done's).
+// at the right, Cancel to its left. In Classic's design they stood 30 px
+// above the alert's foot (Delete's, Import's) or 24 (Done's), which sets
+// how much of it is above them.
 namespace {
-constexpr int kConfirmLeft = 24, kConfirmBelow = 30, kAlertBelow = 24;
+constexpr int kConfirmBelow = 30, kAlertBelow = 24;
 constexpr int kConfirmW[2] = {150, 150};
-// Busy has no buttons: all of it scaled.
-Rect busyRect(const LineLayout& l) {
-  return {kBusy.x + (kBusy.w - l.px(kBusy.w)) / 2, kBusy.bottom() - l.px(kBusy.h), l.px(kBusy.w), l.px(kBusy.h)};
-}
 }  // namespace
 
 chrome::DialogBox App::alertBox(const Rect& c, int below) const {
-  return {chrome::dialogRect(c, layout(), below), layout()};
+  return {dialogPlace(layout().dialogH(c.h, below), layout()), layout()};
 }
 
 const char* App::confirmAction() const {
@@ -2023,13 +2026,13 @@ const char* App::confirmAction() const {
 
 Rect App::confirmButton(int i) const {
   const char* const labels[2] = {confirmAction(), "Cancel"};
-  return alertBox(kConfirm, kConfirmBelow).button(kConfirmW, labels, i, kConfirmLeft, kConfirmBelow);
+  return alertBox(kConfirm, kConfirmBelow).button(kConfirmW, labels, i);
 }
 
 Rect App::alertDone() const {
-  static constexpr int kW[1] = {kAlertDone.w};
+  static constexpr int kW[1] = {kAlertDoneW};
   static constexpr const char* kLabels[1] = {"Done"};
-  return alertBox(alertRect(), kAlertBelow).button(kW, kLabels, 0, kAlertDone.x - kAlert.x, kAlertBelow);
+  return alertBox(alertRect(), kAlertBelow).button(kW, kLabels, 0);
 }
 
 Rect App::questionButton(int i) const {
@@ -2037,7 +2040,7 @@ Rect App::questionButton(int i) const {
                                  : overlay_ == Overlay::InstapaperUnavailable ? "Open Page"
                                                                               : "Restore",
                                  "Cancel"};
-  return alertBox(kQuestion, kConfirmBelow).button(kConfirmW, labels, i, kConfirmLeft, kConfirmBelow);
+  return alertBox(kQuestion, kConfirmBelow).button(kConfirmW, labels, i);
 }
 
 Rect App::questionCheckRow() const {
@@ -2054,24 +2057,86 @@ Point App::overlayShift() const {
       return dialogShift(kDialog);
     case Overlay::EventTime:
       return dialogShift(kEventTimeDialog);
-    case Overlay::Alert:
-      return dialogShift(alertBox(alertRect(), kAlertBelow).r);
-    case Overlay::ConfirmDelete:
-    case Overlay::ConfirmRestart:
-    case Overlay::ConfirmPurge:
-    case Overlay::ConfirmForgetMac:
-      return dialogShift(alertBox(kConfirm, kConfirmBelow).r);
-    case Overlay::Busy:
-      return dialogShift(busyRect(layout()));
-    case Overlay::ConfirmImport:
-    case Overlay::ConfirmRestore:
-    case Overlay::ConfirmMacRestore:
-    case Overlay::InstapaperUnavailable:
-      return dialogShift(alertBox(kQuestion, kConfirmBelow).r);
     default:
       return {0, 0};
   }
 }
+
+Rect App::overlayDialogRect() const {
+  const UseFont use(*this, screenFont());
+  const Overlay o = overlay_ == Overlay::Popup ? popupDialog() : overlay_;
+  switch (o) {
+    case Overlay::AppPrefs:
+      return appPrefsRect();
+    case Overlay::TaskDetails:
+      return taskDetailsRect();
+    case Overlay::EventDetails:
+      return eventDetailsRect();
+    case Overlay::EventTime:
+      return shifted(kEventTimeDialog, dialogShift(kEventTimeDialog));
+    case Overlay::SetTime:
+    case Overlay::SetDate:
+      return shifted(kDialog, dialogShift(kDialog));
+    case Overlay::MemoDetails:
+      return memoDetailsRect();
+    case Overlay::EditCategories:
+      return editCatsRect();
+    case Overlay::NameCategory:
+      return nameCatRect();
+    case Overlay::CategoryQuestion:
+      return catAskRect();
+    case Overlay::AppCategory:
+      return appCatRect();
+    case Overlay::WifiText:
+      return wifiDialogRect();
+    case Overlay::WebAddress:
+      return webAddressRect();
+    case Overlay::Instapaper:
+      return instapaperRect();
+    case Overlay::InstapaperToken:
+      return instapaperTokenRect();
+    case Overlay::ConfirmDelete:
+    case Overlay::ConfirmRestart:
+    case Overlay::ConfirmPurge:
+    case Overlay::ConfirmForgetMac:
+      return alertBox(kConfirm, kConfirmBelow).r;
+    case Overlay::ConfirmImport:
+    case Overlay::ConfirmRestore:
+    case Overlay::ConfirmMacRestore:
+    case Overlay::InstapaperUnavailable:
+      return alertBox(kQuestion, kConfirmBelow).r;
+    case Overlay::Alert:
+      return alertBox(alertRect(), kAlertBelow).r;
+    case Overlay::Busy:
+      return dialogPlace(layout().px(kBusy.h), layout());
+    case Overlay::CalcTape:
+      return calcTapeRect();
+    case Overlay::TimerDone:
+      return timerDoneRect();
+    case Overlay::FileDetails:
+      return fileDetailsBox().r;
+    case Overlay::ReaderFont:
+      return readerFontRect();
+    default:
+      return {};
+  }
+}
+
+LineLayout App::overlayDialogLayout() const {
+  const UseFont use(*this, screenFont());
+  switch (overlay_ == Overlay::Popup ? popupDialog() : overlay_) {
+    case Overlay::SetTime:
+    case Overlay::SetDate:
+    case Overlay::EventTime:
+    case Overlay::CalcTape:
+    case Overlay::TimerDone:
+      return kClassicLayout;
+    default:
+      return layout();
+  }
+}
+
+int App::keyboardRuleY() const { return kbBelow() ? kbRuleY() : -1; }
 
 const char* App::screenTitle() const {
   switch (screen_) {
@@ -4733,15 +4798,12 @@ int App::appPrefsRows(int rows[kMaxAppPrefs]) const {
 }
 
 // A dialog of many rows (Tasks' eight) is compact where the area is too
-// short for 72 px rows: rows 46 px apart from 72 px down, or closer, down to
-// 40 px, where 46 does not fit either (eight rows turned), and OK 68 px
-// above its foot. Turned inside the black border, 16 px shorter, eight
-// rows need 38 px. Those are Classic's; the dialog is laid out for the
+// short for 72 px rows (dialogMostH()): rows 46 px apart from 72 px down, or
+// closer, down to 38 px, where 46 does not fit either (eight rows turned). Those are Classic's; the dialog is laid out for the
 // screen's line (LineLayout::dialogH()), so its pitch is found in pixels.
 namespace {
 constexpr int kAppPrefsCompactMinPitch = 38;
 constexpr int kAppPrefsBelow = 24, kAppPrefsCompactBelow = 12;
-int appPrefsRoom(bool turnedHeld, int areaH) { return turnedHeld ? areaH - 8 : areaH - 8 - 4; }
 // Classic's height of the dialog with its rows `pitch` apart.
 int appPrefsClassicH(int n, bool compact, int pitch) {
   return compact ? kAppPrefsCompactFirstRow + pitch * std::max(0, n - 1) + 44 + 4 + 68
@@ -4759,47 +4821,40 @@ int appPrefsPitch(int n, int room, const LineLayout& l) {
 }
 }  // namespace
 
-// A dialog at the area's foot: its first row, its rows' pitch and what is
-// between the last row's and its buttons, at Classic's line.
+// A dialog laid out as Palm's at the area's foot were (AppPrefsSpec::
+// atFoot): its first row, its rows' pitch and what is between the last
+// row's and its buttons, at Classic's line. Until 2026-12-27 it was as wide
+// as the area, at its foot; now it stands where every dialog does.
 namespace {
-constexpr int kFootFirstRow = 90, kFootPitch = 66, kFootEnd = 3, kFootButtonX = 21, kFootBelow = 24;
-// The area's white around it, and above it.
-constexpr int kFootSide = 2, kFootAbove = 5;
+constexpr int kFootFirstRow = 76, kFootPitch = 66, kFootEnd = 3;
 }  // namespace
 
-Rect App::footDialogRect(int h) const {
-  int bottom = contentBottom() - kFootSide;
-  if (bottom - h < kFootSide) bottom = area().h - kFootSide;
-  return {kFootSide, std::max(0, bottom - h), area().w - 2 * kFootSide, h};
-}
+Rect App::footDialogRect(int h) const { return dialogPlace(h, layout()); }
 
 Rect App::footDialogButton(const Rect& r, int i) const {
   static constexpr int kW[2] = {150, 150};
   static constexpr const char* kLabels[2] = {"OK", "Cancel"};
-  return chrome::DialogBox{r, layout()}.button(kW, kLabels, i, kFootButtonX, kFootBelow, 15);
+  return chrome::DialogBox{r, layout()}.button(kW, kLabels, i, 15);
 }
 
 void App::drawFootDialog(Surface& s, const Rect& r, const char* title) const {
-  const int top = std::max(0, r.y - kFootAbove);
-  s.fill({0, top, area().w, r.bottom() + kFootSide - top}, kWhite);
   chrome::dialogFrame(s, r, title, layout());
-  chrome::commandButton(s, footDialogButton(r, 0), "OK", true, layout());
-  chrome::commandButton(s, footDialogButton(r, 1), "Cancel", false, layout());
+  chrome::dialogButton(s, footDialogButton(r, 0), "OK", true, layout());
+  chrome::dialogButton(s, footDialogButton(r, 1), "Cancel", false, layout());
 }
 
 int App::appPrefsFootPitch() const {
   const LineLayout l = layout();
   int rows[kMaxAppPrefs];
   const int n = std::max(1, appPrefsRows(rows));
-  const int fixed = l.px(kFootFirstRow) + l.px(kFootEnd) + l.buttonH() + l.px(kFootBelow);
-  return std::min(l.tapH(kFootPitch), (area().h - 2 * kFootSide - fixed) / n);
+  const int fixed = l.px(kFootFirstRow) + l.px(kFootEnd) + l.dialogButtonBand();
+  return std::min(l.tapH(kFootPitch), (dialogMostH(l) - fixed) / n);
 }
 
 bool App::appPrefsCompact() const {
   int rows[kMaxAppPrefs];
   const int n = appPrefsRows(rows);
-  const int room = appPrefsRoom(turned(orientation()), area().h);
-  return appPrefsHeight(n, false, 0, layout()) > room;
+  return appPrefsHeight(n, false, 0, layout()) > dialogMostH(layout());
 }
 
 Rect App::appPrefsRect() const {
@@ -4807,20 +4862,13 @@ Rect App::appPrefsRect() const {
   const int n = appPrefsRows(rows);
   const LineLayout l = layout();
   if (prefsSpec().atFoot)
-    return footDialogRect(l.px(kFootFirstRow) + n * appPrefsFootPitch() + l.px(kFootEnd) + l.buttonH() +
-                          l.px(kFootBelow));
-  const int room = appPrefsRoom(turned(orientation()), area().h);
+    return footDialogRect(l.px(kFootFirstRow) + n * appPrefsFootPitch() + l.px(kFootEnd) + l.dialogButtonBand());
   const bool compact = appPrefsCompact();
-  const int h = compact ? appPrefsHeight(1, true, 0, l) + appPrefsPitch(n, room, l) * std::max(0, n - 1)
+  const int h = compact ? appPrefsHeight(1, true, 0, l) + appPrefsPitch(n, dialogMostH(l), l) * std::max(0, n - 1)
                         : appPrefsHeight(n, false, 0, l);
-  const int w = l.px(kAppPrefsW);
-  const int x = (area().w - w) / 2;
-  if (turned(orientation())) return {x, std::max(4, (area().h - h) / 2), w, h};
   // Above the keyboard when it fits there; else over the keys, as with the
-  // keyboard closed.
-  int bottom = kbBelow() ? kbRuleY() - 8 : dialogFoot();
-  if (bottom - h < 4) bottom = dialogFoot();
-  return {x, std::max(4, bottom - h), w, h};
+  // keyboard closed (chrome::dialogPlace()).
+  return dialogPlace(h, l);
 }
 
 // The labels' right edge: Classic's, scaled, or further right for a label
@@ -4845,18 +4893,17 @@ int App::appPrefsRowTop(int row) const {
   if (!appPrefsCompact()) return r.y + l.px(kAppPrefsFirstRow) + l.px(kAppPrefsRowPitch) * row;
   int rows[kMaxAppPrefs];
   const int n = appPrefsRows(rows);
-  const int pitch = appPrefsPitch(n, appPrefsRoom(turned(orientation()), area().h), l);
+  const int pitch = appPrefsPitch(n, dialogMostH(l), l);
   return r.y + l.px(kAppPrefsCompactFirstRow) + pitch * row;
 }
 
-// OK and Cancel, as Set Time's (kOk, kCancel), 24 px above the foot, or 12
-// when compact.
+// OK and Cancel, as wide as Set Time's (kOk, kCancel), along the foot.
 Rect App::appPrefsButton(int i) const {
   if (prefsSpec().atFoot) return footDialogButton(appPrefsRect(), i);
   static constexpr int kW[2] = {kOk.w, kCancel.w};
   static constexpr const char* kLabels[2] = {"OK", "Cancel"};
   const chrome::DialogBox d = {appPrefsRect(), layout()};
-  return d.button(kW, kLabels, i, kOk.x - kDialog.x, appPrefsCompact() ? kAppPrefsCompactBelow : kAppPrefsBelow);
+  return d.button(kW, kLabels, i);
 }
 
 Rect App::appPrefsOk() const { return appPrefsButton(0); }
@@ -4907,8 +4954,8 @@ void App::drawAppPrefs(Surface& s) const {
                       appPrefChoices(p)[prefsDraft_[static_cast<size_t>(rows[r])]], layout());
   }
   if (spec.atFoot) return;  // drawn with its frame
-  chrome::commandButton(s, appPrefsOk(), "OK", true, layout());
-  chrome::commandButton(s, appPrefsCancel(), "Cancel", false, layout());
+  chrome::dialogButton(s, appPrefsOk(), "OK", true, layout());
+  chrome::dialogButton(s, appPrefsCancel(), "Cancel", false, layout());
 }
 
 void App::drawSetTime(Surface& s) const {
@@ -4925,8 +4972,8 @@ void App::drawSetTime(Surface& s) const {
   valueBox(s, kMinuteBox, fonts::kDigitsLarge, 374, m, editField_ == 1);
   spinners(s);
   if (twelve) amPmSegments(s, kAm, kPm, editHour_ >= 12);
-  chrome::commandButton(s, kOk, "OK", true);
-  chrome::commandButton(s, kCancel, "Cancel", false);
+  chrome::dialogButton(s, kOk, "OK", true);
+  chrome::dialogButton(s, kCancel, "Cancel", false);
 }
 
 void App::amPmSegments(Surface& s, const Rect& am, const Rect& pm, bool isPm) {
@@ -4964,13 +5011,13 @@ void App::drawSetDate(Surface& s) const {
   spinners(s);
   if (dateFor_ == DateFor::GoTo) {
     // Go to Date: Today goes straight there (design page "Datebook", row 3c).
-    chrome::commandButton(s, kGoToOk, "OK", true);
-    chrome::commandButton(s, kGoToCancel, "Cancel", false);
-    chrome::commandButton(s, kGoToToday, "Today", false);
+    chrome::dialogButton(s, kGoToOk, "OK", true);
+    chrome::dialogButton(s, kGoToCancel, "Cancel", false);
+    chrome::dialogButton(s, kGoToToday, "Today", false);
     return;
   }
-  chrome::commandButton(s, kOk, "OK", true);
-  chrome::commandButton(s, kCancel, "Cancel", false);
+  chrome::dialogButton(s, kOk, "OK", true);
+  chrome::dialogButton(s, kCancel, "Cancel", false);
 }
 
 // A body of one or two lines sits in the box as it is drawn; each line
@@ -4980,7 +5027,9 @@ namespace {
 constexpr int kAlertPlainLines = 2, kAlertMaxLines = 5;
 }
 int App::alertLines(std::vector<TextLine>& lines) const {
-  wrapText(fonts::kStandard, alertBody_, layout().px(392), lines);
+  // The dashed box's width less 12 px (scaled) at each side.
+  const LineLayout l = layout();
+  wrapText(fonts::kStandard, alertBody_, chrome::dialogWidth(area(), l) - 2 * l.px(24) - l.px(24), lines);
   return std::min<int>(kAlertMaxLines, static_cast<int>(lines.size()));
 }
 
@@ -4997,7 +5046,7 @@ void App::drawAlert(Surface& s) const {
   const chrome::DialogBox d = alertBox(c, kAlertBelow);
   const LineLayout& L = d.type;
   chrome::dialogFrame(s, d.r, alertTitle_, L);
-  const int boxX = d.x(24), boxW = L.px(416);
+  const int boxX = d.x(24), boxW = d.r.w - 2 * L.px(24);
   s.dashedRect({boxX, d.y(80), boxW, L.px(160 + c.h - kAlert.h)}, 3, 9, 6, kBlack);
   // A second line moves the body up, the headline with it, by half a line.
   std::vector<TextLine> lines;
@@ -5011,11 +5060,11 @@ void App::drawAlert(Surface& s) const {
     const bool cut = i == n - 1 && static_cast<int>(lines.size()) > n;
     std::string t = alertBody_.substr(static_cast<size_t>(l.start),
                                       cut ? std::string::npos : static_cast<size_t>(l.end - l.start));
-    if (cut) t = fitted(fonts::kStandard, t, L.px(392));
+    if (cut) t = fitted(fonts::kStandard, t, boxW - L.px(24));
     while (!t.empty() && t.back() == ' ') t.pop_back();
     s.textCentered(fonts::kStandard, boxX, boxW, d.y(174) - up + i * lh, t.c_str(), kBlack);
   }
-  chrome::commandButton(s, alertDone(), "Done", true, L);
+  chrome::dialogButton(s, alertDone(), "Done", true, L);
 }
 
 // --- Memos ----------------------------------------------------------------------
@@ -5849,8 +5898,8 @@ void App::drawConfirm(Surface& s, const char* title, const char* question, const
                                      static_cast<size_t>(lines[i].end - lines[i].start));
     s.text(fonts::kStandard, textX, d.y(92) + static_cast<int>(i) * fonts::kStandard.lineHeight, l.c_str(), kBlack);
   }
-  chrome::commandButton(s, confirmButton(0), action, true, L);
-  chrome::commandButton(s, confirmButton(1), "Cancel", false, L);
+  chrome::dialogButton(s, confirmButton(0), action, true, L);
+  chrome::dialogButton(s, confirmButton(1), "Cancel", false, L);
 }
 
 // --- Sleep ----------------------------------------------------------------------
@@ -6552,10 +6601,12 @@ void App::drawSnapshots(Surface& s) const {
 
 void App::drawBusy(Surface& s) const {
   const LineLayout L = layout();
-  const chrome::DialogBox d = {busyRect(L), L};
-  chrome::dialogFrame(s, d.r, busyTitle_, L);
-  s.textCentered(fonts::kBold, d.x(24), L.px(416), d.y(80), busyText_, kBlack);
-  s.textCentered(fonts::kStandard, d.x(24), L.px(416), d.y(136), "Leave the card in until it is done.", kBlack);
+  // No buttons: all of it scaled.
+  const chrome::DialogBox d = {dialogPlace(L.px(kBusy.h), L), L};
+  chrome::dialogFrame(s, d.r, busyTitle_, L, false);
+  const int w = d.r.w - 2 * L.px(24);
+  s.textCentered(fonts::kBold, d.x(24), w, d.y(80), busyText_, kBlack);
+  s.textCentered(fonts::kStandard, d.x(24), w, d.y(136), "Leave the card in until it is done.", kBlack);
 }
 
 void App::drawQuestion(Surface& s, const char* title, const std::string& question, const char* action,
@@ -6584,8 +6635,8 @@ void App::drawQuestion(Surface& s, const char* title, const std::string& questio
     }
     s.text(fonts::kStandard, c.x + c.w + 16, c.y + 4, checkbox, kBlack);
   }
-  chrome::commandButton(s, questionButton(0), action, true, L);
-  chrome::commandButton(s, questionButton(1), "Cancel", false, L);
+  chrome::dialogButton(s, questionButton(0), action, true, L);
+  chrome::dialogButton(s, questionButton(1), "Cancel", false, L);
 }
 
 }  // namespace ui

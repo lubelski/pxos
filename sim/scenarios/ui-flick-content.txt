@@ -35,7 +35,7 @@
 0:WAIT:^ui: contact from=200,[0-9]+ to=200,[0-9]+ held_ms=80 move=go reason=tap$
 0:WAIT:^ui: dialog open name=file_details$
 0:WAIT:^ui: shown screen=files:depth1 page=2/7 overlay=file_details refresh=fast
-700:TAP:89,740
+700:TAP:379,502
 0:WAIT:^ui: close overlay=file_details why=done$
 0:WAIT:^ui: shown screen=files:depth1 page=2/7 overlay=none
 # A press held still: the tap is taken at 200 ms, before the finger lifts,

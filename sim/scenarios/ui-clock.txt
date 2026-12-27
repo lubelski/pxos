@@ -20,7 +20,7 @@
 0:WAIT:^ui: dialog open name=set_time from=menu
 0:WAIT:^ui: shown screen=clock page=1/1 overlay=set_time
 0:SHOT:clock-set-time.png
-700:TAP:276,660
+700:TAP:208,588
 0:WAIT:^ui: close overlay=set_time why=cancel
 0:WAIT:^ui: shown screen=clock page=1/1 overlay=none
 0:QUIT

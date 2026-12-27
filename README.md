@@ -217,6 +217,21 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   (`describe()`, `pageCount()`, `actionBarShown()`, the title, menus, taps,
   drawing, restore), `kResumeScreens` in `resume.h`, and the sleep
   record's test in `test_power.cpp`.
+- Dialogs take their width, place, frame and buttons from shared code
+  (`chrome::dialogPlace()`, `dialogFrame()`, `dialogButton()`,
+  `DialogBox::button()`; [docs/layout.md](docs/layout.md#dialogs)), so a
+  change there moves every dialog. Host tests tap a dialog's parts where
+  the app lays them out: `tapButton(r, i)` (0, the default, is the
+  rightmost), `tapRow(r, i)`, `kDialogItemX()`/`kDialogItem()` for an open
+  popup's item, and `tapDialog(r, x, y)` for a place in Set Time, Set Date
+  or Event Time given in `app_layout.h`'s design coordinates.
+  `renderBoth()` checks that any dialog open stands by the rule
+  (`checkDialogPlace()`, through `App::overlayDialogRect()`). Scenarios tap
+  by coordinates, so a dialog change means new `TAP` places: a temporary
+  log line in `main.cpp`'s `ui: shown` path printing
+  `App::overlayButtonAt()`, `overlayRowAt()` and `popupItemRect()` through
+  `tapPoint()`/`screenPoint()` gives them, frame by frame (take it out
+  before committing).
 - `./scripts/sim_test.sh` (about four minutes) runs the host tests into
   `dist/sim/host/` first, then the scripted cases in `sim/scenarios/`, and
   checks many simulator screenshots against the host renders byte for

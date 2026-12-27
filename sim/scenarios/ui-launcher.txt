@@ -65,7 +65,7 @@
 0:WAIT:^ui: menu open title=App
 700:TAP:80,90
 0:WAIT:^ui: menu item="Category…"
-0:WAIT:^ui: dialog open name=app_category apps=13 rows=8 pages=2
+0:WAIT:^ui: dialog open name=app_category apps=13 rows=9 pages=2
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=app_category category=1 refresh=fast n=15
 0:SHOT:app-category.png
 # Fonts' picker, then Main, then OK: the launcher stays on Main, which
@@ -74,7 +74,7 @@
 0:WAIT:^ui: popup open kind=app_category control=7
 700:TAP:323,433
 0:WAIT:^ui: app category row=7 category=1
-700:TAP:94,642
+700:TAP:374,740
 0:WAIT:^ui: category member app=launcher member=fonts number=1
 0:WAIT:^ui: dialog ok name=app_category changed=1 stored=1
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category=1 refresh=

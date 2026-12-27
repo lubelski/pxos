@@ -26,3 +26,17 @@ A screen keeps its own answer where this one does not fit. Datebook's empty
 hours are places to write, and a message over them would be in the way. The
 owner, 2026-12-10: "let's make centered empty state a general policy. not
 iron clad if the design doesn't mesh with it, but a good default".
+
+## Dialogs stand in one place, and their action is on the right
+
+Every dialog and alert is as wide as the screen less a margin, its top at
+the same place in the upper half, and a taller one grows downward. Its
+default action is the rightmost button, filled; the others are outlined
+to its left. Its frame is square with a small solid shadow, its title on
+paper at the left over a rule, and a rule over its buttons. The owner,
+2026-12-27, of how dialogs looked until then: "they often appear too small
+in width and low on the screen", and of the mockups: "right aligned,
+primary action on right", "probably simpler smaller black shadow. and no
+round rects". A dialog that needs more room moves up only as far as it
+must, and one with a text field stands where it would without the
+keyboard, above it. [layout.md](layout.md#dialogs) has the numbers.

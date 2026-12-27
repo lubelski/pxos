@@ -30,7 +30,7 @@
 700:TAP:200,150
 0:WAIT:^ui: menu item="About"
 0:WAIT:^ui: shown screen=memos page=1/1 overlay=alert refresh=fast n=10 
-200:TAP:110,660
+200:TAP:374,538
 0:WAIT:^ui: close overlay=alert why=done
 0:WAIT:^ui: shown screen=memos page=1/1 overlay=none refresh=fast n=11 
 # A hold over the menu closes it and opens the floating bar, and another hold

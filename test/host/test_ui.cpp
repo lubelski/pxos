@@ -139,6 +139,14 @@ Refresh tapRow(Rig& r, int i) {
   const Point p = r.app.tapPoint(r.app.overlayRowAt(i));
   return r.tap(p.x, p.y);
 }
+// A tap at (x, y) in a dialog drawn at Classic's fixed places (Set Time,
+// Set Date, Event Time), given as its place in app_layout.h's design.
+template <class Rig>
+Refresh tapDialog(Rig& r, int x, int y) {
+  const Point a = r.app.overlayPoint(x, y);
+  const Point p = r.app.tapPoint({a.x, a.y, 1, 1});
+  return r.tap(p.x, p.y);
+}
 // The middle of item `item` in a popup of `n` items that opened with item
 // `sel` over the row whose top is `rowTop`: it starts 21 px above the row
 // less 60 px a row, kept 4 px from the top and 8 px above the device bar.
@@ -288,7 +296,34 @@ void render(const App& app, uint32_t nowMs, RenderMode mode, const char* name, S
   if (ok) std::printf("  wrote %s\n", path.c_str());
 }
 
+// The open dialog stands by the dialogs' rule (docs/layout.md#dialogs):
+// the area's width (no more than 480) less a margin each side and the
+// shadow (Set Time's 444 at Classic's sizes in every font), centered with
+// its shadow; its top at chrome::dialogTop(), or as near it as its foot
+// allows: a margin above the area's foot, or above the keyboard's rule
+// while it fits there, or, too tall for either, 4 px from the foot.
+void checkDialogPlace(const App& app, const char* name) {
+  const Rect r = app.overlayDialogRect();
+  if (r.h <= 0) return;
+  const LineLayout l = app.overlayDialogLayout();
+  const Rect a = app.screenAreaRect();
+  const Size area = {a.w, a.h};
+  const int m = chrome::dialogMargin(l), shadow = chrome::dialogShadow(l);
+  const bool wide = r.w == chrome::dialogWidth(area, l) || (l.line == kClassicLayout.line && r.w == 444);
+  const int kb = app.keyboardRuleY();
+  int foot = a.h - m;
+  if (kb >= 0 && kb - m - r.h >= chrome::kDialogMinTop) foot = kb - m;
+  else if (foot - r.h < chrome::kDialogMinTop) foot = std::min(a.h - chrome::kDialogMinTop, chrome::kDialogMinTop + r.h);
+  const int y = std::max(chrome::kDialogMinTop, std::min(chrome::dialogTop(l), foot - r.h));
+  const bool ok = wide && r.x == (a.w - r.w - shadow) / 2 && r.y == y && r.bottom() <= a.h;
+  if (!ok)
+    std::printf("dialog %s: at %d,%d %dx%d in %dx%d, keyboard %d; top %d expected\n", name, r.x, r.y, r.w, r.h, a.w,
+                a.h, kb, y);
+  CHECK(ok);
+}
+
 void renderBoth(const App& app, uint32_t nowMs, const char* name) {
+  checkDialogPlace(app, name);
   Screen sc;
   render(app, nowMs, RenderMode::Mono, name, sc);
   render(app, nowMs, RenderMode::Gray4, name, sc);
@@ -1749,13 +1784,13 @@ void test_prefs_general() {
   CHECK(r.tap(prefsCtl(0).x, prefsCtl(0).y) == Refresh::Fast);
   CHECK(r.at(generalAt(uprightWindow(), " overlay=set_time").c_str()));
   renderBoth(r.app, r.t, "set-time");
-  CHECK(r.tap(420, 400) == Refresh::Fast);  // up: 9:42
-  CHECK(r.tap(90, 450) == Refresh::Fast);   // hour
-  CHECK(r.tap(90, 450) == Refresh::None);   // already selected
-  CHECK(r.tap(420, 480) == Refresh::Fast);  // down: 8:42
-  CHECK(r.tap(205, 575) == Refresh::Fast);  // pm
+  CHECK(tapDialog(r, 420, 400) == Refresh::Fast);  // up: 9:42
+  CHECK(tapDialog(r, 90, 450) == Refresh::Fast);   // hour
+  CHECK(tapDialog(r, 90, 450) == Refresh::None);   // already selected
+  CHECK(tapDialog(r, 420, 480) == Refresh::Fast);  // down: 8:42
+  CHECK(tapDialog(r, 205, 575) == Refresh::Fast);  // pm
   renderBoth(r.app, r.t, "set-time-edited");
-  CHECK(r.tap(110, 660) == Refresh::Fast);  // OK: close 1
+  CHECK(tapButton(r, 0) == Refresh::Fast);  // OK: close 1
   CHECK(logged("ui: set_time 8:42 pm"));
   CHECK(r.app.takeSettingsChanged());
   CHECK(!r.app.takeSettingsChanged());
@@ -1766,30 +1801,30 @@ void test_prefs_general() {
 
   // Cancel leaves the clock alone.
   CHECK(r.tap(prefsCtl(0).x, prefsCtl(0).y) == Refresh::Fast);
-  r.tap(420, 400);
-  CHECK(r.tap(276, 660) == Refresh::Fast);  // Cancel: close 2
+  tapDialog(r, 420, 400);
+  CHECK(tapButton(r, 1) == Refresh::Fast);  // Cancel: close 2
   CHECK(r.app.now(r.t).minute == 42);
   CHECK(!r.app.takeSettingsChanged());
 
   // 12 o'clock wraps within am/pm.
   CHECK(r.tap(prefsCtl(0).x, prefsCtl(0).y) == Refresh::Fast);
-  r.tap(90, 450);
-  for (int i = 0; i < 4; ++i) r.tap(420, 400);  // 8 -> 12 pm
+  tapDialog(r, 90, 450);
+  for (int i = 0; i < 4; ++i) tapDialog(r, 420, 400);  // 8 -> 12 pm
   renderBoth(r.app, r.t, "set-time-twelve");
-  r.tap(110, 660);
+  tapButton(r, 0);
   CHECK(r.app.now(r.t).hour == 12);
 
   // Set Date: day selected first; month up across a short month clamps the day.
   CHECK(r.tap(prefsCtl(1).x, prefsCtl(1).y) == Refresh::Fast);
   CHECK(r.at(generalAt(uprightWindow(), " overlay=set_date").c_str()));
   renderBoth(r.app, r.t, "set-date");
-  r.tap(420, 400);                          // day 30
-  r.tap(420, 400);                          // day 1 (Nov has 30)
-  CHECK(r.tap(180, 450) == Refresh::Fast);  // month
-  r.tap(420, 480);                          // Oct
-  CHECK(r.tap(300, 450) == Refresh::Fast);  // year
-  r.tap(420, 400);                          // 2027
-  CHECK(r.tap(110, 660) == Refresh::Fast);  // close 4 (12 o'clock was 3)
+  tapDialog(r, 420, 400);                          // day 30
+  tapDialog(r, 420, 400);                          // day 1 (Nov has 30)
+  CHECK(tapDialog(r, 180, 450) == Refresh::Fast);  // month
+  tapDialog(r, 420, 480);                          // Oct
+  CHECK(tapDialog(r, 300, 450) == Refresh::Fast);  // year
+  tapDialog(r, 420, 400);                          // 2027
+  CHECK(tapButton(r, 0) == Refresh::Fast);  // close 4 (12 o'clock was 3)
   CHECK(logged("ui: set_date 1 Oct 27"));
   const DateTime d = r.app.now(r.t);
   CHECK(d.year == 2027 && d.month == 10 && d.day == 1 && d.hour == 12);
@@ -2000,7 +2035,7 @@ void test_refresh_policy() {
   r.tap(kAppX(AppId::Memos), kAppY(AppId::Memos));
   r.after();
   CHECK(r.keyboardTap() == Refresh::Fast);
-  CHECK(r.tap(110, 660) == Refresh::Fast);  // close 1: opening an app from the launcher leaves no app
+  CHECK(tapButton(r, 0) == Refresh::Fast);  // close 1: opening an app from the launcher leaves no app
 }
 
 // Preferences > Storage over the model card the simulator's --sd-card
@@ -2190,7 +2225,7 @@ void test_prefs_restart() {
   // Taps outside the two buttons do nothing.
   CHECK(r.tap(240, 300) == Refresh::None);
   CHECK(r.tap(240, 700) == Refresh::None);
-  CHECK(r.tap(273, 502) != Refresh::None);  // Cancel
+  CHECK(tapButton(r, 1) != Refresh::None);  // Cancel
   CHECK(logged("ui: close overlay=confirm_restart why=cancel"));
   CHECK(storageOverlay(r, "none"));
   CHECK(!r.app.restartRequested());
@@ -2199,7 +2234,7 @@ void test_prefs_restart() {
   openStoragePanel(bare);
   toLastPage(bare);
   CHECK(tapCtl(bare, 4) == Refresh::Fast);
-  CHECK(bare.tap(107, 502) != Refresh::None);  // Restart
+  CHECK(tapButton(bare, 0) != Refresh::None);  // Restart
   CHECK(logged("ui: restart requested"));
   CHECK(logged("ui: close overlay=confirm_restart why=restart"));
   CHECK(bare.app.restartRequested());
@@ -2220,7 +2255,8 @@ void test_storage_unreadable() {
   app.describe(b, sizeof(b));
   CHECK(std::string(b).rfind("screen=launcher page=1/1 overlay=alert", 0) == 0);
   renderBoth(app, 1000, "storage-unreadable-alert");
-  CHECK(app.tap(110, 660, 2000) != Refresh::None);  // Done
+  const Point done = app.tapPoint(app.overlayButtonAt(0));
+  CHECK(app.tap(done.x, done.y, 2000) != Refresh::None);  // Done
   app.describe(b, sizeof(b));
   CHECK(std::string(b).rfind("screen=launcher page=1/1 overlay=none", 0) == 0);
   // The panel.
@@ -2264,7 +2300,7 @@ void test_storage_eject_and_pages() {
   CHECK(storageOverlay(r, "alert"));
   CHECK(logged("ui: import failed=not_ready"));
   renderBoth(r.app, r.t, "import-no-card");
-  r.tap(110, 660);  // Done
+  tapButton(r, 0);  // Done
   toFirstPage(r);
   // Use card: it is checked again and is Ready.
   logLines.clear();
@@ -2318,7 +2354,7 @@ void test_storage_import() {
   renderBoth(r.app, r.t, "import-question");
   // Taps outside the two buttons do nothing.
   CHECK(r.tap(240, 300) == Refresh::None);
-  CHECK(r.tap(107, 572) == Refresh::Fast);  // Import
+  CHECK(tapButton(r, 0) == Refresh::Fast);  // Import
   CHECK(storageOverlay(r, "busy"));
   CHECK(r.pump(st) == Refresh::Fast);
   CHECK(storageOverlay(r, "alert"));
@@ -2326,7 +2362,7 @@ void test_storage_import() {
   renderBoth(r.app, r.t, "import-done");
   CHECK(store.memos.count() == 10 && store.memos.at(0).body.find("Oat milk") != std::string::npos);
   CHECK(store.memos.at(9).body == "Ideas for the weekend\nA walk by the river");
-  CHECK(r.tap(110, 660) != Refresh::None);  // Done
+  CHECK(tapButton(r, 0) != Refresh::None);  // Done
   CHECK(storageOverlay(r, "none"));
   // The new file is the new memo's now, and the card copy is up to date.
   st.settle();
@@ -2337,13 +2373,13 @@ void test_storage_import() {
   CHECK(r.pump(st) == Refresh::Fast);
   CHECK(storageOverlay(r, "alert"));
   renderBoth(r.app, r.t, "import-nothing");
-  r.tap(110, 660);
+  tapButton(r, 0);
   // A question cancelled changes nothing.
   st.fake.files["/pxos/memos/later.txt"].assign(mine.begin(), mine.end());
   tapCtl(r, 2);
   r.pump(st);
   CHECK(storageOverlay(r, "confirm_import"));
-  CHECK(r.tap(273, 572) != Refresh::None);  // Cancel
+  CHECK(tapButton(r, 1) != Refresh::None);  // Cancel
   CHECK(storageOverlay(r, "none"));
   CHECK(store.memos.count() == 10 && st.snapshots.op() == store::Backups::Op::None);
   settingsApp = nullptr;
@@ -2402,7 +2438,7 @@ void test_storage_restore() {
   CHECK(logged("ui: restore number=1 app=memos changed=0 added=1 removed=1 unchanged=8 refused=0 stored=1 snapshot=2"));
   renderBoth(r.app, r.t, "restore-done");
   CHECK(store.memos.count() == 9 && store.memos.indexOf(1) == 0 && store.memos.indexOf(added) < 0);
-  r.tap(110, 660);
+  tapButton(r, 0);
   st.settle();
   CHECK(st.copy.waiting() == 0 && st.memoFiles() == 9);
   // Home from the list leaves it.
@@ -3762,11 +3798,11 @@ void test_memo_new_and_delete() {
   renderBoth(r.app, r.t, "memo-delete-alert");
   // The alert is modal; Cancel keeps the memo.
   CHECK(r.downKey() == Refresh::None);
-  CHECK(r.tap(273, 502) == Refresh::Fast);
+  CHECK(tapButton(r, 1) == Refresh::Fast);
   CHECK(r.at("screen=memo:10/10 page=1/1 overlay=none"));
   r.menuTap();
   tapMenu(r, 1);
-  CHECK(r.tap(107, 502) != Refresh::None);  // Delete
+  CHECK(tapButton(r, 0) != Refresh::None);  // Delete
   CHECK(logged("ui: memo deleted id=0000000a stored=1 count=9"));
   CHECK(r.at("screen=memos page=1/1 overlay=none"));
   CHECK(store.stored(10) == 0);
@@ -5278,9 +5314,8 @@ void test_turned_prefs() {
   CHECK(tapSeenCtl(r, 0) == Refresh::Fast);
   CHECK(r.where().find("overlay=set_time") != std::string::npos);
   renderBoth(r.app, r.t, "turned-set-time");
-  // Cancel: upright (196, 632, 160 x 56), here 120 across and
-  // (480 - 412) / 2 - 300 = -266 down.
-  CHECK(tapSeen(r, 196 + 120 + 40, 632 - 266 + 20) != Refresh::None);
+  // Cancel, where the dialog stands turned.
+  CHECK(tapButton(r, 1) != Refresh::None);
   CHECK(r.at(generalAt(480 - 72 - 8, " overlay=none").c_str()));
   // Buttons, from the panel picker: the side buttons named by where they
   // are.
@@ -5349,7 +5384,8 @@ struct FakeChip : ClockChip {
 // Set Time's and Set Date's fields on Preferences > General.
 Point timeFieldAt() { return prefsCtl(0); }
 Point dateFieldAt() { return prefsCtl(1); }
-constexpr Point kDialogOk = {110, 660}, kSpinUpAt = {420, 400};
+// Set Time's and Set Date's Up, as app_layout.h's design places it.
+constexpr Point kSpinUpAt = {420, 400};
 
 // Preferences > General, from the launcher and the index.
 void openPrefs(Rig& r) {
@@ -5377,7 +5413,7 @@ void test_clock_from_chip() {
     // Set Time writes the chip: 3:05 pm, from its minute.
     openPrefs(r);
     CHECK(r.tap(timeFieldAt().x, timeFieldAt().y) == Refresh::Fast);
-    CHECK(r.tap(kSpinUpAt.x, kSpinUpAt.y) == Refresh::Fast);  // minute 5
+    CHECK(tapDialog(r, kSpinUpAt.x, kSpinUpAt.y) == Refresh::Fast);  // minute 5
     CHECK(tapButton(r, 0) != Refresh::None);
     CHECK(chip.writes == 1 && chip.written == toSeconds({2026, 11, 29, 15, 5, 0}));
     CHECK(logged("ui: set_time 3:05 pm"));
@@ -5389,7 +5425,7 @@ void test_clock_from_chip() {
     // Set Date writes the chip, the time of day kept to the second.
     r.t += 7000;
     CHECK(r.tap(dateFieldAt().x, dateFieldAt().y) == Refresh::Fast);
-    CHECK(r.tap(kSpinUpAt.x, kSpinUpAt.y) == Refresh::Fast);  // day 30
+    CHECK(tapDialog(r, kSpinUpAt.x, kSpinUpAt.y) == Refresh::Fast);  // day 30
     CHECK(tapButton(r, 0) != Refresh::None);
     CHECK(chip.writes == 2);
     const DateTime w = fromSeconds(chip.written);
@@ -5494,14 +5530,14 @@ void test_clock_not_set() {
     CHECK(!r.app.clockKnown() && !r.app.clockVouched());
     renderBoth(r.app, r.t, "first-set-time");
     // The time the dialog starts at is the one last set: 9:41. To 9:42.
-    CHECK(r.tap(kSpinUpAt.x, kSpinUpAt.y) == Refresh::Fast);
+    CHECK(tapDialog(r, kSpinUpAt.x, kSpinUpAt.y) == Refresh::Fast);
     CHECK(tapButton(r, 0) == Refresh::Fast);
     CHECK(logged("ui: set_time 9:42 am"));
     CHECK(logged("ui: dialog open name=set_date why=clock_not_set"));
     CHECK(r.at("screen=launcher page=1/1 overlay=set_date"));
     CHECK(chip.writes == 0 && !r.app.clockKnown());
     renderBoth(r.app, r.t, "first-set-date");
-    CHECK(r.tap(kSpinUpAt.x, kSpinUpAt.y) == Refresh::Fast);  // day 30
+    CHECK(tapDialog(r, kSpinUpAt.x, kSpinUpAt.y) == Refresh::Fast);  // day 30
     CHECK(tapButton(r, 0) != Refresh::None);
     CHECK(r.at("screen=launcher page=1/1 overlay=none"));
     CHECK(chip.writes == 1 && chip.written == toSeconds({2026, 11, 30, 9, 42, 0}));
@@ -5559,7 +5595,8 @@ void test_clock_not_set() {
     char b[96];
     app.describe(b, sizeof(b));
     CHECK(std::string(b).rfind("screen=launcher page=1/1 overlay=alert", 0) == 0);
-    CHECK(app.tap(kDialogOk.x, kDialogOk.y, 2000) == Refresh::Fast);  // Done
+    const Point done = app.tapPoint(app.overlayButtonAt(0));
+    CHECK(app.tap(done.x, done.y, 2000) == Refresh::Fast);  // Done
     app.describe(b, sizeof(b));
     CHECK(std::string(b).rfind("screen=launcher page=1/1 overlay=set_time", 0) == 0);
   }
@@ -6701,8 +6738,9 @@ void test_memo_sort() {
   CHECK(listOrder(b).rfind("apples to buy|Book ideas|", 0) == 0 && b.count() == 9);
 }
 
-// The Memos Preferences dialog, held upright with the keyboard closed:
-// bottom-anchored as Set Time is, 328 px tall, its rows at y 480 and 552.
+// The Memos Preferences dialog's rows as it stood until 2026-12-27, at y
+// 480 and 552: where a popup's items are worked out from with none open
+// (kDialogItem(); an open popup's own places come first).
 constexpr int kPrefsRowFont = 480, kPrefsRowSort = 552;
 // A picker's popup item, the list kept above `bottom` (the area's, or the
 // keyboard's rule).
@@ -6715,6 +6753,15 @@ int kDialogItem(int rowTop, int sel, int item, int n, int bottom = 800) {
   }
   const int top = std::max(4, std::min(rowTop - 21 - 60 * sel, bottom - 8 - (12 + 60 * n)));
   return top + 6 + 60 * item + 30;
+}
+
+// Its middle across: the open popup's, or else 300, inside Classic's.
+int kDialogItemX(int item) {
+  if (gApp) {
+    const Rect r = gApp->popupItemRect(item);
+    if (r.h > 0) return gApp->screenPoint(r).x;
+  }
+  return 300;
 }
 
 // Opens Options in Memos (the list or a memo) and its Preferences….
@@ -6747,7 +6794,7 @@ void test_memos_preferences() {
   CHECK(tapRow(r, 0) == Refresh::Fast);
   CHECK(r.at("screen=memos page=1/1 overlay=popup") && logged("ui: popup open kind=app_pref control=0"));
   renderBoth(r.app, r.t, "memos-prefs-font-popup");
-  CHECK(r.tap(300, kDialogItem(kPrefsRowFont, 0, 3, 5)) == Refresh::Fast);  // Compact
+  CHECK(r.tap(kDialogItemX(3), kDialogItem(kPrefsRowFont, 0, 3, 5)) == Refresh::Fast);  // Compact
   CHECK(r.at("screen=memos page=1/1 overlay=app_prefs") && logged("ui: popup choose=\"Compact\""));
   // Nothing shows until OK: Cancel drops the change.
   CHECK(tapButton(r, 1) == Refresh::Fast);
@@ -6764,9 +6811,9 @@ void test_memos_preferences() {
   CHECK(r.at("screen=memos page=1/1 overlay=app_prefs"));
   // Sort by Title, Font Compact, OK.
   tapRow(r, 1);
-  CHECK(r.tap(300, kDialogItem(kPrefsRowSort, 0, 1, 3)) == Refresh::Fast);
+  CHECK(r.tap(kDialogItemX(1), kDialogItem(kPrefsRowSort, 0, 1, 3)) == Refresh::Fast);
   tapRow(r, 0);
-  r.tap(300, kDialogItem(kPrefsRowFont, 0, 3, 5));
+  r.tap(kDialogItemX(3), kDialogItem(kPrefsRowFont, 0, 3, 5));
   renderBoth(r.app, r.t, "memos-prefs-edited");
   logLines.clear();
   CHECK(tapButton(r, 0) != Refresh::None);
@@ -6796,7 +6843,7 @@ void test_memos_preferences() {
   // Home closes the dialog and drops what it held.
   openMemosPrefs(r);
   tapRow(r, 0);
-  r.tap(300, kDialogItem(kPrefsRowFont, 3, 0, 5));
+  r.tap(kDialogItemX(0), kDialogItem(kPrefsRowFont, 3, 0, 5));
   CHECK(r.key(Key::BottomButton) == Refresh::Full);
   CHECK(r.at("screen=launcher") && r.app.appPrefs().get(memos, kMemosPrefFont) == 3);
 
@@ -6833,7 +6880,7 @@ void test_launcher_display_options() {
   // down.
   CHECK(tapRow(r, 0) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=app_pref control=1"));
-  CHECK(r.tap(300, kDialogItem(kPrefsRowSort, 0, 1, 2)) == Refresh::Fast);
+  CHECK(r.tap(kDialogItemX(1), kDialogItem(kPrefsRowSort, 0, 1, 2)) == Refresh::Fast);
   CHECK(logged("ui: popup choose=\"Wide\""));
   CHECK(tapButton(r, 0) != Refresh::None);
   CHECK(logged("ui: app prefs app=launcher spacing=Wide why=ok"));
@@ -6924,7 +6971,7 @@ void test_options_menus() {
   CHECK(p.at("screen=timer page=1/1 overlay=alert"));
   // The second row, where Preferences was, is past the dropdown: a tap
   // there closes the menu.
-  p.tap(110, 660);
+  tapButton(p, 0);
   p.menuTap();
   CHECK(tapMenu(p, 1) == Refresh::Fast);
   CHECK(p.at("screen=timer page=1/1 overlay=none"));
@@ -7104,7 +7151,7 @@ void test_memo_fonts() {
     CHECK(r.at("screen=memo:3/9 page=1/1 overlay=app_prefs kb=letters"));
     tapRow(r, 0);  // Font, in the dialog above the keyboard
     const int sel = static_cast<int>(r.app.appPrefs().get(0, kMemosPrefFont));
-    CHECK(r.tap(300, kDialogItem(296, sel, static_cast<int>(f), 5, 536)) == Refresh::Fast);
+    CHECK(r.tap(kDialogItemX(static_cast<int>(f)), kDialogItem(296, sel, static_cast<int>(f), 5, 536)) == Refresh::Fast);
     if (f == 3) renderBoth(r.app, r.t, "memo-prefs-keyboard");
     CHECK(tapButton(r, 0) != Refresh::None);  // OK
     CHECK(r.at("screen=memo:3/9 page=1/1 overlay=none kb=letters"));
@@ -7188,13 +7235,13 @@ void test_app_prefs_restore() {
   CHECK(r.app.appPrefs() == chosen && r.app.takeAppPrefsChanged() == 1u);
   // Without the checkbox, they stay.
   r.app.setAppPrefs(organizerAppPrefs());
-  r.tap(110, 660);
+  tapButton(r, 0);
   tapCtl(r, 3);
   r.pump(st);
   logLines.clear();
   r.tap(200, listRowY(1));  // snapshot 1
   CHECK(logged("ui: alert open title=\"Restore\" number=1"));
-  r.tap(107, 572);
+  tapButton(r, 0);
   r.pump(st);
   CHECK(r.app.appPrefs() == organizerAppPrefs());
   settingsApp = nullptr;
@@ -7210,7 +7257,7 @@ void test_memos_preferences_turned() {
   t.after();
   openMemosPrefs(t);
   tapRow(t, 0);
-  t.tap(300, kDialogItem(kPrefsRowFont, 0, 1, 5));  // Classic, in the dialog's copy
+  t.tap(kDialogItemX(1), kDialogItem(kPrefsRowFont, 0, 1, 5));  // Classic, in the dialog's copy
   tapRow(t, 1);
   CHECK(t.at("screen=memos page=1/1 overlay=popup"));
   CHECK(t.holdHome() == Refresh::None);
@@ -7229,10 +7276,12 @@ void test_memos_preferences_turned() {
   CHECK(tapMenu(r, 0) == Refresh::Fast);
   CHECK(r.at("screen=memos page=1/2 overlay=app_prefs held=right_edge_up"));
   renderBoth(r.app, r.t, "turned-memos-prefs");
-  // Centered in 720 x 480: x 128, y 76; rows at 172 and 244.
-  CHECK(tapSeen(r, 128 + 260, 172 + 14) == Refresh::Fast);
+  // Its first row, Font, where the dialog stands turned.
+  const Point font = r.app.screenPoint(r.app.overlayRowAt(0));
+  CHECK(tapSeen(r, font.x, font.y) == Refresh::Fast);
   renderBoth(r.app, r.t, "turned-memos-prefs-font-popup");
-  CHECK(tapSeen(r, 128 + 300, kDialogItem(172, 0, 1, 5, 480)) == Refresh::Fast);  // Classic
+  const Point classic = r.app.screenPoint(r.app.popupItemRect(1));
+  CHECK(tapSeen(r, classic.x, classic.y) == Refresh::Fast);  // Classic
   // Modal: Down does nothing; Home closes it.
   CHECK(r.downKey() == Refresh::None);
   r.app.key(Key::BottomButton, r.t += 1000);
@@ -7856,10 +7905,10 @@ void test_apps_reopen_after_import_and_restore() {
   tapCtl(r, 2);
   r.pump(st);
   CHECK(storageOverlay(r, "confirm_import"));
-  r.tap(107, 572);
+  tapButton(r, 0);
   r.pump(st);
   CHECK(store.memos.at(0).body == "Milk");
-  r.tap(110, 660);
+  tapButton(r, 0);
   r.key(Key::BottomButton);
   // The memo opens with its new text, on the page with the place it was
   // left at, which is past its end now: its end.
@@ -7884,10 +7933,10 @@ void test_apps_reopen_after_import_and_restore() {
   // and took none.
   CHECK(r.tap(200, 64 + 31) == Refresh::Fast);
   CHECK(logged("ui: alert open title=\"Restore\" number=1"));
-  r.tap(107, 572);
+  tapButton(r, 0);
   r.pump(st);
   CHECK(store.memos.indexOf(temp) < 0);
-  r.tap(110, 660);
+  tapButton(r, 0);
   r.key(Key::BottomButton);
   r.openMemos();
   CHECK(r.at("screen=memos page=1/1 overlay=none"));

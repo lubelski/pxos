@@ -493,8 +493,8 @@ void test_datebook_go_to_and_prefs() {
   r.tap(30, 20);
   r.tap(200, 30);
   tapMenu(r, 1);
-  r.tap(128 + 52, 452);  // the month
-  r.tap(420, 415);       // Up
+  tapDialog(r, 128 + 52, 452);  // the month
+  tapDialog(r, 420, 415);       // Up
   CHECK(tapButton(r, 0) != Refresh::None);
   CHECK(r.at("screen=datebook:day:2026-01-05"));
   // Today goes straight there.

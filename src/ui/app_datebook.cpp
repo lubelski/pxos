@@ -75,7 +75,7 @@ constexpr int kWeekStripPitch = 20, kWeekStripMarkH = 18;
 
 // Event Details (row 4): a dialog as Task Details is, a row each for the
 // date, the time and the note, 68 px apart.
-constexpr int kDetailsW = 464, kDetailsH = 412;
+constexpr int kDetailsH = 412;
 constexpr int kDetailsLabelRight = 176;
 constexpr int kDetailsDateTop = 72, kDetailsTimeTop = 140, kDetailsNoteTop = 208;
 
@@ -1520,7 +1520,7 @@ Refresh App::openOutsideEvent(const Event& e) {
   // Counts and ids only in the log: never a title, a name or a place.
   log("ui: datebook outside event id=%08lx calendar=%d", static_cast<unsigned long>(e.id), e.calendar);
   const LineLayout l = layout();
-  const std::string headline = fitText(fonts::kBold, e.title, l.px(392));
+  const std::string headline = fitText(fonts::kBold, e.title, chrome::dialogWidth(area(), l) - 3 * l.px(24));
   return openAlert("From the Mac", headline.c_str(), body.c_str());
 }
 
@@ -1536,11 +1536,7 @@ Refresh App::openEventDetails(uint32_t id) {
 
 Rect App::eventDetailsRect() const {
   const LineLayout l = layout();
-  const int w = l.px(kDetailsW), h = l.dialogH(kDetailsH);
-  const int x = (area().w - w) / 2;
-  if (turned(orientation())) return {x, std::max(4, (area().h - h) / 2), w, h};
-  const int bottom = kbBelow() ? kbRuleY() - 8 : dialogFoot();
-  return {x, std::max(4, bottom - h), w, h};
+  return dialogPlace(l.dialogH(kDetailsH), l);
 }
 
 Rect App::eventDetailsDate() const {
@@ -1628,9 +1624,9 @@ void App::drawEventDetails(Surface& s) const {
   const std::string first = evDraft_.note.substr(0, evDraft_.note.find('\n'));
   chrome::fieldRow(s, labelRight, d.y(kDetailsNoteTop), "Note:", note,
                    fitText(fonts::kStandard, first, note.w - 28).c_str());
-  chrome::commandButton(s, eventDetailsButton(0), "OK", true, l);
-  chrome::commandButton(s, eventDetailsButton(1), "Cancel", false, l);
-  chrome::commandButton(s, eventDetailsButton(2), "Delete…", false, l);
+  chrome::dialogButton(s, eventDetailsButton(0), "OK", true, l);
+  chrome::dialogButton(s, eventDetailsButton(1), "Cancel", false, l);
+  chrome::dialogButton(s, eventDetailsButton(2), "Delete…", false, l);
 }
 
 // --- Event Time ---------------------------------------------------------------------------
@@ -1799,8 +1795,8 @@ void App::drawEventTime(Surface& s) const {
     s.polyline(pts, 3, 3, kBlack);
   }
   s.text(fonts::kStandard, box.right() + 14, box.y + (box.h - fonts::kStandard.lineHeight) / 2, "All day", kBlack);
-  chrome::commandButton(s, kEventTimeOk, "OK", true);
-  chrome::commandButton(s, kEventTimeCancel, "Cancel", false);
+  chrome::dialogButton(s, kEventTimeOk, "OK", true);
+  chrome::dialogButton(s, kEventTimeCancel, "Cancel", false);
 }
 
 // --- Set Date for Datebook ---------------------------------------------------------------

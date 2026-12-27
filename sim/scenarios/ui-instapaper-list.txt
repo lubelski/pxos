@@ -46,7 +46,7 @@
 0:WAIT:^ui: dialog open name=instapaper_unavailable host=pages.example.test$
 0:WAIT:^ui: shown screen=browser:instapaper .*overlay=instapaper_unavailable
 0:SHOT:instapaper-unavailable.png
-200:TAP:107,572
+200:TAP:369,620
 0:WAIT:^ui: browser fetch host=pages.example.test why=instapaper_page$
 0:WAIT:^ui: browser open name=pages.example.test-item-id-101.html place=0 back=0 why=fetch$
 0:WAIT:^ui: shown screen=browser:page

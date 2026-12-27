@@ -89,8 +89,12 @@ The same rules, named in `LineLayout`:
 | Its width (`buttonW`) | Classic's width scaled, widened to keep `buttonPad()` either side of its label | as before | OK 93, Cancel 107 |
 | Least room beside the label (`buttonPad`) | `px(4)` | 4 | 3 |
 | Gap between buttons (`buttonGap`) | `px(16)` (Edit Categories' `px(8)`) | 16 | 11 |
-| Dialog title band (`dialogTitleH`) | `px(56)`, the title `px(12)` down | 56 | 37 |
-| Dialog height (`dialogH`) | what is above its buttons scaled, a button, the room under it scaled | as before | Task Details 305, Delete Memo 227 |
+| Dialog title row (`dialogTitleH`) | `px(56)` with its rule, the title `px(12)` down | 56 | 37 |
+| Dialog's row of buttons (`dialogButtonBand`) | a 2 px rule, `px(16)`, a button, `px(16)` | 90 | 68 |
+| Dialog height (`dialogH`) | what is above its buttons scaled, and its row of buttons | as before less the room under the buttons, plus the rule | |
+| Dialog width (`chrome::dialogWidth`) | the area's width (no more than 480) less `px(16)` each side and the shadow | 444 | 455 |
+| Dialog top (`chrome::dialogTop`) | 164 px under the title row's foot | 220 | 212 |
+| Dialog shadow (`chrome::dialogShadow`) | `px(4)`, solid, to the right and below | 4 | 3 |
 | Popup and menu item (`popupItemH`) | `tapH(60)` | 60 | 44 |
 | A compact list's item (`popupCompactItemH`) | `tapH(48)` | 48 | 44 |
 | An item's text (`popupTextTop`) | in the item's middle | 15 | 12 |
@@ -112,14 +116,14 @@ The same rules, named in `LineLayout`:
   `chrome::buttonBorder()`, with no fill (owner, 2026-12-08). Fields typed
   into (Wi-Fi's password, a category's name) keep their 3 px rounded
   frame.
-- **A dialog is Classic's scaled** (`chrome::DialogBox`, `dialogRect()`):
-  its width, every place in it from its top and left edges, and its title
-  band; tapped parts in it (pickers, fields, list lines, the priority
-  boxes, App > Category…'s rows) at least the floor; its buttons along its
-  foot as buttons are. It keeps its anchor: its foot where Classic's was
-  (or above the keyboard), centered across, and turned, centered as
-  before. An alert's question or exclamation mark stays 64 (or 56) px in
-  every font, and its text starts 20 px (scaled) after the mark.
+- **A dialog's inside is Classic's scaled** (`chrome::DialogBox`): every
+  place in it from its top and left edges, and its title row; tapped parts
+  in it (pickers, fields, list lines, the priority boxes, App >
+  Category…'s rows) at least the floor; its buttons along its foot as
+  buttons are. Its width and its place are the same rule in every font and
+  every dialog: see [Dialogs](#dialogs). An alert's question or
+  exclamation mark stays 64 (or 56) px in every font, and its text starts
+  20 px (scaled) after the mark.
 - **Popups and menus** have items `popupItemH()` apart; the chosen item's
   text still sits over the picker's, and a popup's width and the menus'
   are Classic's insets scaled.
@@ -150,6 +154,81 @@ The same rules, named in `LineLayout`:
   row was 48 px and then 56; until the bar (2026-12-25) the grid started
   under the default font's title row, 56 px at Classic's line and 48 at
   Compact's.
+
+## Dialogs
+
+Every dialog and alert has the same width, the same place and the same
+frame, from shared code in `chrome.h` (`dialogPlace()`, `dialogFrame()`,
+`dialogButton()`, `DialogBox::button()`). The owner chose the design from a
+round of mockups on 2026-12-27, after "they often appear too small in width
+and low on the screen": wider, higher, a small black shadow, "and no round
+rects". Until then each dialog chose its own width (464 px at Classic's
+line, 309 at Compact's for most) and sat with its foot near the area's
+foot, its frame rounded with a black title band.
+
+- **Width.** The area's width less a margin of `px(16)` at each side, the
+  shadow kept inside the margin: 444 px at Classic's line, 455 at
+  Compact's. Turned, a dialog is no wider than it is upright (the 480 px
+  side less the same), centered in the area. That cap is a choice: a
+  dialog 768 px wide turned would put its text in lines too long to read
+  and its buttons far from its fields, and it keeps the dialog clear of
+  the turned keyboard strip. Files' Details, 600 px wide turned until then,
+  is 444 now. A different cap is one change, in `chrome::dialogWidth()`.
+- **Place.** The top stands 164 px under the title row's foot, 220 px
+  down at Classic's line (212 at Compact's), whatever the dialog's height,
+  so its title never moves and a taller dialog grows downward. A dialog too
+  tall to end a margin above the area's foot moves up only as far as it
+  must, and no higher than 4 px (`kDialogMinTop`). One too tall even for
+  that (an app's Preferences turned) uses the margin at the foot too, down
+  to 4 px from it. A dialog that sizes itself to its room (Edit
+  Categories' rows, a long Preferences dialog's pitch, Files' Details)
+  asks `App::dialogRoom()` for the room at the standard place and
+  `App::dialogMostH()` for the most it may have.
+- **With the keyboard open below the screen,** a dialog keeps its place
+  and width, and its foot stays a margin above the keyboard's rule: 300 px
+  of room under the top at Classic's line. A dialog taller than that moves
+  up just far enough to sit above the keyboard, and one too tall to fit
+  above it at all sits over the keys, as with the keyboard closed. The
+  dialogs with a text field (Wi-Fi's password, Go to's address, the
+  Instapaper token, a category's name) all fit, so none of them moves when
+  the keyboard opens: Wi-Fi's, Go to's and the token's lost 16 px of the
+  empty band under their field (288 px tall at Classic's line until then,
+  now 272) so as to. Turned, the strip is beside the area, so nothing
+  changes.
+- **Frame.** Square corners, a 2 px black border (`kDialogBorder`), and a
+  solid black shadow `px(4)` to the right and below (`dialogShadow()`): 4 px
+  at Classic's line, 3 at Compact's. Buttons and fields inside keep their
+  own shapes (the chamfered command button, the rounded typed field).
+- **Title.** Bold on paper at the left, `px(16)` in, a 2 px rule under it
+  at the title row's foot, as an app's title row is. Switching back to the
+  black band with the title centered in white is one constant,
+  `kDialogTitleBand` in `chrome.cpp`.
+- **Buttons.** Along the foot, under a 2 px rule `px(16)` above them, and
+  right-aligned, `px(16)` in from the right: the default action rightmost
+  and filled (white on black), the others outlined to its left, in the
+  order the dialog lists them (OK, then Cancel, then Delete…). The owner:
+  "right aligned, primary action on right". A row too wide for the dialog
+  less its margins (Task Details' three in Block) closes its gaps to `px(8)`,
+  then narrows its widest buttons, never below their labels. A button a
+  dialog hides in some state still holds its place, so the others do not
+  move. Rows of buttons inside a dialog's body (Instapaper's Set Token…,
+  Check and Clear) are content, left-aligned and outlined, not this row.
+- **Dark** draws the same design turned over (`dark.h`): a black shadow
+  would vanish on black, so a margin of paper the shadow's width runs all
+  round the box instead (black once turned over), covering what is under
+  it, and the white border alone sets the box off. The default button is
+  white with black text there.
+- **Dialogs drawn at Classic's fixed sizes** (Set Time, Set Date and Go to
+  Date, Event Time) keep 444 px in every font, and `App::dialogShift()`
+  moves them to the standard place, for drawing and for taps. Calc's tape
+  and Timer's alert are laid out at Classic's line and take the standard
+  place.
+- **Busy** has no row of buttons and no rule over one.
+- **Menus and popups** keep their checkered shadow and their own places.
+  Giving them the dialogs' solid shadow would be a change to the Mono
+  branch of `boxShadow()` in `chrome.cpp`, sized by `dialogShadow()` in
+  place of `listShadow()`, with [lists and menus](#lists-and-menus) and
+  `test_ui_list_shadow.h` to match.
 
 ## The title row and the action bar
 
@@ -405,17 +484,13 @@ area does not reach.
 
 What needed a change, and why:
 
-- **Upright dialogs drawn at fixed places** (Set Time, Set Date, the
-  alerts): `App::dialogShift()` moves them up by the top's width, so they
-  keep their place down the screen (where they were above the device bar,
-  ending 88 px above the foot: they were not moved when it went), and centers them across the area,
-  `(area().w - 480) / 2`, so uneven sides leave an even gap. They are 464
-  px wide: with left and right over 16 px together their outer pixels go
-  under the border.
-- **Dialogs placed in the area** (Task Details, the category dialogs,
-  Wi-Fi's, the timer's alert, an app's Preferences): their foot upright is
-  `App::dialogFoot()`, 8 px above the area's bottom: 792 on the screen
-  without a border (712, Set Time's, until the device bar went).
+- **Dialogs** take their width and place from the area
+  ([Dialogs](#dialogs)), so a border narrows them and moves them down by
+  its top, and they keep their margin inside it. Set Time, Set Date and
+  Event Time, drawn at fixed places, are moved there by
+  `App::dialogShift()`. Until 2026-12-27 the fixed ones were 464 px wide and
+  kept their place down the screen, and the others stood on
+  `App::dialogFoot()`, 8 px above the area's bottom.
 - **The keyboard**, 480 px wide, keeps its place across the screen
   (`App::kbShiftX()` is the area's left edge, negated), and sits on the
   area's foot, so above the bottom side's border; the strip, 480 px tall, keeps its place down the screen

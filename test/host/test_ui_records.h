@@ -469,7 +469,7 @@ void test_records_expenses() {
   CHECK(r.item(5) != Refresh::None && r.is("overlay=none"));
   CHECK(r.field(kDate) == Refresh::Fast && r.item(1) == Refresh::Fast && r.is("overlay=set_date"));
   renderBoth(r.app, r.t, "records-expenses-date");
-  r.tap(kSpinUpAt.x, kSpinUpAt.y);
+  tapDialog(r, kSpinUpAt.x, kSpinUpAt.y);
   tapButton(r, 0);
   CHECK(r.is("overlay=none") && r.toggle(kReceipt, 0) == Refresh::Fast && r.toggle(kReceipt, 0) == Refresh::None);
   CHECK(r.toggle(kClaimed, 0) == Refresh::Fast);

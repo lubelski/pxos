@@ -29,15 +29,15 @@ uint32_t launcherState(const App& app) {
   return p.get(p.find("launcher", AppPrefsKind::Unsaved), 0);
 }
 
-// App > Category…, upright with the keyboard closed. Eight apps (since
-// Sync, 2026-12-01) fill the dialog as a long list's page does: rows' text
-// from y 90, 64 px apart, the dialog from 22. OK and Cancel at 614.
-constexpr int appCatRowTop(int k, bool) { return 90 + 64 * k; }
-constexpr Point kAppCatOk = {94, 614 + 28}, kAppCatCancel = {250, 614 + 28};
+// App > Category…, upright with the keyboard closed, at Classic's line.
+// Nine apps a page fill the dialog as a long list's page does: rows' text
+// from y 106, 64 px apart, the dialog from 38 (moved up from the dialogs'
+// top, 220, as far as its foot needs), 16 px in from the area's left.
+constexpr int appCatRowTop(int k, bool) { return 106 + 64 * k; }
 // The scroll bar's arrows, inside the dialog's right edge (a long list).
-constexpr Point kAppCatUp = {452, 90}, kAppCatDown = {452, 575};
+constexpr Point kAppCatUp = {440, 110}, kAppCatDown = {440, 654};
 Point appCatItem(int k, bool longList, int sel, int item) {
-  return popupItemAt(8 + 272, appCatRowTop(k, longList), kAppPicker, 5, sel, {480, 800}, item);
+  return popupItemAt(16 + 272, appCatRowTop(k, longList), kAppPicker, 5, sel, {480, 800}, item);
 }
 void openAppCategory(Rig& r) {
   r.menuTap();
@@ -222,8 +222,8 @@ void test_launcher_categories() {
 }
 
 // App > Category… (rows 6c and R2-6c): every app with its own picker; OK
-// applies, Cancel drops; a long list pages, eight a page upright and five
-// turned, its choices kept across pages; Edit Categories… from a row's
+// applies, Cancel drops; a long list pages, nine a page upright and four
+// turned at Classic's line, its choices kept across pages; Edit Categories… from a row's
 // picker; the launcher stays on the category it showed.
 void test_app_category_dialog() {
   TestStore store;
@@ -237,7 +237,7 @@ void test_app_category_dialog() {
   chooseLauncherCategory(r, "All", 0, 1);
   openAppCategory(r);
   // At Compact's line all thirteen fit a page.
-  CHECK(logged(lay().line == kClassicLine ? "ui: dialog open name=app_category apps=13 rows=8 pages=2"
+  CHECK(logged(lay().line == kClassicLine ? "ui: dialog open name=app_category apps=13 rows=9 pages=2"
                                           : "ui: dialog open name=app_category apps=13 rows=13 pages=1"));
   renderBoth(a, r.t, "app-category");
   // Fonts' picker: Main, System, Utilities, Unfiled, Edit Categories….
@@ -268,7 +268,8 @@ void test_app_category_dialog() {
     Rig boot(&store);
     CHECK(boot.app.categories().memberOf(kCatLauncher, "fonts") == main);
   }
-  // Turned, the thirteen apps take three pages of five.
+  // Turned, the thirteen apps take four pages of four (five until the
+  // dialogs' row of buttons took its rule and margins, 2026-12-27).
   {
     Rig t(heldAs(Orientation::RightEdgeUp), &store, nullptr);
     tapSeen(t, 30, 20);  // the title tab opens the menus
@@ -276,7 +277,7 @@ void test_app_category_dialog() {
     tapMenu(t, 0);
     CHECK(over(t, "app_category"));
     // At Compact's line, 44 px rows: eight a page.
-    CHECK(logged(lay().line == kClassicLine ? "ui: dialog open name=app_category apps=13 rows=5 pages=3"
+    CHECK(logged(lay().line == kClassicLine ? "ui: dialog open name=app_category apps=13 rows=4 pages=4"
                                             : "ui: dialog open name=app_category apps=13 rows=8 pages=2"));
     renderBoth(t.app, t.t, "turned-app-category");
   }
@@ -296,7 +297,7 @@ void test_app_category_dialog() {
   // Calc to Tools (now Main, System, Tools, Utilities, Unfiled, Edit…).
   const char* const withTools[] = {"Main", "System", "Tools", "Utilities", "Unfiled", "Edit Categories…"};
   tapRow(r, 2);
-  const Point tools = popupItemAt(8 + 272, appCatRowTop(2, false), withTools, 6, 3, {480, 800}, 2);
+  const Point tools = popupItemAt(16 + 272, appCatRowTop(2, false), withTools, 6, 3, {480, 800}, 2);
   r.tap(tools.x, tools.y);
   tapButton(r, 0);
   CHECK(a.categories().memberOf(kCatLauncher, "calc") == catNumber(a, kCatLauncher, "Tools"));
@@ -304,8 +305,8 @@ void test_app_category_dialog() {
   // row follows to Unfiled before OK.
   openAppCategory(r);
   tapRow(r, 2);
-  r.tap(popupItemAt(8 + 272, appCatRowTop(2, false), withTools, 6, 2, {480, 800}, 5).x,
-        popupItemAt(8 + 272, appCatRowTop(2, false), withTools, 6, 2, {480, 800}, 5).y);
+  r.tap(popupItemAt(16 + 272, appCatRowTop(2, false), withTools, 6, 2, {480, 800}, 5).x,
+        popupItemAt(16 + 272, appCatRowTop(2, false), withTools, 6, 2, {480, 800}, 5).y);
   CHECK(over(r, "edit_categories"));
   // Tools is chosen (the row's): Delete.
   tapButton(r, 3);
@@ -324,11 +325,11 @@ void test_app_category_dialog() {
   // At Compact's line thirteen rows fit a page, so the list is three
   // pages: the paging is checked at the others' line.
   if (lay().line != kClassicLine) {
-    CHECK(logged("ui: dialog open name=app_category apps=29 rows=13 pages=3"));
+    CHECK(logged("ui: dialog open name=app_category apps=29 rows=14 pages=3"));
     renderBoth(a, r.t, "app-category-long-page1");
     tapButton(r, 1);
   } else {
-  CHECK(logged("ui: dialog open name=app_category apps=29 rows=8 pages=4"));
+  CHECK(logged("ui: dialog open name=app_category apps=29 rows=9 pages=4"));
   renderBoth(a, r.t, "app-category-long-page1");
   // Calendar (the second row) to Main.
   tapRow(r, 1);
@@ -337,10 +338,10 @@ void test_app_category_dialog() {
   CHECK(r.downKey() == Refresh::Fast);
   CHECK(logged("ui: app category page=2/4"));
   renderBoth(a, r.t, "app-category-long-page2");
-  // Security, on the page's last row (the 16th app): its list opens over
-  // it, moved up to stay on the screen.
-  tapRow(r, 7);
-  CHECK(logged("ui: popup open kind=app_category control=15"));
+  // The page's last row (the 18th app): its list opens over it, moved up
+  // to stay on the screen.
+  tapRow(r, 8);
+  CHECK(logged("ui: popup open kind=app_category control=17"));
   renderBoth(a, r.t, "app-category-long-picker");
   r.tap(470, 30);  // outside the list: back to the dialog
   CHECK(over(r, "app_category"));
@@ -367,7 +368,7 @@ void test_app_category_dialog() {
     t.app.setLauncherApps(longLauncher());
     tapSeen(t, 30, 20);
     tapMenu(t, 0);
-    CHECK(logged(lay().line == kClassicLine ? "ui: dialog open name=app_category apps=29 rows=5 pages=6"
+    CHECK(logged(lay().line == kClassicLine ? "ui: dialog open name=app_category apps=29 rows=4 pages=8"
                                             : "ui: dialog open name=app_category apps=29 rows=8 pages=4"));
     renderBoth(t.app, t.t, "turned-app-category-long");
   }

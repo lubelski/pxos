@@ -126,7 +126,7 @@ void test_timer_screen() {
   // Its Options: About only.
   r.menuTap();
   CHECK(logged("ui: menu open title=Options"));
-  r.tap(110, 660);
+  tapButton(r, 0);
   // A preset, then the seconds up by 5: 25:05.
   CHECK(r.tap(kTimerPreset(4).x, kTimerPreset(4).y) == Refresh::Fast);
   CHECK(logged("ui: timer preset minutes=25"));

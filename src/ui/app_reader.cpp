@@ -912,7 +912,7 @@ Refresh App::openReaderFont() {
 
 Rect App::readerFontRect() const {
   const LineLayout l = layout();
-  return footDialogRect(l.px(kFontTop) + l.px(kFontH) + l.px(kFontUnder) + l.buttonH() + l.px(24));
+  return footDialogRect(l.px(kFontTop) + l.px(kFontH) + l.px(kFontUnder) + l.dialogButtonBand());
 }
 
 // System's box is as wide as its name needs, and the rest share what is left.

@@ -324,7 +324,7 @@ void test_categories_memo_own() {
   tapLowerLeft(r, 1);
   CHECK(tapButton(r, 2) == Refresh::Fast);
   CHECK(r.at("screen=memo:2/2 page=1/1 overlay=confirm_delete"));
-  r.tap(273, 502);  // Cancel
+  tapButton(r, 1);  // Cancel
   CHECK(r.at("screen=memo:2/2 page=1/1 overlay=memo_details"));
   tapButton(r, 1);
   // Done: the list still shows Personal, now empty.
@@ -595,7 +595,7 @@ void test_categories_import_summary() {
   tapCtl(r, 2);
   r.pump(storage);
   CHECK(storageOverlay(r, "confirm_import"));
-  r.tap(107, 572);  // Import
+  tapButton(r, 0);  // Import
   r.pump(storage);
   r.pump(storage);
   CHECK(storageOverlay(r, "alert"));

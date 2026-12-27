@@ -28,7 +28,7 @@
 0:WAIT:^ui: timer blink stop why=timeout blinks=24
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=timer_done refresh=full
 0:SHOT:timer-done.png
-700:TAP:110,740
+700:TAP:374,490
 0:WAIT:^ui: timer dismissed why=ok
 0:WAIT:^ui: timer state=idle duration=60 end=none changed=1 why=dismissed
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full
@@ -38,7 +38,7 @@
 0:WAIT:^ui: timer start seconds=5 .*from=serial
 0:WAIT:^ui: timer done
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=timer_done
-700:TAP:110,740
+700:TAP:374,490
 0:WAIT:^ui: timer dismissed why=ok
 700:SERIAL:timer 0
 0:WAIT:^ui: command timer refused line="timer 0"

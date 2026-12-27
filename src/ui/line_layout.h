@@ -22,10 +22,11 @@
 //     floor), its label buttonTextTop() down; it is its Classic width
 //     scaled, widened where its label needs it to keep buttonPad() each
 //     side; buttons in a row are buttonGap() apart (buttonW()).
-//   - A dialog is Classic's scaled, all of it: its title band, every place
-//     in it from its top, its width; its buttons are buttons as above,
-//     along its foot, so its height is Classic's above them scaled, then
-//     the buttons, then the room under them (dialogH()).
+//   - A dialog's title row and every place in it from its top are
+//     Classic's scaled; its width is the area's less a margin
+//     (chrome::dialogPlace()); its buttons are buttons as above, along its
+//     foot under a rule, so its height is Classic's above them scaled, then
+//     the row of buttons (dialogH()).
 //   - A popup's or a menu's items are popupItemH() apart (60 px at
 //     Classic, never under the floor), each one's text in its middle.
 // Pure C++.
@@ -92,14 +93,18 @@ struct LineLayout {
     return px(c) > labelW + 2 * buttonPad() ? px(c) : labelW + 2 * buttonPad();
   }
 
-  // A dialog (chrome::dialogFrame, chrome::DialogBox): its title band, 56
-  // px at Classic's line, the title 12 px down in it.
+  // A dialog (chrome::dialogFrame, chrome::DialogBox): its title row, 56
+  // px at Classic's line with the rule under it, the title 12 px down in it.
   constexpr int dialogTitleH() const { return px(56); }
   constexpr int dialogTitleTop() const { return px(12); }
-  // A dialog Classic's `c` tall whose buttons sit `below` px above its
-  // foot (24 for most, 16 for the category dialogs): what is above the
-  // buttons scaled, then a button, then `below` scaled.
-  constexpr int dialogH(int c, int below = 24) const { return px(c - below - 56) + buttonH() + px(below); }
+  // Its row of buttons along its foot: a 2 px rule (chrome::kDialogRuleH),
+  // dialogButtonGap(), the buttons, and dialogButtonGap() again.
+  constexpr int dialogButtonGap() const { return px(16); }
+  constexpr int dialogButtonBand() const { return 2 + 2 * dialogButtonGap() + buttonH(); }
+  // A dialog drawn at Classic's line `c` tall, its buttons `below` px above
+  // its foot (24 for most, 16 for the category dialogs): what is above the
+  // buttons scaled, then the row of buttons as above.
+  constexpr int dialogH(int c, int below = 24) const { return px(c - below - 56) + dialogButtonBand(); }
 
   // A popup's and a menu's items (chrome::popupList, menuBar): 60 px
   // apart at Classic's line, or 48 where a list must be compact to fit;

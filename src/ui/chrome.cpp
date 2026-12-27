@@ -616,25 +616,90 @@ void alertMark(Surface& s, int x, int y, int d, bool question) {
   s.fill({gx + 7, gy + 26, 6, 6}, kBlack);  // the dot
 }
 
-void dialogFrame(Surface& s, const Rect& r, const char* title, const LineLayout& type) {
-  if (dark()) {
-    // A margin of paper all round, its corners rounded to the frame's.
-    const int d = listShadow(type);
-    s.fillRoundRect(r.x - d, r.y - d, r.w + 2 * d, r.h + 2 * d, Corners::all(10 + d), kWhite);
-  }
-  s.fillRoundRect(r.x, r.y, r.w, r.h, Corners::all(10), kWhite);
-  s.strokeRoundRect(r.x, r.y, r.w, r.h, Corners::all(10), 4, kBlack);
-  if (dark()) {
-    s.fill({r.x, r.y + type.dialogTitleH() - 2, r.w, 2}, kBlack);
-    s.textCentered(fonts::kBold, r.x, r.w, r.y + type.dialogTitleTop(), title, kBlack);
-    return;
-  }
-  s.fillRoundRect(r.x, r.y, r.w, type.dialogTitleH(), {10, 10, 0, 0}, kBlack);
-  s.textCentered(fonts::kBold, r.x, r.w, r.y + type.dialogTitleTop(), title, kWhite);
+Rect dialogPlace(Size area, int h, const LineLayout& type, int kbTop, int w) {
+  if (w <= 0) w = dialogWidth(area, type);
+  const int m = dialogMargin(type);
+  // The box and its shadow centered across the area: the margin at each
+  // side when the dialog is as wide as it may be.
+  const int x = (area.w - w - dialogShadow(type)) / 2;
+  int foot = area.h - m;
+  if (kbTop >= 0 && kbTop - m - h >= kDialogMinTop) foot = kbTop - m;
+  else if (foot - h < kDialogMinTop) foot = std::min(area.h - kDialogMinTop, kDialogMinTop + h);
+  const int y = std::max(kDialogMinTop, std::min(dialogTop(type), foot - h));
+  return {x, y, w, h};
 }
 
-Rect DialogBox::button(const int* widths, const char* const* labels, int i, int left, int below, int gap) const {
-  return rowButton(type, x(left), buttonTop(below), type.buttonH(), widths, labels, i, gap);
+int dialogRoom(Size area, const LineLayout& type, int kbTop) {
+  const int foot = (kbTop >= 0 ? kbTop : area.h) - dialogMargin(type);
+  return foot - dialogTop(type);
+}
+
+int dialogMostH(Size area, const LineLayout& type, int kbTop) {
+  const int foot = kbTop >= 0 ? kbTop - dialogMargin(type) : area.h - kDialogMinTop;
+  return foot - kDialogMinTop;
+}
+
+// The title on a black band, centered, white, as dialogs were until
+// 2026-12-27; false, the title on paper at the left with a rule under it,
+// as an app's title row is. The owner chose between the two from the
+// mockup's round without a word on this one, so it is kept one switch away.
+constexpr bool kDialogTitleBand = false;
+
+void dialogFrame(Surface& s, const Rect& r, const char* title, const LineLayout& type, bool buttons) {
+  const int d = dialogShadow(type);
+  constexpr int b = kDialogBorder;
+  if (dark()) {
+    // Black on black would not show: a margin of paper all round instead.
+    s.fill({r.x - d, r.y - d, r.w + 2 * d, r.h + 2 * d}, kWhite);
+  } else {
+    s.fill({r.x + d, r.y + d, r.w, r.h}, kBlack);
+  }
+  s.fill(r, kBlack);
+  s.fill({r.x + b, r.y + b, r.w - 2 * b, r.h - 2 * b}, kWhite);
+  const int titleH = type.dialogTitleH();
+  if (kDialogTitleBand && !dark()) {
+    s.fill({r.x, r.y, r.w, titleH}, kBlack);
+    s.textCentered(fonts::kBold, r.x, r.w, r.y + type.dialogTitleTop(), title, kWhite);
+  } else {
+    s.text(fonts::kBold, r.x + type.px(16), r.y + type.dialogTitleTop(), title, kBlack);
+    s.fill({r.x, r.y + titleH - kDialogRuleH, r.w, kDialogRuleH}, kBlack);
+  }
+  if (buttons) s.fill({r.x, DialogBox{r, type}.buttonRuleTop(), r.w, kDialogRuleH}, kBlack);
+}
+
+void dialogButton(Surface& s, const Rect& r, const char* label, bool isDefault, const LineLayout& type) {
+  if (!isDefault) return commandButton(s, r, label, false, type);
+  fillChamfered(s, r, kBlack);
+  s.textCentered(fonts::kStandard, r.x, r.w, r.y + type.buttonTextTop(), label, kWhite);
+}
+
+Rect DialogBox::buttonOf(const int* widths, const char* const* labels, int n, int i, int gap) const {
+  if (i < 0 || i >= n) return {};
+  // Each button's width, Classic's scaled and widened for its label, and
+  // the least it can take: its label with buttonPad() either side.
+  int w[kDialogMaxButtons], least[kDialogMaxButtons], sum = 0, sumLeast = 0;
+  for (int k = 0; k < n; ++k) {
+    const int label = Surface::textWidth(fonts::kStandard, labels[k]);
+    w[k] = type.buttonW(widths[k], label);
+    least[k] = label + 2 * type.buttonPad();
+    sum += w[k], sumLeast += least[k];
+  }
+  // A row too wide for the dialog less its margins closes its gaps to no
+  // less than 8 px (Classic's), then narrows its buttons, the widest
+  // first, to no less than their labels need.
+  const int room = r.w - 2 * type.px(16);
+  int g = type.buttonGap(gap);
+  if (n > 1 && sum + (n - 1) * g > room) g = std::max(type.px(8), (room - sum) / (n - 1));
+  for (int over = sum + (n - 1) * g - room; over > 0 && sum > sumLeast; --over) {
+    int widest = 0;
+    for (int k = 1; k < n; ++k)
+      if (w[k] - least[k] > w[widest] - least[widest]) widest = k;
+    if (w[widest] == least[widest]) break;
+    --w[widest], --sum;
+  }
+  int right = r.right() - type.px(16);
+  for (int k = 0; k < i; ++k) right -= w[k] + g;
+  return {right - w[i], buttonTop(), w[i], type.buttonH()};
 }
 
 Rect menuTitleRect(const Menu* menus, int count, int i, const TitleRow& row) {
