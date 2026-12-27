@@ -95,6 +95,7 @@
 #include "net/root_bundle.h"
 #include "net/web_service.h"
 #include "net/web_transport.h"
+#include "net/tls_memory.h"
 #include "net/web_worker.h"
 #include "web/instapaper.h"
 #include "web/web_pages.h"
@@ -3412,6 +3413,10 @@ void setup() {
   store::setBulkMemory(store::psramFirst, free);
   store::setBulkExhausted(storeOutOfMemory);
   std::set_new_handler(newOutOfMemory);
+  // mbedTLS's large blocks in PSRAM, before Wi-Fi or a sync uses it
+  // (net/tls_memory.h, docs/web.md "Memory").
+  serial_log::print("ui: tls_memory psram_from=%u on=%d\n", static_cast<unsigned>(net::kTlsPsramFromBytes),
+                    net::useTlsMemoryInPsram() ? 1 : 0);
 #endif
 
   // A wake from deep sleep goes back to where the organizer was, from the

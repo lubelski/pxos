@@ -260,6 +260,90 @@ shape that fails ends the fetch with its reason, and nothing is saved.
 | Silence while reading | 15 s |
 | Every hop's request and response, together | 90 s |
 
+### Memory
+
+The device has about 160 KB of internal RAM free when a fetch starts, and
+8 MB of PSRAM with 7 MB free. A TLS fetch used to take most of the
+internal RAM: on the device, a small page brought it down to 73 KB free
+(65 KB with a bearer token), with the largest free block at 35 KB.
+ESP-IDF's mbedTLS takes every block from internal RAM
+(`CONFIG_MBEDTLS_INTERNAL_MEM_ALLOC` in the framework's sdkconfig, which
+this repository does not change). The two record buffers, about 16.7 KB
+each way (`CONFIG_MBEDTLS_SSL_MAX_CONTENT_LEN` 16384 plus the record's
+overhead), are a third of that on their own.
+
+So PxOS gives mbedTLS an allocator of its own at boot
+(`net::useTlsMemoryInPsram()`, `src/net/tls_memory.h`, through mbedTLS's
+`mbedtls_platform_set_calloc_free()`, which the framework's
+`libmbedcrypto.a` exports since its config has `MBEDTLS_PLATFORM_MEMORY`
+without the compile-time macros):
+
+- A block of 1 KB or more (`kTlsPsramFromBytes`) goes to PSRAM, or to
+  internal RAM when PSRAM cannot give it (`tls_psram_misses` counts
+  those). These are the record buffers, the certificates' copies and the
+  handshake's state: most of the bytes.
+- A smaller block goes to internal RAM, as before. These are the cipher
+  and hash contexts, the big numbers' limbs (an RSA-4096 number is 512
+  bytes) and the parsed names: many small blocks that the CPU and the
+  hardware touch often.
+- Freeing takes a block from either kind of RAM (`heap_caps_free()`, as
+  ESP-IDF's own free does).
+- The boot logs `ui: tls_memory psram_from=1024 on=1`.
+
+The allocator is mbedTLS's, so it serves every user of mbedTLS on the
+device: the web fetch's TLS, the Wi-Fi supplicant during a join, and a
+sync session's Noise and J-PAKE. Sync's blocks are contexts and numbers,
+under 1 KB, so they stay where they were.
+
+**Why the hardware is safe with PSRAM.** The worry is the AES and SHA
+accelerators, which read and write by DMA, and DMA cannot reach every
+kind of memory. ESP-IDF 5.5.5's port does not rely on where mbedTLS's
+blocks are. It checks each buffer it is handed, every time
+(`components/mbedtls/port/aes/dma/esp_aes_dma_core.c`,
+`components/mbedtls/port/sha/core/sha.c`):
+
+- Its DMA descriptors and bounce buffers are its own allocations, with
+  explicit `MALLOC_CAP_DMA` (internal) caps that the calloc hook never
+  sees.
+- A buffer in PSRAM is DMA-capable on the ESP32-S3
+  (`SOC_PSRAM_DMA_CAPABLE`). Before DMA reads one, the driver writes the
+  cache back to PSRAM (`esp_cache_msync`, C2M).
+- An AES output buffer in PSRAM that is not cache-line aligned (a TLS
+  record decrypted in place usually is not) is processed through internal
+  DMA bounce buffers in 1,600-byte chunks
+  (`esp_aes_process_dma_ext_ram`). An aligned one is cleaned from the
+  cache before the DMA writes it.
+- A SHA buffer DMA cannot reach is copied to internal DMA memory first.
+
+The framework's sdkconfig has `CONFIG_MBEDTLS_HARDWARE_AES`,
+`CONFIG_MBEDTLS_HARDWARE_SHA` and `CONFIG_MBEDTLS_HARDWARE_MPI` set. The
+big-number accelerator copies limbs into its own registers by CPU, not by
+DMA. No interrupt handler reads mbedTLS's blocks: AES's and MPI's only
+signal completion. mbedTLS never runs with the cache disabled, since it
+is not IRAM code.
+
+**Speed.** PSRAM is slower than internal RAM, but most of the handshake's
+time is spent elsewhere. It is about 1.7 s today, mostly the server's
+signature checks, ECDHE and round trips. Those work on small numbers that
+stay internal; the certificates are read from PSRAM once, in order. The
+body is decrypted through the 1,600-byte bounce chunks, which costs a
+copy each way, far faster than Wi-Fi delivers bytes. Expect `tls_ms` and
+`body_ms` within their usual spread from one fetch to the next. A rise of
+more than about 10% in `tls_ms` across several fetches of the same site
+would be worth reporting. This is not measured yet.
+
+**What stays as it was.** `malloc()` still puts a block of 4 KB or less
+in internal RAM (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL`, set by Arduino's
+`psramInit()` with `heap_caps_malloc_extmem_enable()`). Lowering that
+limit would move every small block the whole system mallocs. That
+includes the Wi-Fi driver and lwIP: with
+`CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP` off, lwIP's pbufs (`mem_clib_malloc`)
+and the Wi-Fi driver's `wifi_malloc` and `_malloc` are plain `malloc()`.
+ESP-IDF keeps their move to PSRAM behind that option of its own, so
+lowering the limit would be a Wi-Fi-in-PSRAM change through a side door,
+along with every library's small blocks, some of which an interrupt or a
+driver may reach. Wi-Fi's and lwIP's buffers stay in internal RAM.
+
 ## Logs
 
 Every fetch logs, in order:
@@ -277,7 +361,7 @@ Every fetch logs, in order:
 | `ui: heap when=web_after` | |
 | `ui: web shape ok= reason= bytes= ms=` | a `shape` run on the body, before it is saved: the page's size and the time it took |
 | `ui: web fetch done ok= reason= status= redirects= encoding= chunked= join_ms= dns_ms= tcp_ms= tls_ms= first_byte_ms= body_ms= inflate_ms= wire_bytes= sent_bytes= written= tls_error= file= ms=` | the end |
-| `ui: web heap start_free= low_free= most_used= stack_bytes= stack_min_free=` | the device's task, last: internal heap before, its lowest during the fetch, and the deepest the task's stack went |
+| `ui: web heap start_free= low_free= most_used= stack_bytes= stack_min_free= tls_psram_most= tls_internal_most= tls_psram_misses=` | the device's task, last: internal heap before, its lowest during the fetch, and the deepest the task's stack went; then mbedTLS's own most in PSRAM and in internal RAM during the fetch, the join's included, and how many large blocks PSRAM could not give ([Memory](#memory)) |
 
 `dns_ms`, `tcp_ms` and `tls_ms` in the done line are summed over the
 hops; `first_byte_ms` is the last hop's, from the request sent to the
@@ -431,6 +515,7 @@ a few seconds, and a typical article of 50 to 300 KB well under one.
 | `src/web/json.h`, `.cpp`, `src/web/instapaper.h`, `.cpp` | the JSON reader, and Instapaper ([instapaper.md](instapaper.md)) |
 | `src/net/web_transport_esp32.cpp` | the device's connections: `Network.hostByName`, `NetworkClient`, and `NetworkClientSecure` with the root bundle |
 | `src/net/web_worker_esp32.cpp` | the device's task |
+| `src/net/tls_memory.h`, `tls_memory_esp32.cpp` | mbedTLS's allocator on the device: large blocks in PSRAM, and the counts in the `web heap` line ([Memory](#memory)) |
 | `src/net/root_bundle*.{h,cpp}`, `scripts/make_root_bundle.py` | the roots, and the certificate check against them (`root_bundle_mbedtls.cpp` the device's callback) |
 | `sim/web_model.cpp`, `sim/web_worker.cpp` | the simulator's sites and its worker |
 | `src/web/html_page.h`, `.cpp` | a page's HTML into the Reader's blocks, its links and its title |
@@ -505,6 +590,11 @@ Preferences > Wi-Fi), and the serial monitor open:
     article, then `web open` it, and note `ms` and the heap line.
 13. A page in an old charset, if one comes to hand: `charset=` and
     `decoded=windows-1252`.
+14. Memory ([Memory](#memory)): at boot, `ui: tls_memory psram_from=1024
+    on=1`. For each fetch, the `web heap` line's `tls_psram_most` should
+    be the larger of its two counts, with `tls_psram_misses=0`. `low_free`
+    and `web_connected`'s `free` and `largest` should be higher than
+    before, by about `tls_psram_most`.
 
 What only the device can show: whether the handshake fits in internal RAM
 beside everything else (`web_connected`'s `free` and `largest`, and

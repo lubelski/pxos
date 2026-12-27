@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "../../src/net/root_bundle.h"
+#include "../../src/net/tls_memory.h"
 #include "../../src/ui/clock.h"
 #include "../../src/net/web_service.h"
 #include "../../src/web/instapaper.h"
@@ -449,6 +450,24 @@ void test_file_names() {
   CHECK(a.size() == kWebFileStemMax + 5 && b.size() == kWebFileStemMax + 5);
   CHECK(a != b);
   CHECK(a == webFileName(longA, "text/html"));
+}
+
+// Which of mbedTLS's blocks the device offers to PSRAM first (tls_memory.h):
+// a record buffer and a certificate's copy do, a context or a big number
+// does not, and a size that overflows is refused before any heap is asked.
+void test_tls_memory() {
+  size_t bytes = 0;
+  CHECK(net::tlsCallocBytes(1, 16717, bytes) && bytes == 16717 && net::tlsPsramFirst(bytes));
+  CHECK(net::tlsCallocBytes(1, 1400, bytes) && net::tlsPsramFirst(bytes));
+  CHECK(net::tlsCallocBytes(1, 1024, bytes) && net::tlsPsramFirst(bytes));
+  CHECK(net::tlsCallocBytes(1, 1023, bytes) && !net::tlsPsramFirst(bytes));
+  CHECK(net::tlsCallocBytes(128, 4, bytes) && bytes == 512 && !net::tlsPsramFirst(bytes));  // RSA-4096's limbs
+  CHECK(net::tlsCallocBytes(256, 4, bytes) && bytes == 1024 && net::tlsPsramFirst(bytes));
+  CHECK(net::tlsCallocBytes(0, 64, bytes) && bytes == 0 && !net::tlsPsramFirst(bytes));
+  CHECK(net::tlsCallocBytes(64, 0, bytes) && bytes == 0);
+  const size_t big = static_cast<size_t>(-1);
+  CHECK(!net::tlsCallocBytes(big / 2 + 1, 2, bytes) && !net::tlsCallocBytes(2, big / 2 + 1, bytes));
+  CHECK(net::tlsCallocBytes(big, 1, bytes) && bytes == big);
 }
 
 void test_root_bundle() {
@@ -1196,6 +1215,7 @@ int main() {
   test_hop_lines();
   test_file_names();
   test_root_bundle();
+  test_tls_memory();
   test_roots_vouch();
   test_cert_dates();
   test_service();
