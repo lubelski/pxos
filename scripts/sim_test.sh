@@ -1098,6 +1098,12 @@ for f in ui-wifi-prefs-1 ui-wifi-prefs-2 ui-wifi-no-network-prefs; do
 done
 count wifi-prefs/ui-wifi-prefs-1.log "^ui: wifi join done ok=1 " 2
 count wifi-prefs/ui-wifi-prefs-1.log "^ui: wifi join done ok=0 reason=refused " 1
+# Nor where the keys were tapped (docs/serial-log.md): each tap on the
+# keyboard, and its release, logs kb=1 for its place; the network's row
+# keeps its place.
+count wifi-prefs/ui-wifi-prefs-1.log "^ui: tap seq=[0-9]+ kb=1 t=" 31
+count wifi-prefs/ui-wifi-prefs-1.log "^ui: up seq=[0-9]+ held_ms=[0-9]+ kb=1$" 31
+count wifi-prefs/ui-wifi-prefs-1.log "^ui: tap seq=[0-9]+ x=240 y=382 t=" 2
 count wifi-prefs/ui-wifi-prefs-2.log "^ui: wifi forgotten" 1
 count wifi-prefs/ui-wifi-no-network-prefs.log "^ui: wifi join done ok=0 reason=timeout disconnect_reason=201 " 1
 

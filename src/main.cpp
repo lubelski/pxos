@@ -176,12 +176,27 @@ ui::App* app = nullptr;
 // that began while the panel was refreshing is not taken.
 bool armed = false;
 bool contactTaken = false;  // the contact down now was taken as a tap: its release is passed on too
+bool contactOnKeyboard = false;  // it came down on the on-screen keyboard: its release's place is not logged either
 uint32_t pressSeq = 0;
 uint32_t refreshCount = 0;
 uint32_t lastHeartbeatMs = 0;
 bool refreshInFlight = false;  // an async refresh started and not yet seen done
 uint32_t refreshStartMs = 0;
 bool stepPending = false;      // the refresh running shows a launcher icon pressed: App::afterRefresh() runs once it is done
+
+// A touch's place for the log: "x=X y=Y", portrait, or "kb=1" on the
+// on-screen keyboard (App::touchOnKeyboard()), where a place is a key and a
+// log kept while a password is typed would hold it.
+struct TouchPlace {
+  char text[24];
+  TouchPlace(bool onKeyboard, int x, int y) {
+    if (onKeyboard) {
+      std::strcpy(text, "kb=1");
+    } else {
+      std::snprintf(text, sizeof(text), "x=%d y=%d", x, y);
+    }
+  }
+};
 
 // What has been drawn into the panel's framebuffer since the last refresh
 // started, and not yet refreshed.
@@ -1752,8 +1767,8 @@ bool syncPollInput() {
     ++pressSeq;
     const InputManager::TouchPoint p = input.getTouchPoint();
     const probe::Point at = probe::panelToPortrait({p.x, p.y});
-    serial_log::print("ui: tap seq=%lu x=%d y=%d t=%lu\n", static_cast<unsigned long>(pressSeq), at.x, at.y,
-                      static_cast<unsigned long>(now));
+    serial_log::print("ui: tap seq=%lu %s t=%lu\n", static_cast<unsigned long>(pressSeq),
+                      TouchPlace(app->touchOnKeyboard(at.x, at.y), at.x, at.y).text, static_cast<unsigned long>(now));
     if (app->syncTapDuringSession(at.x, at.y)) show(ui::Refresh::Fast);
   }
   if (input.wasHomeKeyTapped() || input.wasHomeKeyLongPressed() || input.wasPressed(InputManager::BTN_UP) ||
@@ -2550,6 +2565,7 @@ struct DevContact {
   uint32_t downAt = 0, ms = 0;
   int16_t endX = 0, endY = 0;
   uint32_t moveAt = 0, moveMs = 0;
+  bool onKeyboard = false;  // a place of it was on the on-screen keyboard: the rest are not logged either
 
   bool moving(uint32_t now) const { return down && now - moveAt < moveMs; }
   ui::Point at(uint32_t now) const {
@@ -2677,14 +2693,23 @@ void devMove(const dev::Command& c, uint32_t now) {
   if (c.kind == dev::Kind::Up) {
     devContact.down = false;
     const uint32_t heldMs = now - devContact.downAt;
-    serial_log::print("ui: dev up portrait=%d,%d held_ms=%lu\n", at.x, at.y, static_cast<unsigned long>(heldMs));
+    if (devContact.onKeyboard || app->touchOnKeyboard(at.x, at.y)) {
+      serial_log::print("ui: dev up kb=1 held_ms=%lu\n", static_cast<unsigned long>(heldMs));
+    } else {
+      serial_log::print("ui: dev up portrait=%d,%d held_ms=%lu\n", at.x, at.y, static_cast<unsigned long>(heldMs));
+    }
     enqueue({Input::Up, static_cast<int16_t>(at.x), static_cast<int16_t>(at.y), heldMs});
     return;
   }
   if (devOffScreen(c.x, c.y)) return;
   const ui::Point p = ui::screenToPortrait(app->orientation(), c.x, c.y);
-  serial_log::print("ui: dev move x=%d y=%d portrait=%d,%d ms=%lu\n", c.x, c.y, p.x, p.y,
-                    static_cast<unsigned long>(c.ms));
+  if (app->touchOnKeyboard(p.x, p.y)) devContact.onKeyboard = true;
+  if (devContact.onKeyboard) {
+    serial_log::print("ui: dev move kb=1 ms=%lu\n", static_cast<unsigned long>(c.ms));
+  } else {
+    serial_log::print("ui: dev move x=%d y=%d portrait=%d,%d ms=%lu\n", c.x, c.y, p.x, p.y,
+                      static_cast<unsigned long>(c.ms));
+  }
   devContact.x = static_cast<int16_t>(at.x);
   devContact.y = static_cast<int16_t>(at.y);
   devContact.endX = static_cast<int16_t>(p.x);
@@ -2707,7 +2732,12 @@ void devTouch(const dev::Command& c, uint32_t now) {
   const ui::Point p = ui::screenToPortrait(o, c.x, c.y);
   // A flick lifts where it ends, moving there at an even speed.
   const ui::Point e = flick ? ui::screenToPortrait(o, c.x2, c.y2) : p;
-  if (flick) {
+  // On the keyboard (where it comes down, or a flick's end), the
+  // command's places are left out, as a touch's are: they are keys.
+  const bool onKeyboard = app->touchOnKeyboard(p.x, p.y) || (flick && app->touchOnKeyboard(e.x, e.y));
+  if (onKeyboard) {
+    serial_log::print("ui: dev %s kb=1 ms=%lu\n", dev::kindName(c.kind), static_cast<unsigned long>(c.ms));
+  } else if (flick) {
     serial_log::print("ui: dev flick x=%d y=%d to=%d,%d portrait=%d,%d to=%d,%d ms=%lu\n", c.x, c.y, c.x2, c.y2, p.x,
                       p.y, e.x, e.y, static_cast<unsigned long>(c.ms));
   } else {
@@ -2715,7 +2745,7 @@ void devTouch(const dev::Command& c, uint32_t now) {
                       static_cast<unsigned long>(c.ms));
   }
   devContact = {true, c.kind == dev::Kind::Down, static_cast<int16_t>(p.x), static_cast<int16_t>(p.y), now, c.ms,
-                static_cast<int16_t>(e.x), static_cast<int16_t>(e.y), now, flick ? c.ms : 0};
+                static_cast<int16_t>(e.x), static_cast<int16_t>(e.y), now, flick ? c.ms : 0, onKeyboard};
   enqueue({Input::Tap, static_cast<int16_t>(p.x), static_cast<int16_t>(p.y), 0});
 }
 
@@ -3461,24 +3491,34 @@ void loop() {
     const InputManager::TouchPoint p = input.getTouchPoint();
     const probe::Point at = probe::panelToPortrait({p.x, p.y});
     contactTaken = armed || kAsyncRefresh;
+    contactOnKeyboard = app->touchOnKeyboard(at.x, at.y);
+    const TouchPlace place(contactOnKeyboard, at.x, at.y);
     if (contactTaken) {
-      serial_log::print("ui: tap seq=%lu x=%d y=%d t=%lu%s\n", static_cast<unsigned long>(pressSeq), at.x, at.y,
+      serial_log::print("ui: tap seq=%lu %s t=%lu%s\n", static_cast<unsigned long>(pressSeq), place.text,
                         static_cast<unsigned long>(now), refreshing() ? " during_refresh=1" : "");
       enqueue({Input::Tap, static_cast<int16_t>(at.x), static_cast<int16_t>(at.y), 0});
     } else {
-      serial_log::print("ui: ignored seq=%lu reason=not_released_since_refresh x=%d y=%d t=%lu\n",
-                        static_cast<unsigned long>(pressSeq), at.x, at.y, static_cast<unsigned long>(now));
+      serial_log::print("ui: ignored seq=%lu reason=not_released_since_refresh %s t=%lu\n",
+                        static_cast<unsigned long>(pressSeq), place.text, static_cast<unsigned long>(now));
     }
   }
   if (input.wasTouchReleased()) {
     const InputManager::TouchPoint last = input.getTouchPoint();
     const probe::Point at = probe::panelToPortrait({last.x, last.y});
-    serial_log::print("ui: up seq=%lu held_ms=%lu last=%d,%d\n", static_cast<unsigned long>(pressSeq),
-                      input.lastTouchHeldMs(), at.x, at.y);
+    // Neither place of a contact that came down on the keyboard, nor of
+    // one that lifted there.
+    if (contactOnKeyboard || app->touchOnKeyboard(at.x, at.y)) {
+      serial_log::print("ui: up seq=%lu held_ms=%lu kb=1\n", static_cast<unsigned long>(pressSeq),
+                        input.lastTouchHeldMs());
+    } else {
+      serial_log::print("ui: up seq=%lu held_ms=%lu last=%d,%d\n", static_cast<unsigned long>(pressSeq),
+                        input.lastTouchHeldMs(), at.x, at.y);
+    }
     if (contactTaken)
       enqueue({Input::Up, static_cast<int16_t>(at.x), static_cast<int16_t>(at.y),
                static_cast<uint32_t>(input.lastTouchHeldMs())});
     contactTaken = false;
+    contactOnKeyboard = false;
   }
   if (!input.isTouchPressed()) armed = true;
   // A drag near the right edge follows the finger; one whose lift was

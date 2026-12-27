@@ -1368,6 +1368,18 @@ void test_memo_typing() {
   // The letters never go in the log.
   CHECK(logged("wx: kb key=*") && logged("wx: kb key=del") && logged("wx: kb key=return"));
   for (const std::string& l : logLines) CHECK(l.find("ideas") == std::string::npos);
+  // Nor where the keys were tapped, which would spell them: the tap on the
+  // text has its places, each tap on a key none.
+  CHECK(logged("wx: contact from=") && logged("wx: contact kb=1 held_ms="));
+  int keyContacts = 0;
+  for (const std::string& l : logLines) {
+    if (l.rfind("wx: contact ", 0) != 0) continue;
+    if (l.find("kb=1") != std::string::npos) {
+      ++keyContacts;
+      CHECK(l.find("from=") == std::string::npos && l.find("to=") == std::string::npos);
+    }
+  }
+  CHECK(keyContacts == 5);
   // The bar's title follows the first line: "Books" now.
   r.shell.saveMemo("test");
   CHECK(memoTitle(storedBody(r, openMemoId(r))) == "Books");

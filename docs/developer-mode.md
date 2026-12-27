@@ -66,6 +66,11 @@ screenshot, so a point read off a screenshot is the point to tap, held any
 way. The answer gives the touch controller's portrait point too (`ui: tap`
 lines, the simulator's `TAP`, the host tests' `tapPoint()` use it); upright
 the two are the same. A point off the screen is refused (`reason=off_screen`).
+A touch on the open keyboard answers without its places, as a finger's
+`ui: tap` line does there ([serial-log.md](serial-log.md#what-is-not-in-it)):
+`ui: dev tap kb=1 ms=80`, and so for `hold`, `down` and a `flick` that
+starts or ends on it; a `dev move` onto it, and every line after for the
+same touch, `ui: dev move kb=1 ms=MS` and `ui: dev up kb=1 held_ms=N`.
 
 **The same path as a finger.** A tap or hold goes into the queue the touch
 controller's contacts go into in `loop()` (`src/main.cpp`), as a contact

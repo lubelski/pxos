@@ -177,6 +177,10 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   checks many simulator screenshots against the host renders byte for
   byte, and log lines by count. A changed screen or log line usually needs
   both a host test and a scenario or count in `sim_test.sh` updated.
+  The host tests do not build `src/main.cpp` (the touch, `dev` and
+  refresh lines are its), but the simulator runs it unchanged: put what
+  such a line decides in an `App` method a host test can call (as
+  `App::touchOnKeyboard()`), and check the line with a `count`.
   Do not run `build.sh` while it runs: `package.sh` empties `dist/`,
   `dist/sim/` with it, and the run fails part way.
 - With `--flash-dir DIR --keep-nvs` the simulator keeps NVS in `DIR.nvs`,

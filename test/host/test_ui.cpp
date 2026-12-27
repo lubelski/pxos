@@ -6283,6 +6283,94 @@ void test_wifi_panel() {
   CHECK(!w.on);
 }
 
+// Where a touch on the on-screen keyboard landed is a key, so main.cpp
+// logs such a touch without its place (`ui: tap seq=N kb=1`, its release
+// `ui: up seq=N held_ms=M kb=1`), as the App logs a key's character as `*`.
+// App::touchOnKeyboard() says which touches: the keyboard open, and the
+// point in its place, whatever field it types into. Every other touch keeps
+// its place in the log.
+void test_touch_on_keyboard() {
+  const int rule = kKbShift + keyboard::kRuleY;  // upright, on the screen
+  {
+    // Upright: closed, nowhere; open, from its rule down across the whole
+    // width, every key's middle, and nothing above the rule.
+    Rig r;
+    CHECK(!r.app.touchOnKeyboard(240, rule + 100) && !r.app.touchOnKeyboard(0, kScreenH - 1));
+    CHECK(r.keyboardTap() == Refresh::Fast && r.where().find(" kb=letters") != std::string::npos);
+    CHECK(r.app.touchOnKeyboard(240, rule) && !r.app.touchOnKeyboard(240, rule - 1));
+    CHECK(r.app.touchOnKeyboard(0, kScreenH - 1) && r.app.touchOnKeyboard(kScreenW - 1, rule));
+    CHECK(!r.app.touchOnKeyboard(240, 100) && !r.app.touchOnKeyboard(kScreenW - 1, rule - 1));
+    for (keyboard::Layout l : {keyboard::Layout::Letters, keyboard::Layout::Numbers, keyboard::Layout::Symbols}) {
+      int off = 0;
+      for (int i = 0; i < keyboard::keyCount(l); ++i) {
+        const Rect b = keyboard::keyAt(l, i).box;
+        off += !r.app.touchOnKeyboard(b.x + b.w / 2, b.y + b.h / 2 + kKbShift);
+      }
+      CHECK(off == 0);
+    }
+  }
+  {
+    // A Wi-Fi password: the network's row that opens the dialog has its
+    // place; each key typed, the dialog's keyboard's, has none.
+    Rig r;
+    FakeWifi w;
+    r.app.setWifi(&w);
+    r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
+    r.after();
+    r.panel("Wi-Fi");
+    tapCtl(r, 0);
+    w.finishScan();
+    r.app.wifiChanged();
+    const Point row = prefsCtl(4);
+    CHECK(!r.app.touchOnKeyboard(row.x, row.y));
+    CHECK(tapCtl(r, 4) == Refresh::Fast && r.where().find(" overlay=wifi_text") != std::string::npos);
+    logLines.clear();
+    for (char c : std::string("secret")) {
+      const KeyAt k = keyOf(c);
+      CHECK(r.app.touchOnKeyboard(k.x, k.y + kKbShift));
+      r.tap(k.x, k.y + kKbShift);
+    }
+    // Those taps are the keys: six of them, each typed.
+    int typedKeys = 0;
+    for (const std::string& l : logLines) typedKeys += l == "ui: kb key=*";
+    CHECK(typedKeys == 6);
+    // The dialog's buttons, above the keyboard, keep their places.
+    CHECK(!r.app.touchOnKeyboard(240, rule - 40));
+  }
+  {
+    // A tap on the black border beside or below the keyboard reaches its
+    // edge key (App::tapAny()), so it is the keyboard's too.
+    Settings s = testDefaults();
+    s.border = Border::all(12);
+    Rig r(s);
+    r.keyboardTap();
+    CHECK(r.app.touchOnKeyboard(2, kScreenH - 2) && r.app.touchOnKeyboard(kScreenW - 2, kScreenH - 60));
+    CHECK(!r.app.touchOnKeyboard(2, 100));
+  }
+  // Turned, the strip: its keys out to the screen's edge, right edge up at
+  // x 552 to 800 as held, right edge down at x 0 to 248; the text beside it
+  // is not the keyboard.
+  for (Orientation o : {Orientation::RightEdgeUp, Orientation::RightEdgeDown}) {
+    Rig r(heldAs(o));
+    CHECK(r.keyboardTap() == Refresh::Fast);
+    const bool up = o == Orientation::RightEdgeUp;
+    auto onKeys = [&](int x, int y) {
+      const Point p = screenToPortrait(o, x, y);
+      return r.app.touchOnKeyboard(p.x, p.y);
+    };
+    const int keysX = up ? 552 : 0;
+    CHECK(onKeys(keysX + 31, 24) && onKeys(keysX + 217, 456));
+    CHECK(onKeys(up ? 799 : 0, 240));
+    CHECK(!onKeys(up ? 300 : 500, 240) && !onKeys(up ? keysX - 5 : 253, 240));
+  }
+  {
+    // Turned and closed: nowhere.
+    Rig r(heldAs(Orientation::RightEdgeUp));
+    const Point p = screenToPortrait(Orientation::RightEdgeUp, 700, 240);
+    CHECK(!r.app.touchOnKeyboard(p.x, p.y));
+  }
+}
+
 void test_light() {
   {
     // The Light panel, from the Panel picker: the sixth and last.
@@ -8030,6 +8118,7 @@ int main(int argc, char** argv) {
   test_low_battery();
   test_light();
   test_wifi_panel();
+  test_touch_on_keyboard();
   test_launcher_bar();
   test_prefs_survey();
   test_sync_app();

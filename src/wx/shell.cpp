@@ -578,8 +578,15 @@ bool Shell::release(int x, int y, uint32_t heldMs, uint32_t nowMs) {
     case ui::NavMove::None:
       break;
   }
-  log("wx: contact from=%d,%d to=%d,%d held_ms=%lu move=%s reason=%s", downX_, downY_, x, y,
-      static_cast<unsigned long>(heldMs), ui::navMoveName(r.move), r.reason);
+  // On the keyboard, where it came down or lifted, a place is a key, so
+  // it is left out, as the letter a key types is (`wx: kb key=*`).
+  if (keyboardUp_ && (downY_ >= keyboard_.top() || y >= keyboard_.top())) {
+    log("wx: contact kb=1 held_ms=%lu move=%s reason=%s", static_cast<unsigned long>(heldMs),
+        ui::navMoveName(r.move), r.reason);
+  } else {
+    log("wx: contact from=%d,%d to=%d,%d held_ms=%lu move=%s reason=%s", downX_, downY_, x, y,
+        static_cast<unsigned long>(heldMs), ui::navMoveName(r.move), r.reason);
+  }
   if (g == Gesture::None) return false;
   const bool changed = onGesture(g, nowMs);
   // An alert that waited for a menu to close opens once it has.

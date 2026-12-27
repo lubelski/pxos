@@ -99,11 +99,26 @@ ui: memo saved id=0000000a index=10 bytes=15 ok=1
 ui: category show app=memos category=2
 ui: reader open book=1e75ef4a spine=3/3 place=0 why=reopen
 ui: kb key=*
+ui: tap seq=41 kb=1 t=183220
+ui: up seq=41 held_ms=70 kb=1
 ```
 
 Until 2026-12-10 memos', tasks' and events' first words, every key typed but a
 password's, and those names were. The host tests fail if one is logged
 (`kOwnersWords` in `test_ui.cpp`).
+
+A touch on the on-screen keyboard is logged without its place: on the
+keyboard a place is a key, so the places of the taps that typed a Wi-Fi
+password would spell it. Its sequence number and time stay, so a touch
+problem can still be followed, with `kb=1` for `x=X y=Y` (the release's
+`last=X,Y` too, and developer mode's `dev tap` and the rest, see
+[developer-mode.md](developer-mode.md)). That is any touch while the
+keyboard is open that comes down in its place, or lifts there: upright from
+its rule down across the whole width, turned the strip's keys out to the
+screen's edge, for every field typed into, not only a password
+(`App::touchOnKeyboard()`, `test_touch_on_keyboard` in `test_ui.cpp`).
+Every other touch keeps its place. Until 2026-12-26 every tap's place was
+logged.
 
 Some lines still say something of the owner's, for a reason:
 
@@ -114,8 +129,8 @@ Some lines still say something of the owner's, for a reason:
   simulator case reads its display.
 - **When, and not what:** the days Datebook shows, an event's hours, a task's
   due date.
-- **Where a tap was,** which on the keyboard is which key. It is the only
-  record of what the touch controller saw.
+- **Where a tap was,** but on the keyboard (above). It is the only record
+  of what the touch controller saw.
 - **A card app's own words,** from its files: its name, and what is wrong
   with it. A script's error is Lua's message, and could quote what it was
   given.

@@ -245,6 +245,7 @@ Refresh App::syncStep(const std::string& doing, const std::string& did) {
 
 bool App::syncTapDuringSession(int x, int y) {
   // As tap() takes it: the panel's portrait coordinates.
+  const bool onKeyboard = touchOnKeyboard(x, y);
   const Point p = portraitToScreen(orientation(), x, y);
   x = p.x;
   y = p.y;
@@ -254,7 +255,11 @@ bool App::syncTapDuringSession(int x, int y) {
     log("ui: sync app stop");
     return true;
   }
-  log("ui: tap ignored reason=syncing x=%d y=%d", x, y);
+  if (onKeyboard) {
+    log("ui: tap ignored reason=syncing kb=1");
+  } else {
+    log("ui: tap ignored reason=syncing x=%d y=%d", x, y);
+  }
   return false;
 }
 
