@@ -176,6 +176,12 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   the core dump, mbedTLS's options). Arduino's own sources, such as the
   loop task that feeds the watchdog, are in
   `.pio-core/packages/framework-arduinoespressif32/cores/esp32/`.
+  ESP-IDF's own sources (its mbedTLS port, its drivers) are not in the
+  package, only its libraries: `framework-arduinoespressif32-libs/versions.txt`
+  names the ESP-IDF tag they were built from (v5.5.5 today), so read the
+  sources at that tag in espressif/esp-idf (a sparse, shallow clone of
+  `components/<name>` is enough). `xtensa-esp32s3-elf-nm -A` on
+  `esp32s3/lib/lib*.a` says what a prebuilt library exports.
 - In a `sim/scenarios/*.txt` file a `;` splits steps even in a `#`
   comment, so a comment holding one fails with `sim: bad step`.
   A key press is `KEY:RIGHT` (or `LEFT`, `UP`, `DOWN`), not `RIGHT`

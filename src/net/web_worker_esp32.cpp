@@ -3,7 +3,8 @@
 // stack is internal RAM only while a fetch runs. Around the fetch the heap
 // keeps its lowest free internal RAM for the fetch alone, logged at the end
 // with the task's deepest stack, so the device's run says how much a TLS
-// fetch takes.
+// fetch takes; and mbedTLS's own most, in PSRAM and in internal RAM
+// (tls_memory.h).
 
 #include <Arduino.h>
 
@@ -13,6 +14,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "../log/serial_log.h"
+#include "tls_memory.h"
 #include "web_worker.h"
 
 namespace {
@@ -37,14 +39,18 @@ static void webFetchTask(void* arg) {
   auto* web = static_cast<net::WebService*>(arg);
   const uint32_t startFree = ESP.getFreeHeap();
   heap_caps_monitor_local_minimum_free_size_start();
+  net::markTlsMemory();
   web->work();
   const uint32_t low = ESP.getMinFreeHeap();
   heap_caps_monitor_local_minimum_free_size_stop();
-  serial_log::print("ui: web heap start_free=%lu low_free=%lu most_used=%lu stack_bytes=%lu stack_min_free=%lu\n",
-                    static_cast<unsigned long>(startFree), static_cast<unsigned long>(low),
-                    static_cast<unsigned long>(startFree > low ? startFree - low : 0),
-                    static_cast<unsigned long>(kStackBytes),
-                    static_cast<unsigned long>(uxTaskGetStackHighWaterMark(nullptr)));
+  const net::TlsMemoryPeaks tls = net::tlsMemoryPeaks();
+  serial_log::print(
+      "ui: web heap start_free=%lu low_free=%lu most_used=%lu stack_bytes=%lu stack_min_free=%lu tls_psram_most=%lu "
+      "tls_internal_most=%lu tls_psram_misses=%u\n",
+      static_cast<unsigned long>(startFree), static_cast<unsigned long>(low),
+      static_cast<unsigned long>(startFree > low ? startFree - low : 0), static_cast<unsigned long>(kStackBytes),
+      static_cast<unsigned long>(uxTaskGetStackHighWaterMark(nullptr)), static_cast<unsigned long>(tls.psram),
+      static_cast<unsigned long>(tls.internal), tls.misses);
   running = false;
   vTaskDelete(nullptr);
 }
