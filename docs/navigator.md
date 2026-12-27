@@ -15,7 +15,7 @@ centre press to select. The owner asked to try one on PxOS's device bar
 (2026-12-06): "this should probably be a setting that branches it into two
 modes rather than trying to shoehorn it into the original mode." This is
 that second mode, **5-way Nav** (called Navigator in the code and until
-the Buttons panel was regrouped), and the focus cursor it moves. It was designed
+the Side Buttons page was regrouped), and the focus cursor it moves. It was designed
 in three rounds on the Figma page "5-way navigator" of the
 [PxOS design file](https://www.figma.com/design/52wsaxxVcZibSB6XjRVV3g);
 the owner's comments there decided what is below unless it says otherwise.
@@ -26,7 +26,7 @@ Books and the other apps come later (below).
 
 ## The setting
 
-Preferences > Buttons > **Bar**, the panel's first row, push buttons
+Preferences > Screen > Floating Bar > **Bar**, the panel's first row, push buttons
 ([launcher.md](launcher.md#the-buttons-panel)):
 
 - **Button Bar** (the default): the bar as it has always been, 80 px tall

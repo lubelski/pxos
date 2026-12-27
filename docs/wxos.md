@@ -871,7 +871,7 @@ The sleep screen is a picture that fills the whole 480 x 800 panel in
 black and white, with no text over it and no black border drawn over it,
 drawn with a full refresh. They are shared with PxOS
 (`src/picture/sleep_pictures.h`), whose sleep screen shows them when
-Preferences > Display > Sleep screen is Pictures, or Book cover with no
+Preferences > Screen > Sleep screen is Pictures, or Book cover with no
 cover to show ([power.md](power.md#the-sleep-screen)).
 
 - **The set.** Six are built in (`src/picture/sleep_pictures.cpp`), listed in
@@ -943,7 +943,7 @@ settings record, so the light is the same in both shells, as the border is.
 
 - **The device's menu** has Light, its value Off or On. It opens a layer
   of three rows, built from the menu's own rows and layers, in the order
-  of PxOS's Light panel:
+  of PxOS's Frontlight rows (Preferences > Screen):
   - **Light**, Off or On: a toggle, changed in place, as Dark mode is. The
     light changes at once and the menu stays open, so the person sees it.
   - **Brightness**, its value the step (1 to 5), leading to a layer of the

@@ -238,6 +238,22 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `App::overlayButtonAt()`, `overlayRowAt()` and `popupItemRect()` through
   `tapPoint()`/`screenPoint()` gives them, frame by frame (take it out
   before committing).
+- Preferences' panels, their sections and every setting the search finds
+  are tables in `src/ui/app_preferences.cpp` (`FormLine` per panel,
+  `kPrefsSearch` for the search's names and other words); the first
+  screen's rows and groups are `kPrefsEntries` and `kPrefsSections` in
+  `app.cpp`. Host tests open a panel or page by name
+  (`Rig::panel("Screen")`, `"Side Buttons"`), tap the open panel's
+  control `i` as drawn with `tapCtl(r, i)` (`App::prefsControlAt()`), and
+  page with `KEY:RIGHT` until a control is in the window. Scenarios tap by
+  place: to get the places, a temporary test that opens each panel and
+  prints `App::screenPoint()` of each `prefsControlAt()` rect and popup
+  item (already the rect's centre: do not add half its height) gives them
+  for every page; take it out before committing. The panel numbers in the
+  sleep record and the app's state are `App::storedPrefsPanel()` (the
+  panel plus 9), so a host test's `record.prefsPanel = 9 + n`. The App's
+  action bar starts at y 738 upright (`App::actionBarTop()`); the host
+  tests' `actionBarTop()` helper gives 726, the tighter bound.
 - `./scripts/sim_test.sh` (about four minutes) runs the host tests into
   `dist/sim/host/` first, then the scripted cases in `sim/scenarios/`, and
   checks many simulator screenshots against the host renders byte for
@@ -335,7 +351,7 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   number.
 - A time of day on screen goes through `clock.h`'s `formatTime()`,
   `formatShortTime()` or `formatHour()` with `App::timeFormat()`
-  (Preferences > General's 12-hr or 24-hr, [docs/clock.md](docs/clock.md#12-or-24-hours));
+  (Preferences > Date and Time's 12-hr or 24-hr, [docs/clock.md](docs/clock.md#12-or-24-hours));
   a log line passes its own form (`TimeFormat::TwelveHour`, or Datebook's
   `TwentyFourHour`) so the logs and the scenarios that wait on them do not
   follow the setting. Datebook's are `clockText()` and `clockSpanText()`
@@ -511,7 +527,7 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   (`popupItemFonts()`). The launcher's Display Options is the
   `kLauncherPrefs` spec, opened by name from its Options menu.
 - Screens lay out in the app area (`App::area()`, `App::areaRect()`), which
-  the black border (Preferences > Display, [docs/display.md](docs/display.md))
+  the black border (Preferences > Screen > Black Border, [docs/display.md](docs/display.md))
   makes smaller on each side away from the bar, by that edge's width (0,
   4, 8 or 12 px, `Settings::border`); the edges are the device's, so turned
   `chrome::heldBorder()` says which width is on which side. Lay out for
@@ -567,10 +583,10 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   comment ends the comment, so avoid it there. `dev press bottom-long` holds
   it over serial. `PXOS_TEST_WHERE=1` makes `Rig::at()` print what it
   wanted and what it got, and `MemoRig::show()` the boxes that differ.
-- Preferences > Buttons is `src/ui/app_buttons.cpp`: `App::buttonsLayout()`
+- Preferences > Keyboard and Buttons > Side Buttons is `src/ui/app_buttons.cpp`: `App::buttonsLayout()`
   places every part, and draw, tap and the tests all read it. A test taps
   a part with `tapControl(r, Control::RightButton)` (or `FloatSlot3` on
-  the Floating Bar panel), `tapFloatSlots(r, 6)` and an action in the open
+  the Floating Bar page), `tapFloatSlots(r, 6)` and an action in the open
   list with `tapAction(r, ButtonAction::Home)` (the list holds the
   actions the control offers, in order), from `App::buttonsControlAt()`,
   `floatSlotsButtonAt()` and `popupItemRect()`. A sim scenario needs
@@ -627,7 +643,7 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   result line again. To build the Drive image alone: `PLATFORMIO_CORE_DIR=...
   .venv/bin/pio run -e x4pro-drive` (as `build.sh` sets it in a worktree).
 - Developer mode ([docs/developer-mode.md](docs/developer-mode.md)):
-  Preferences > General > Dev Mode (settings format 11) lets
+  Preferences > Developer > Dev Mode (settings format 11) lets
   `dev ...` serial commands tap, press, open apps, settle and send a
   screenshot. They are parsed in `src/dev/dev_command.*` (`test_dev`) and
   carried out in `devCommand()` in `src/main.cpp`, through the same input
@@ -1019,8 +1035,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `sync-tests/formats/noise-session.txt` is written by the Rust test
   `the_shared_noise_session`: after a deliberate change, `PXOS_WRITE_FORMATS=1
   cargo test -p pxos-desktop-sync --test pairing_and_sealed_sessions`.
-  The Sync app scenarios tap Preferences' index by place (General at
-  `TAP:305,118`, Wi-Fi at `TAP:55,213` upright); `run_sync_app.py` checks that the code never reaches the log.
+  The Sync app scenarios tap Preferences' first screen by place (Screen at
+  `TAP:200,275`, Wi-Fi at `TAP:200,187` upright); `run_sync_app.py` checks that the code never reaches the log.
 - The desktop's folder is shared by two processes through
   `SharedStore` (`desktop/pxos-desktop-sync/src/shared_store.rs`): change
   it with `update`, never by saving a `DesktopStore` read earlier, or an
@@ -1218,7 +1234,7 @@ read, never written), with a low-battery alert at 10% and a sleep at 3%
 ([docs/power.md](docs/power.md)). The frontlight has a Preferences >
 Light panel, a Light action for any control, and a 2 s hold of the power
 button that turns it on or off ([docs/light.md](docs/light.md)).
-Preferences > Display can draw a black border along each of the screen's
+Preferences > Screen > Black Border can draw a black border along each of the screen's
 edges, Off, 4, 8 or 12 px each, the interface laid out inside it ([docs/display.md](docs/display.md)). They
 run in the simulator and the host tests and build as firmware; they have
 not run on the device.

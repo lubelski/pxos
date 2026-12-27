@@ -25,7 +25,7 @@ for this panel. No Palm logos, names, trademarks or bitmap fonts are used.
 | Render mode | `src/ui/config.h` | The one place Mono or Gray4 is chosen. |
 | Fonts | `src/ui/font.h`, `fonts.h`, `font_data.h`, `font_data_*.cpp` | The pixel fonts, 1 bit a pixel: the collection (Classic, Thin, Compact and Block) and the display digits, compiled from `fonts/` by `scripts/generate_fonts.sh`; `fonts.h` holds the default font's styles in use and each app's Font choices ([fonts.md](fonts.md)). |
 | Shared parts | `src/ui/chrome.h` | Title row, floating bar, scroll bar, command buttons, pickers, menus, popup lists, dialogs. |
-| Preferences' index | `src/ui/prefs_index.h` | The table of sections and panels, and the index laid out from it. |
+| Preferences' first screen | `src/ui/prefs_index.h` | The table of sections and panels, and the index laid out from it. |
 | Icons | `src/ui/icons.h` | The apps' icons, their numbers and names, and the actions' icons, from the design's geometry. |
 | The shell | `src/ui/app.h` | Screens, overlays, what each tap and key does, and which refresh it needs. |
 | Settings | `src/ui/settings.h`, `clock.h` | What Preferences stores, its byte format, the controls and their actions, the label style, and the clock. |
@@ -61,7 +61,7 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   (`kIconSize` in `src/ui/icons.h`), or a card with the app's first letter.
 - **No device bar** since 2026-12-25: the app area is the whole screen.
   A hold of the home button opens the **floating bar**, 4, 5 or 6 actions
-  over the foot of the screen, set in Preferences > Floating Bar. See [The
+  over the foot of the screen, set in Preferences > Screen > Floating Bar. See [The
   home button and the floating bar](#the-home-button-and-the-floating-bar).
 - **Home** is a tap of the home button, the capacitive pad below the
   screen, and not reassignable. It can also sit in a floating bar slot or
@@ -152,52 +152,61 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   firmware build. The boot line (`ui: boot ... build="b58 0dde9f2"`) and
   `dist/MANIFEST.txt` carry it too. The simulator and the host tests show
   `sim`, so their screenshots do not change from commit to commit.
-- **Preferences** opens on its index: the panels under section headings,
-  names only, two to a line upright and three turned, as the Palm TX
-  listed its preferences. See [Preferences' index](#preferences-index).
-  A name opens its panel; the panel's Done goes back to the index. A
-  panel's name at the right of its title row is a picker of every panel,
-  which goes straight to the one chosen
-  ([layout.md](layout.md#the-picker-of-panels)).
-- **Preferences > General.** Set Time and Set Date open dialogs with a
-  selected field, up and down spinners, and (for time on the 12-hour
-  clock) am and pm. Beside Set Time, 12-hr or 24-hr chooses the clock
-  every time on screen follows ([clock.md](clock.md#12-or-24-hours)).
-  Auto-sleep is a popup list: 1, 2, 5 and 10 minutes, and Never
-  ([power.md](power.md)). Orientation is another: Upright (the default),
-  Right edge up and Right edge down; choosing one turns the screen at once
-  ([orientation.md](orientation.md)). Developer mode, last, Off or On, lets
-  serial commands drive the interface ([developer-mode.md](developer-mode.md)).
-- **Preferences > Buttons** and **Preferences > Floating Bar.** See [The
-  Buttons panel](#the-buttons-panel), [The Floating Bar
-  panel](#the-floating-bar-panel) and [The home button and the floating
-  bar](#the-home-button-and-the-floating-bar).
-- **Preferences > Text.** The default font, the font of the collection
-  the interface draws in and every app whose own Font is System
-  (Classic, Thin, Compact or Block, [fonts.md](fonts.md#the-collection-and-the-default-font)).
-  Default restores Classic. Until 2026-12-01 it also held the launcher
-  labels' spacing, now in the launcher's [Display Options](#display-options).
-- **Preferences > Storage.** Two pages. The card's: the microSD card as
-  the boot check found it, Test card, which writes, reads back and
-  deletes one file in the card's `/pxos/` folder, and Eject or
-  Use card. The store's: each app's records, the card copy, the memo
-  partition's use, the newest snapshot, Import… and Restore…, and
-  Restart…, which restarts the device after an alert. See
-  [sd-card.md](sd-card.md) and [storage.md](storage.md).
-- **Preferences > Light.** The frontlight: Light, No or Yes; Brightness,
-  1 to 5; Warmth, Coolest to Warmest. A choice takes effect at once, and a
-  brightness or warmth turns the light on. Under Device on the index; its
-  number in the sleep record is 5. See
-  [light.md](light.md).
-- **Preferences > Keyboard.** Two rows for the keyboard
-  ([memos.md](memos.md)): Layout, QWERTY (the default) or Alphabetical, and
-  Show lowercase letters, Yes or No (No by default: the keys show
-  capitals). Under
-  Personal on the index. Each panel keeps its own number in the sleep
-  record (Storage 3, Keyboard 4, Wi-Fi 6), whatever order the index lists them in.
-- **Preferences > Wi-Fi.** The switch, the network, the networks in range,
-  and the password typed on the keyboard; the radio's work runs on a
-  worker. Under Device on the index. See [wifi.md](wifi.md).
+- **Preferences** opens on its first screen: a search field, then one
+  row per panel under three group headings, each row the panel's name and
+  its most telling value. See [Preferences' first
+  screen](#preferences-first-screen). A row opens its panel; the panel's
+  Done goes back. A panel's name at the right of its title row is a picker
+  of every panel, which goes straight to the one chosen
+  ([layout.md](layout.md#the-picker-of-panels)). Eight panels, in three
+  groups:
+  - **Connection: Wi-Fi.** The switch, the network, the networks in range,
+    and the password typed on the keyboard; the radio's work runs on a
+    worker. See [wifi.md](wifi.md).
+  - **Display and input: Screen.** Under Appearance: Appearance, Light or
+    Dark ([display.md](display.md)); Orientation, Upright (the default),
+    Right edge up or Right edge down, which turns the screen at once
+    ([orientation.md](orientation.md)); and Sleep screen
+    ([power.md](power.md#the-sleep-screen)). Under Frontlight: Light, No or
+    Yes; Brightness, 1 to 5; Warmth, Coolest to Warmest. A choice takes
+    effect at once, and a brightness or warmth turns the light on
+    ([light.md](light.md)). Under Layout: Black border, a row that opens
+    the Black Border page (its four edges, [display.md](display.md)), and
+    Floating bar, a row that opens the [Floating Bar
+    page](#the-floating-bar-page).
+  - **Display and input: Text.** The default font, the font of the
+    collection the interface draws in and every app whose own Font is
+    System (Classic, Thin, Compact or Block,
+    [fonts.md](fonts.md#the-collection-and-the-default-font)). Default
+    restores Classic. Until 2026-12-01 it also held the launcher labels'
+    spacing, now in the launcher's [Display Options](#display-options).
+  - **Display and input: Keyboard and Buttons.** Under Keyboard
+    ([memos.md](memos.md)): Layout, QWERTY (the default) or Alphabetical,
+    and Show lowercase letters, Yes or No (No by default: the keys show
+    capitals). Under Buttons: Side buttons, a row that opens the [Side
+    Buttons page](#the-side-buttons-page).
+  - **System: Date and Time.** Set Time and Set Date open dialogs with a
+    selected field, up and down spinners, and (for time on the 12-hour
+    clock) am and pm. Beside Set Time, 12-hr or 24-hr chooses the clock
+    every time on screen follows ([clock.md](clock.md#12-or-24-hours)).
+  - **System: Power.** Auto-sleep, a popup list: 1, 2, 5 and 10 minutes,
+    and Never ([power.md](power.md)); and the battery's level, read only.
+  - **System: Storage.** Two pages. The card's: the microSD card as the
+    boot check found it, Test card, which writes, reads back and deletes
+    one file in the card's `/pxos/` folder, and Eject or Use card. The
+    store's: each app's records, the card copy, the memo partition's use,
+    the newest snapshot, Import… and Restore…, and Restart…, which
+    restarts the device after an alert. See [sd-card.md](sd-card.md) and
+    [storage.md](storage.md).
+  - **System: Developer.** Developer mode, Off or On, lets serial commands
+    drive the interface ([developer-mode.md](developer-mode.md)).
+
+  Until 2026-12-27 there were nine panels in two sections (Device:
+  Display, General, Light, Storage, Wi-Fi; Personal: Buttons, Floating
+  Bar, Keyboard, Text). General's settings went where they belong (Set
+  Time, Set Date and the clock to Date and Time, Auto-sleep and Battery to
+  Power, Orientation to Screen, Developer mode to Developer); Display and
+  Light became Screen; Buttons and Keyboard merged.
 - **Settings persist** in NVS on the device (namespace `organizer`, one
   39-byte record with a CRC, format 7). Older records still load (see
   [Saved settings from v0.1](#saved-settings-from-v01)). In the simulator
@@ -301,72 +310,103 @@ area's foot or the keyboard's rule.
   wifi look=joined bands=3` (or `not_joined`, `off`), and not while a
   menu, a popup or a dialog is over it.
 
-## Preferences' index
+## Preferences' first screen
 
-The design is the Figma page "Prefs index", rows R2-1 (upright) and R2-2
-(turned), which the owner approved on 2026-11-30 ("just tiny tweaks. I
-say go for it."), with one tweak for a panel opened from it: "keep
-`Preferences` in the upper left. put the sub page name on the right of
-the bar." Before, Preferences opened on General, with a Panel pop-up at
-the right of the title row.
+The owner approved this from a mockup round on 2026-12-27, with one
+comment on the list of panels: "yes but this needs grouping and/or nav
+into the larger pages with sets of options." Until then Preferences
+opened on an index of nine panel names in two columns (the Figma page
+"Prefs index", 2026-11-30), and before that on General.
 
-- **The index** is the screen Preferences opens on, from the launcher's
-  icon or its Options > Preferences. A heading per section, ruled to the
-  right edge, and under it the section's panels by name, alphabetical,
-  filling each line left to right: two to a line upright, three turned.
-  No icons and no descriptions ("I don't think we need icons at this
-  level"). Today's sections are Device (Display, General, Light, Storage,
-  Wi-Fi) and Personal (Buttons, Keyboard, Text); a section with no panels
-  is not shown. Display ([display.md](display.md)) joined Device on
-  2026-12-04, beside Light, the screen's other panel.
-- **Layout** (`src/ui/prefs_index.h`). Headings in Bold, names in Standard
-  ([fonts.md](fonts.md); until 2026-12-01 Inter Bold 20 and Medium 24). A heading's line is 32 px and a line of names 48 px,
-  the first from y 59: upright the Device heading's text is at y 64 and
-  its rule at 75, names at x 24 and 256 from y 101. Each name's tap
-  target is its whole cell, the column's width and the line's 48 px, the
-  first column from the area's left edge and the last to its right edge
-  (or to the scroll bar): upright 248 x 48 and 232 x 48. Turned the
-  columns are at x 24, 256 and 488; beside the keyboard strip they close
-  up to 152 px from x 12, so no name changes line.
-- **Bigger and bolder after the device.** The design drew Regular 24 on
-  40 px lines. The owner tried that on the device: "prefs index is
-  lovely. just make the touch targets a little bigger and the font a
-  little bolder" (2026-11-30). The names went one step to Medium, which
-  in Mono gives most stems 2 px where Regular's are 1 to 2; SemiBold was
-  barely heavier again and came close to the headings' Bold. The lines
-  went to 48 px, the most that keeps 18 names on one page upright.
-- **A longer list.** The design was drawn to hold 15 to 20 names. When the
-  lines do not fit their window, the list stops at its last whole line,
-  the rules and the last column's targets end clear of the scroll bar,
-  and Down or the scroll bar shows the rest, a page starting with the
-  first line the last did not show whole, or with a heading that would
-  have ended the last page. Eight names fit every way. Eighteen fit one page
-  upright; above the keyboard upright, turned, and beside the strip they
-  take two pages. The host tests lay out and render an 18-name list to
-  check this; eight panels exist.
-- **A panel opened from it** keeps its layout. The title tab still reads
-  Preferences, and the panel's name sits at the right of the title row,
-  a [picker of panels](layout.md#the-picker-of-panels) that lists them in
-  the index's order: Display, General, Light, Storage, Wi-Fi, Buttons,
-  Keyboard, Text.
-  Done, at the panel's lower left on the action bar as a memo's is (16 px
-  in), goes back to the index. The Buttons and Text panels' Default moved
-  beside it. The panel shows through a window that ends at the bar's rule.
+- **The first screen** is what Preferences opens on, from the launcher's
+  icon or its Options > Preferences: a search field, then the eight
+  panels, a row each, under three group headings: Connection (Wi-Fi),
+  Display and input (Screen, Text, Keyboard and Buttons) and System (Date
+  and Time, Power, Storage, Developer). The rows keep the table's order.
+  No icons and no descriptions. A group with no panels is not shown.
+- **A row** (`chrome::opensRow()`) is the panel's name in Standard at the
+  left and, at the right, a chevron pointing right with the panel's most
+  telling value before it, in Standard: Wi-Fi Off, On or Joined (never
+  the network's name), Screen Light or Dark, Text the font's name,
+  Keyboard and Buttons the keyboard's layout, Date and Time the clock
+  (12-hour or 24-hour, or Not set; never the moving time), Power the
+  auto-sleep time, Storage the card's state, Developer Off or On. A value
+  is shown whole or not at all (upright at Classic's line, "QWERTY" does
+  not fit beside "Keyboard and Buttons"). Rows are 56 px at every line
+  (`kIndexRowMinH`), whatever value they show, and the whole row is the
+  tap target, from the area's left edge to its right (or to the scroll
+  bar). Headings are Bold with a rule to the right, 32 px at Classic's
+  line (`src/ui/prefs_index.h`).
+- **Search.** The field sits under the title row, as wide as the rows'
+  rules, with a magnifier; "Search" while it is empty and the keyboard is
+  closed. A tap on it opens the keyboard; typing filters, at each key, to
+  the matching *settings* (not only panels), grouped under headings that
+  name where each lives ("Screen > Appearance", "Screen > Black Border",
+  "Power"), each row the setting's name and its current value. A setting
+  matches when every word typed starts a word of its name or of a few
+  other words it goes by (`kPrefsSearch` in `src/ui/app_preferences.cpp`):
+  "brightness" finds the frontlight's Light and Brightness, "font" Text's
+  Default font, "sleep" the sleep screen and Auto-sleep. Nothing found
+  says "No settings found" and "Try another word." The × at the field's
+  right empties it, and so does Delete to the last letter: the first
+  screen comes back. Return closes the keyboard and keeps the results.
+  Each key is a fast refresh, as typing in every other field is (the
+  Browser's Go to…, Wi-Fi's password, a card's fields). The search's text
+  stays while a panel opened from it is open, so Done goes back to the
+  results; leaving Preferences clears it.
+- **A found setting.** Choosing a result opens its panel (or page) on the
+  page that shows the setting whole, and marks it with a 2 px rounded
+  outline round its row, drawn in the gap around it, so nothing moves and
+  no text changes weight. The next tap or key takes the mark away.
+- **Panels with sections.** A panel's rows sit under section headings
+  (Screen: Appearance, Frontlight, Layout; Keyboard and Buttons: Keyboard,
+  Buttons). A set of options big enough for a page of its own is a row
+  that opens it, its value and a chevron at its right as on the first
+  screen: Screen > Black Border (four edges), Screen > Floating Bar, and
+  Keyboard and Buttons > Side Buttons. A page's Done goes back to its
+  panel, on the panel's page that shows the row; the panel's Done goes to
+  the first screen. Nothing is deeper than that.
+- **A longer list.** When the rows do not fit their window, the list
+  stops at its last whole line, the rules and the rows' targets end clear
+  of the scroll bar, and Down or the scroll bar shows the rest, a page
+  starting with the first line the last did not show whole, or with a
+  heading that would have ended the last page. Upright the eight fit one
+  page; turned, beside the keyboard strip and above the keyboard they
+  take two. The host tests lay out and render an 18-row list to check
+  this.
+- **A panel opened from it.** The title tab still reads Preferences, and
+  the panel's name sits at the right of the title row, a [picker of
+  panels](layout.md#the-picker-of-panels) that lists the eight in the
+  first screen's order, cut with an ellipsis where it would reach the tab
+  ("Keyboard…" upright). Done, at the panel's lower left on the action
+  bar as a memo's is (16 px in), goes back. The Text panel's and the
+  pages' Default sit beside it. The panel shows through a window that
+  ends at the bar's rule.
 - **The menu**, from the title or the Menu control, is Options with About
   alone, as on Timer and Drive, which have no menus of their own either.
-- **Adding a panel or a section** is a row in `kPrefsEntries` or
-  `kPrefsSections` in `src/ui/app.cpp`, with the panel's number. The
-  index, the panel picker and the panel's title come from that table.
+- **Adding a panel or a group** is a row in `kPrefsEntries` or
+  `kPrefsSections` in `src/ui/app.cpp`, with the panel's number; a panel's
+  rows are a `FormLine` table in `src/ui/app_preferences.cpp`, and each
+  setting a row in `kPrefsSearch` there, with its other words.
 - **Opening Preferences** reopens it where it was left: on the panel last
-  open, or on the index if it was left there; Done goes to the index. The
-  first time, with nothing stored, it is the index. See
-  [Where each app was left](#where-each-app-was-left).
-- **The sleep record** keeps the index (a bit in the panel's byte,
-  [power.md](power.md#sleep-step-by-step)), so a wake from deep sleep goes
-  back to it.
-- **Logs:** `ui: prefs panel=general from=index` (or `from=picker`) when a
-  panel opens, `ui: prefs done panel=general` on Done; the screen is
-  `prefs:index` in `ui: shown` lines.
+  open, or on the first screen if it was left there. The first time, with
+  nothing stored, it is the first screen. See [Where each app was
+  left](#where-each-app-was-left).
+- **The sleep record and the app's state** keep the panel as its number
+  plus 9 (`App::storedPrefsPanel()`), so the nine numbers a record from
+  before the eight panels holds, 0 to 8, still mean what they meant and
+  wake on the panel that holds those settings now: General's 0 on Date and
+  Time, Light's 5 and Display's 7 on Screen, Buttons' 1 on Side Buttons,
+  Floating Bar's 8 on Floating Bar, Keyboard's 4 on Keyboard and Buttons.
+  The first screen is a bit in the panel's byte
+  ([power.md](power.md#sleep-step-by-step)).
+- **Logs:** `ui: prefs panel=screen from=index` (or `from=picker`,
+  `from=row` for a page, `from=search`) when a panel opens, `ui: prefs
+  done panel=screen` on Done, `ui: prefs search results=2` at each key
+  (never what was typed), `ui: prefs search open setting=4 page=1/2` for a
+  result chosen, and `ui: prefs search clear`. The screen is
+  `prefs:index` in `ui: shown` lines, `prefs:search` while the field
+  holds text, and `prefs:<panel>` on a panel.
 
 ## The keyboard on every screen
 
@@ -381,13 +421,13 @@ open-able. opening it should shift the viewport size").
   and Down page through it as usual. The scroll bar ends at the rule.
   - The launcher shows 3 rows of 4, 12 apps a page: the seven on one.
   - The Memos list shows 5 rows a page, with New where a memo's Done is.
-  - Preferences' index keeps its lines where they are: the six names fit
-    above the keyboard, so nothing moves when it opens. A longer list
-    stops at its last whole line and pages.
+  - Preferences' first screen keeps its lines where they are: the
+    search field and the rows above the keyboard stay put, and the rest
+    page. Typing there searches.
   - A Preferences panel is drawn as it is and shows through the space
     from the title row to the action bar's rule, the bar sitting on the
     keyboard, as a memo's does; scrolled to its top or, after Down,
-    further: the Keyboard and Light panels fit, the others take two pages.
+    further: the shorter panels fit, Screen and Storage take two pages.
     Popups open over their row wherever it is drawn.
   - Each list keeps its first item on screen when the keyboard opens or
     closes.
@@ -410,7 +450,9 @@ open-able. opening it should shift the viewport size").
     Return (=) and Delete type into it ([calc.md](calc.md#the-docked-keyboard)).
   - On Fonts, a character typed opens it enlarged
     ([fonts-app.md](fonts-app.md)).
-  - Anywhere else (Preferences, Clock, Timer) keys do nothing and the
+  - On Preferences' first screen, typing searches its settings (see
+    [Preferences' first screen](#preferences-first-screen)).
+  - Anywhere else (a Preferences panel, Clock, Timer) keys do nothing and the
     keyboard still shows. A menu, popup or dialog draws over it as over any
     screen, and takes taps first.
 - **It stays open** across a screen change, from Home, an app's icon, a
@@ -421,14 +463,16 @@ open-able. opening it should shift the viewport size").
   height, as before; so does Delete Memo. Sleep closes it.
 
 Leaving Preferences scrolled to its bottom with the keyboard closed is not
-possible: closing it goes back to the panel's top. The Buttons panel's
+possible: closing it goes back to the panel's top. The Side Buttons page's
 rows above the space are cut by the title row when it is scrolled, as a
 scrolled list's would be.
 
-### The Buttons panel
+### The Side Buttons page
 
-Regrouped on 2026-12-07 from one list of pickers to the design page
-"Buttons panel", and again on 2026-12-25 when the device bar went
+Preferences > Keyboard and Buttons > Side Buttons; the Side Buttons page until
+2026-12-27, when it became a page of Keyboard and Buttons. Regrouped on
+2026-12-07 from one list of pickers to the design page "Buttons panel",
+and again on 2026-12-25 when the device bar went
 ([without-the-device-bar.md](without-the-device-bar.md)), in
 `src/ui/app_buttons.cpp`:
 
@@ -448,10 +492,11 @@ Nav, [navigator.md](navigator.md)), its slot count and its slots, and a line
 saying which control had Home, since Home had to stay on a control the
 device showed. With the home button always Home, that rule went.
 
-### The Floating Bar panel
+### The Floating Bar page
 
-New on 2026-12-25, in the Personal section of the index between Buttons
-and Keyboard (the index is alphabetical), in `src/ui/app_buttons.cpp`:
+Preferences > Screen > Floating Bar. New on 2026-12-25 as a panel of its
+own; a page of Screen, under Layout, since 2026-12-27. In
+`src/ui/app_buttons.cpp`:
 
 - **Slots:** 4, 5 or 6, as push buttons; 5 by default.
 - The bar itself, drawn as it will look, white on black, its slots' icons
@@ -508,7 +553,7 @@ Books' own Dark page, full screen.
 | Page up, Page down | an up or a down arrow | Turns a page back or on |
 | Full refresh ("Refresh" in the bar) | a screen caught mid-flash: a page, its top-left half solid, the rest showing three lines | Redraws the screen as it is with a full refresh, to clear ghosting. See [Full refresh](#full-refresh) |
 | Rotation ("Rotate" in the bar) | the screen it will become: the next orientation's outline, solid, over a faint outline of the screen as it is held now ([orientation.md](orientation.md#the-bars-arrows)) | Turns the screen between Upright and the turned orientation last chosen, Right edge up until one has been. See [orientation.md](orientation.md) |
-| Light | a sun: a ring with eight rays | Turns the frontlight on or off at the brightness and warmth Preferences > Light holds. See [light.md](light.md) |
+| Light | a sun: a ring with eight rays | Turns the frontlight on or off at the brightness and warmth Preferences > Screen > Frontlight holds. See [light.md](light.md) |
 | Dark mode ("Dark" in the bar; floating bar only) | a disc, its right half solid | Switches the appearance between Light and Dark, with a full refresh. See [display.md](display.md#appearance) |
 | Nothing (side buttons only) | a blank tile | Nothing |
 
@@ -1004,7 +1049,7 @@ pixel for pixel. The sampler still shows all eight variants.
 | Closing a menu, popup or dialog, however it closes | Fast, and full on every 5th close since the last full refresh |
 | Leaving an app, for the launcher or another app | Full |
 | A control set to Full refresh | Full, of the screen as it is |
-| Turning the screen (Rotation, or Preferences > General > Orientation) | Full |
+| Turning the screen (Rotation, or Preferences > Screen > Orientation) | Full |
 | A tap or key that changes nothing | None |
 
 On the device in v0.1, a full refresh on every close took about 1.6 s with
@@ -1049,7 +1094,7 @@ is what the dotted track was, so it draws a 1 px solid track and a solid
 the track was 4 px of light gray (Mono: 2 px dotted) and the thumb 14 px
 black. One drawing (`chrome::scrollBarIn`) serves every scroll bar: the
 launcher's, the Memos and Tasks lists', a memo's and a note's,
-Preferences' index and panels, Restore's list, and App > Category…'s.
+Preferences' first screen and panels, Restore's list, and App > Category…'s.
 
 Gray values used. The panel's levels are taken as evenly spaced tones; how
 they look on the glass is unknown.
@@ -1085,7 +1130,7 @@ simulator only.
   side button rows read "Page up" and "Page down". The build offers the
   same eleven actions on every row and names Up and Down "Page up" and
   "Page down" on the side buttons' rows and in their lists.
-- **The Buttons panel's popup** opens with the current choice over the row,
+- **The Side Buttons page's popup** opens with the current choice over the row,
   in 60 px rows, as every other popup does. The design draws it hanging
   below the row in 48 px rows.
 - **Popups** take the dropdowns' new tight shadow in Gray4, so the two kinds
@@ -1103,8 +1148,10 @@ simulator only.
   only General opened from the index. With Done always on screen, panels
   show through a window above it, so General now takes two pages above the
   keyboard and turned, where it fitted before.
-- **The panel picker's order** is the index's (Display, General, Light,
-  Storage, Wi-Fi, Buttons, Keyboard, Text); it was the old picker's.
+- **The panel picker's order** is the first screen's (Wi-Fi, Screen,
+  Text, Keyboard and Buttons, Date and Time, Power, Storage, Developer);
+  until 2026-12-27 it was the index's (Display, General, Light, Storage,
+  Wi-Fi, Buttons, Keyboard, Text).
 - **Full refresh** and its icon, a circular arrow, are not in the design.
 - **Menus** for screens the design does not draw are this build's choice:
   launcher App and Options, Memos Record and Options, and Preferences'
@@ -1114,9 +1161,9 @@ simulator only.
   the design draws 48; the rows are where the design puts them.
 - **The battery** fills to the level read, in quarters; the design's
   drawing is its three quarters. The charging bolt, the question mark for
-  a level not known, and Preferences > General's read-only Battery row
+  a level not known, and Preferences > Power's read-only Battery row
   are not in the design.
-- **The Text panel** is not in the design. It follows the Buttons panel:
+- **The Text panel** is not in the design. It follows the Side Buttons page:
   labels on the left, pickers on the right, Default at the bottom. Its
   one row, Default font, came with the font collection (2026-12-01); its
   preview of launcher cells went with Spacing, to Display Options.

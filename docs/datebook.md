@@ -301,7 +301,7 @@ above.
 
 ## 12 or 24 hours
 
-Every time Datebook shows follows Preferences > General's clock
+Every time Datebook shows follows Preferences > Date and Time's clock
 ([clock.md](clock.md#12-or-24-hours)), 12-hour by default. Datebook was
 24-hour only until 2026-12-11. On the 12-hour clock:
 

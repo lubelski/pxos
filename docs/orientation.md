@@ -7,11 +7,11 @@ either way. The design is page "Rotation" of the project's Figma file
 
 ## Choosing it
 
-- **Preferences > General > Orientation:** Upright (the default), Right
+- **Preferences > Screen > Orientation:** Upright (the default), Right
   edge up, Right edge down. Choosing one closes the list and turns the
   screen at once, still on Preferences.
 - **Rotation**, an action a floating bar slot or a side button can take
-  (Preferences > Floating Bar, Preferences > Buttons). The floating bar has
+  (Preferences > Screen > Floating Bar, Preferences > Keyboard and Buttons > Side Buttons). The floating bar has
   it by default, as Rotate. It turns the
   screen from Upright to the turned orientation last chosen, Right edge up
   until one has been, and from either turned orientation back to Upright.
@@ -37,7 +37,7 @@ slots where they were on the device; it went with the rest of the bar
 
 - **The floating bar** is the same bar held either way: at most 456 px
   wide, centred over the foot of the screen as the reader holds it, its
-  slots left to right in order. Preferences > Floating Bar draws it so.
+  slots left to right in order. Preferences > Screen > Floating Bar draws it so.
 - **The Keyboard and Rotation icons** show what the slot will do, as the
   device is held: see [The bar's arrows](#the-bars-arrows).
 - **Launcher:** 6 icons across in cells of 115 x 131 px, 3 rows, 18 a page
@@ -48,20 +48,19 @@ slots where they were on the device; it went with the rest of the bar
   above New, 6 lines of a memo above Done and Details. Lines are 756 px
   long, so fewer wrap. New, Done and Details keep their place at the lower
   left.
-- **Preferences' index** lists the panels three to a line, across the
-  area, under the same section headings as upright
-  ([launcher.md](launcher.md#preferences-index)).
+- **Preferences' first screen** keeps its rows across the area, under the
+  same group headings as upright, on two pages
+  ([launcher.md](launcher.md#preferences-first-screen)).
 - **Preferences' panels** keep their upright layout, 480 px wide, centered
   in the area (160 px across), with Done at the form's lower left, 72 px
   above the area's bottom. A panel shows through a window from the title
-  row to 8 px above Done (y 400); one taller than that (General, Buttons,
-  Text) has two pages, which Up and Down turn between, as it does above
-  the keyboard. Storage, taller still, has three: each page moves it up by
-  the window less a row, and the last shows its bottom
-  ([storage.md](storage.md#preferences--storage)). Before Done, General
-  fitted the area whole.
+  row to 8 px above Done (y 400); one taller than that has two pages or
+  more, which Up and Down turn between, as it does above the keyboard:
+  each page moves it up by the window less a row, and the last shows its
+  bottom ([storage.md](storage.md#preferences--storage)). Screen and
+  Storage take three.
 - **Popups** too tall for the area are laid out in two columns, filled
-  down the first: the Buttons panel's actions.
+  down the first: the Side Buttons page's actions.
 - **Dialogs and alerts** are no wider than upright, centered across the
   area, their top where it is upright, under the title row, or moved up as
   far as a tall one needs ([layout.md](layout.md#dialogs)).
@@ -82,7 +81,7 @@ Turned, the keyboard opens as a strip of keys at the side of the screen
 - **Letters:** Tab and Delete, two keys wide, on top; A to Z, a comma and a
   full stop, four to a row; Shift, 123 and a two-key Return; Space, four
   keys wide, at the bottom. The letters are always in A to Z order on the
-  strip, whatever Preferences > Keyboard > Layout says; Layout applies
+  strip, whatever Preferences > Keyboard and Buttons > Layout says; Layout applies
   upright. Show lowercase letters applies to both.
 - **Numbers and symbols** use the same grid: Tab, Delete, Return and Space
   where they are; #+= (or 123, from symbols) where Shift is and ABC where
@@ -94,8 +93,8 @@ Turned, the keyboard opens as a strip of keys at the side of the screen
 - **The screen beside it** lays out in the 548 px left, keeping the full
   height: a memo shows 6 lines above Done and Details; the title row and
   its picker end at the strip; the launcher shows 4 across and 3 rows;
-  Preferences' 480 px form is centered in it; its index keeps three names
-  to a line. A keypress redraws the cursor's line across the text and the
+  Preferences' 480 px form is centered in it; its first screen's rows
+  span what is left. A keypress redraws the cursor's line across the text and the
   strip's rule, 552 px, whole bytes of the panel.
 - **Taps** on the strip type, on any screen, as the keyboard below does
   upright: the launcher jumps to an app's letter, the Memos list starts a
@@ -171,7 +170,7 @@ one on each long edge, the Left button on the left. Held right edge up the
 Right button is then on top, so the two **trade** actions: the upper one
 runs what the Left button's row sets (Page up by default) and the lower one
 Page down. Held right edge down the Left button is on top already, and
-nothing trades. Turned, Preferences > Buttons names the two rows **Upper
+nothing trades. Turned, Preferences > Keyboard and Buttons > Side Buttons names the two rows **Upper
 button** and **Lower button**. The trade is one rule, `ui::controlForKey()`
 in `src/ui/app.cpp`: if the buttons turn out to sit elsewhere, that is the
 one place to change.
@@ -246,7 +245,7 @@ byte. Scenarios `ui-turned` and `ui-turned-typing`
 - **Preferences turned** is drawn as the upright form, centered, as the
   design's General panel is; the design does not draw the other panels
   turned. A panel taller than 480 px pages in two.
-- **Two-column popups** are this build's answer to the Buttons panel's ten
+- **Two-column popups** are this build's answer to the Side Buttons page's ten
   actions, which do not fit 480 px in one column. The design does not draw
   them.
 - **The bar icons** follow the page "Prefs index" (rows 4a to 4d), with
@@ -271,8 +270,8 @@ None of this has been seen on the X4 Pro.
 - Home in a floating bar slot, upright and turned: that the grid under its light
   roof reads as Home at arm's length, and that the roof's 2 px stroke
   holds up after fast refreshes.
-- Preferences' index turned and beside the strip: three names to a line,
-  each name easy to hit in its cell, beside the strip too.
+- Preferences' first screen turned and beside the strip: each row easy
+  to hit across its width, beside the strip too.
 
 - Turn to Right edge up from Preferences, hold the device with its right
   edge up, and check that the screen reads upright and taps land where the
