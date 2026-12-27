@@ -22,6 +22,9 @@ namespace web {
 constexpr const char* kRecentList = "recent.list";
 constexpr const char* kSavedList = "saved.list";
 constexpr const char* kBookmarksList = "bookmarks.list";
+// Instapaper's unread articles (docs/instapaper.md), as last fetched: each
+// entry's name is its article's page, which is on the card only once read.
+constexpr const char* kInstapaperList = "instapaper.list";
 constexpr const char* kListSuffix = ".list";
 
 // The most pages Recent keeps. Past it the oldest falls out, and its file

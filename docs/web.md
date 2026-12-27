@@ -228,6 +228,16 @@ fetch adds `Authorization: Bearer <token>`, and keeps it:
 on the card (`WebRequest::toMemory`): the done line says `file=memory`,
 and the caller takes the body with `WebService::takeBody()`.
 
+A fetch can also make its answer into a page on the web task before it is
+saved, so the main loop never holds or copies it: `WebRequest::shape` is
+a function given the whole body in PSRAM, which rewrites it in place and
+gives the page's span and title. `WebRequest::saveAs` names the file in
+place of the URL's name, and `WebRequest::pageUrl` is the address the
+sidecar records (`url` and `final-url`), so the page's links are read
+against it and not against the API's. Instapaper's articles are made
+this way ([instapaper.md](instapaper.md#the-list-and-its-articles)). A
+shape that fails ends the fetch with its reason, and nothing is saved.
+
 ### Limits
 
 | | |
@@ -255,6 +265,7 @@ Every fetch logs, in order:
 | `ui: heap when=web_body` | the whole body in PSRAM |
 | `ui: wifi off ms=` | after a join of its own |
 | `ui: heap when=web_after` | |
+| `ui: web shape ok= reason= bytes= ms=` | a `shape` run on the body, before it is saved: the page's size and the time it took |
 | `ui: web fetch done ok= reason= status= redirects= encoding= chunked= join_ms= dns_ms= tcp_ms= tls_ms= first_byte_ms= body_ms= inflate_ms= wire_bytes= sent_bytes= written= tls_error= file= ms=` | the end |
 | `ui: web heap start_free= low_free= most_used= stack_bytes= stack_min_free=` | the device's task, last: internal heap before, its lowest during the fetch, and the deepest the task's stack went |
 

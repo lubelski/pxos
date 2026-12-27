@@ -200,7 +200,10 @@ const char* const kOwnersWords[] = {
     "call mum",   "coffee with",     "garden",      "lamp keeper",      "notes on tides", "a. placeholder",
     "b. example", "unabridged",      "examplesworth", "lamp-keeper",    "chapter one",    "the keeper climbed",
     // Instapaper's placeholder token and account (test_ui_instapaper.h).
-    "test-token-not-real", "reader@example.test"};
+    "test-token-not-real", "reader@example.test",
+    // Instapaper's placeholder articles (instapaper_answers.h): titles and
+    // an author are the owner's, never logged.
+    "keeper's year", "page with no text", "saved since", "tides", "a. placeholder"};
 std::vector<std::string> logLines;
 void collect(const char* line) {
   logLines.push_back(line);
@@ -8046,6 +8049,9 @@ int main(int argc, char** argv) {
     test_reader_web_page();
     test_browser();
     test_instapaper();
+    test_instapaper_list();
+    test_instapaper_keeping();
+    test_instapaper_buttons();
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
   }
@@ -8223,6 +8229,9 @@ int main(int argc, char** argv) {
   test_reader_web_page();
   test_browser();
   test_instapaper();
+  test_instapaper_list();
+  test_instapaper_keeping();
+  test_instapaper_buttons();
   test_kerning();
   test_substitute_letters();
   test_fonts_drafts();

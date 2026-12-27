@@ -1,6 +1,7 @@
 #include "instapaper.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 
 #include "json.h"
@@ -310,6 +311,126 @@ const char* checkWord(Check c) {
       return "failed";
   }
   return "?";
+}
+
+// --- The Browser's list and its articles ----------------------------------------
+
+namespace {
+constexpr const char* kPagePrefix = "instapaper_";
+constexpr const char* kPageSuffix = ".html";
+}  // namespace
+
+std::string instapaperPageName(int64_t id) { return kPagePrefix + std::to_string(id) + kPageSuffix; }
+
+bool instapaperIdOf(std::string_view name, int64_t& id) {
+  const size_t pre = std::strlen(kPagePrefix), suf = std::strlen(kPageSuffix);
+  if (name.size() <= pre + suf || name.substr(0, pre) != kPagePrefix ||
+      name.substr(name.size() - suf) != kPageSuffix)
+    return false;
+  const std::string_view digits = name.substr(pre, name.size() - pre - suf);
+  if (digits.size() > 18) return false;
+  int64_t v = 0;
+  for (char c : digits) {
+    if (c < '0' || c > '9') return false;
+    v = v * 10 + (c - '0');
+  }
+  id = v;
+  return v > 0;
+}
+
+void instapaperEntries(const BookmarkPage& page, size_t limit, std::vector<ListEntry>& out) {
+  std::vector<const Bookmark*> order;
+  for (const Bookmark& b : page.bookmarks)
+    if (b.id > 0) order.push_back(&b);
+  std::stable_sort(order.begin(), order.end(), [](const Bookmark* a, const Bookmark* b) { return a->time > b->time; });
+  out.clear();
+  for (const Bookmark* b : order) {
+    if (out.size() >= limit) break;
+    ListEntry e;
+    e.name = instapaperPageName(b->id);
+    e.url = b->url;
+    e.title = b->title;
+    // A list's fields are split by tabs and lines: none in a title.
+    for (char& c : e.title)
+      if (c == '\t' || c == '\n' || c == '\r') c = ' ';
+    for (char& c : e.url)
+      if (c == '\t' || c == '\n' || c == '\r') c = ' ';
+    out.push_back(std::move(e));
+  }
+}
+
+namespace {
+
+void appendEscaped(std::string& out, const std::string& text) {
+  for (char c : text) {
+    switch (c) {
+      case '&':
+        out += "&amp;";
+        break;
+      case '<':
+        out += "&lt;";
+        break;
+      case '>':
+        out += "&gt;";
+        break;
+      case '"':
+        out += "&quot;";
+        break;
+      default:
+        out.push_back(c);
+    }
+  }
+}
+
+}  // namespace
+
+const char* instapaperArticlePage(net::WebBody& body, size_t& start, size_t& len, std::string& title) {
+  Article a;
+  if (body.size() == 0 || !parseArticleInPlace(reinterpret_cast<char*>(body.data()), body.size(), a) || !a.hasBody)
+    return "unreadable";
+  title = a.title;
+  // The whole article in <main>, so the page code reads all of it (its
+  // title and author too) and not some <article> inside the body.
+  std::string head = "<!DOCTYPE html>\n<html";
+  if (a.direction == "rtl") head += " dir=\"rtl\"";
+  head += "><head><meta charset=\"utf-8\"><title>";
+  appendEscaped(head, a.title);
+  head += "</title></head><body><main>\n";
+  if (!a.title.empty()) {
+    head += "<h1>";
+    appendEscaped(head, a.title);
+    head += "</h1>\n";
+  }
+  if (!a.author.empty()) {
+    head += "<p>";
+    appendEscaped(head, a.author);
+    head += "</p>\n";
+  }
+  static constexpr char kFoot[] = "\n</main></body></html>\n";
+  const size_t footLen = sizeof(kFoot) - 1;
+  const size_t max = net::kWebMaxBodyBytes + 64 * 1024;
+  size_t at = a.bodyAt;
+  const size_t bytes = a.bodyBytes;
+  // Room before the body for the head: the JSON before it is spent.
+  if (head.size() > at) {
+    const size_t more = head.size() - at;
+    const std::vector<uint8_t> pad(more, ' ');
+    if (body.append(pad.data(), more, max) != net::WebBody::Append::Ok) return "no_memory";
+    std::memmove(body.data() + at + more, body.data() + at, bytes);
+    at += more;
+  }
+  // Room after it for the foot: the rest of the escaped text and the JSON.
+  const size_t end = at + bytes;
+  if (end + footLen > body.size()) {
+    const size_t more = end + footLen - body.size();
+    const std::vector<uint8_t> pad(more, ' ');
+    if (body.append(pad.data(), more, max) != net::WebBody::Append::Ok) return "no_memory";
+  }
+  std::memcpy(body.data() + at - head.size(), head.data(), head.size());
+  std::memcpy(body.data() + end, kFoot, footLen);
+  start = at - head.size();
+  len = head.size() + bytes + footLen;
+  return "none";
 }
 
 }  // namespace web

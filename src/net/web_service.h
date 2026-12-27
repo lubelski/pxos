@@ -67,6 +67,16 @@ struct WebRequest {
   const char* accept = nullptr;  // WebFetchOptions::accept
   // The body kept in memory for takeBody(), not written to the card.
   bool toMemory = false;
+  // To the card, under this file name in kWebFolder rather than the one
+  // webFileName() gives the URL, and with `pageUrl` as its sidecar's
+  // address (an API's answer that is a page from elsewhere: an Instapaper
+  // article, whose links are read against the article's own address).
+  std::string saveAs;
+  std::string pageUrl;
+  // Run on the worker before the card: the body made into the page to
+  // keep, body[start, start + len), its title for the sidecar. "none", or
+  // why not, which ends the fetch. Its Content-Type is HTML, UTF-8.
+  const char* (*shape)(WebBody& body, size_t& start, size_t& len, std::string& title) = nullptr;
 };
 
 class WebService {

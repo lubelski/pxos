@@ -18,6 +18,7 @@
 
 #include "../../src/web/instapaper.h"
 #include "../../src/web/json.h"
+#include "instapaper_answers.h"
 
 namespace {
 
@@ -434,6 +435,91 @@ void test_checks() {
   CHECK(std::strcmp(web::checkWord(web::Check::RateLimited), "rate_limited") == 0);
 }
 
+
+// --- The Browser's list and its articles ---
+
+void test_list_entries() {
+  CHECK(web::instapaperPageName(1001) == "instapaper_1001.html");
+  int64_t id = 0;
+  CHECK(web::instapaperIdOf("instapaper_1001.html", id) && id == 1001);
+  CHECK(!web::instapaperIdOf("instapaper_.html", id) && !web::instapaperIdOf("instapaper_12a.html", id));
+  CHECK(!web::instapaperIdOf("instapaper-1001.html", id) && !web::instapaperIdOf("instapaper_1001.txt", id));
+  CHECK(!web::instapaperIdOf("pages.example.test.html", id) && !web::instapaperIdOf("instapaper_0.html", id));
+  // A fetched page's name never has the underscore.
+  CHECK(net::webFileName("https://instapaper_1001/", "text/html").find('_') == std::string::npos);
+
+  web::BookmarkPage page;
+  CHECK(web::parseBookmarks(instapaper_answers::kBookmarks, page));
+  std::vector<web::ListEntry> list;
+  web::instapaperEntries(page, 50, list);
+  // Newest first, whatever the answer's order.
+  CHECK(list.size() == 3 && list[0].name == "instapaper_1001.html" && list[1].name == "instapaper_1002.html" &&
+        list[2].name == "instapaper_1003.html");
+  CHECK(list[0].url == "https://pages.example.test/lamps" && list[0].title == "The lamp keeper's year");
+  CHECK(list[2].title == "Notes on \"tides\" \xE2\x80\x94 a placeholder" && list[0].place == 0);
+  web::instapaperEntries(page, 2, list);
+  CHECK(list.size() == 2 && list[1].name == "instapaper_1002.html");
+  // No tab or line in a field (a list's line would break), no id passed over.
+  web::BookmarkPage odd;
+  web::Bookmark b;
+  b.id = 7;
+  b.title = "a\tb\nc";
+  b.url = "https://x.test/\t";
+  odd.bookmarks.push_back(b);
+  b.id = 0;
+  odd.bookmarks.push_back(b);
+  web::instapaperEntries(odd, 50, list);
+  CHECK(list.size() == 1 && list[0].title == "a b c" && list[0].url == "https://x.test/ ");
+  // Through the list's text and back.
+  std::vector<web::ListEntry> back;
+  web::instapaperEntries(page, 50, list);
+  CHECK(web::parseList(web::listText(list), back) && back.size() == 3 && back[2].title == list[2].title);
+}
+
+std::string bodyOf(const net::WebBody& b, size_t start, size_t len) {
+  return std::string(reinterpret_cast<const char*>(b.data()) + start, len);
+}
+void fill(net::WebBody& b, const std::string& text) {
+  b.clear();
+  CHECK(b.append(reinterpret_cast<const uint8_t*>(text.data()), text.size(), 1 << 22) == net::WebBody::Append::Ok);
+}
+
+void test_article_page() {
+  net::WebBody body;
+  size_t start = 0, len = 0;
+  std::string title;
+  // The documented shape: the head fits before the body, in the same buffer.
+  fill(body, instapaper_answers::kParse1001);
+  const uint8_t* before = body.data();
+  CHECK(std::strcmp(web::instapaperArticlePage(body, start, len, title), "none") == 0);
+  CHECK(body.data() == before && start > 0);  // no copy, no growth
+  const std::string page = bodyOf(body, start, len);
+  CHECK(title == "The lamp keeper's year");
+  CHECK(page.rfind("<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>The lamp keeper's year</title>", 0) == 0);
+  CHECK(page.find("<main>\n<h1>The lamp keeper's year</h1>\n<p>A. Placeholder</p>\n<p>The keeper\xE2\x80\x99s year") !=
+        std::string::npos);
+  CHECK(page.find("<a href=\"/links\">the list of every lamp</a>") != std::string::npos);
+  CHECK(page.size() > 20 && page.compare(page.size() - 23, 23, "\n</main></body></html>\n") == 0);
+  // The body last in the answer, a long title before it: the buffer grows.
+  fill(body, "{\"metadata\":{\"title\":\"" + std::string(300, 'T') + " <&> \\\"q\\\"\"},\"content\":{\"direction\":\"rtl\","
+             "\"body\":\"<p>x</p>\"}}");
+  CHECK(std::strcmp(web::instapaperArticlePage(body, start, len, title), "none") == 0);
+  const std::string grown = bodyOf(body, start, len);
+  CHECK(grown.find("<html dir=\"rtl\">") != std::string::npos);
+  CHECK(grown.find("<title>" + std::string(300, 'T') + " &lt;&amp;&gt; &quot;q&quot;</title>") != std::string::npos);
+  CHECK(grown.find("</h1>\n<p>x</p>\n</main></body></html>\n") != std::string::npos);
+  // The body first, a short head: the buffer grows before it.
+  fill(body, "{\"content\":{\"body\":\"<p>only</p>\"}}");
+  CHECK(std::strcmp(web::instapaperArticlePage(body, start, len, title), "none") == 0);
+  const std::string first = bodyOf(body, start, len);
+  CHECK(start == 0 && first.find("<title></title></head><body><main>\n<p>only</p>\n</main>") != std::string::npos);
+  // Not the answer.
+  for (const char* bad : {"", "[]", "{\"content\":{\"words\":3}}", "{\"content\":{\"body\":", "<html>"}) {
+    fill(body, bad);
+    CHECK(std::strcmp(web::instapaperArticlePage(body, start, len, title), "unreadable") == 0);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -446,6 +532,8 @@ int main() {
   test_token_file();
   test_answers();
   test_checks();
+  test_list_entries();
+  test_article_page();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

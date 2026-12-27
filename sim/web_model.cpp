@@ -29,10 +29,12 @@
 //                                          certificate (mbedTLS's -0x2700,
 //                                          flags 0x1)
 //   https://slow.example.test/...         connects, then never answers
-//   https://www.instapaper.com/api/2/me   Instapaper's account check
-//                                          (docs/instapaper.md): 200 with a
-//                                          placeholder account for the
-//                                          placeholder token
+//   https://www.instapaper.com/api/2/...  Instapaper (docs/instapaper.md):
+//                                          /me, /bookmarks and
+//                                          /bookmarks/{id}/parse (1001 and
+//                                          1003 an article, 1002 a 400),
+//                                          test/host/instapaper_answers.h,
+//                                          for the placeholder token
 //                                          "test-token-not-real" as a
 //                                          bearer, 401 for any other or
 //                                          none, as the real API answers.
@@ -47,6 +49,7 @@
 #include <cstring>
 #include <string>
 
+#include "../test/host/instapaper_answers.h"
 #include "../test/host/web_pages.h"
 #include "net/web_transport.h"
 #include "sim_host.h"
@@ -83,14 +86,20 @@ std::string serve(const std::string& host, bool tls, const std::string& request)
   if (host == "www.instapaper.com") {
     const std::string jsonType = "Content-Type: application/json; charset=UTF-8\r\n";
     const bool placeholder = request.find("\r\nAuthorization: Bearer test-token-not-real\r\n") != std::string::npos;
-    if (!tls || target != "/api/2/me") return response("404 Not Found", "Content-Length: 0\r\n", "");
-    if (!placeholder) {
-      const std::string denied = "{\"error\": {\"code\": 401, \"message\": \"Authentication failed\"}}";
-      return response("401 Unauthorized", jsonType + "Content-Length: " + std::to_string(denied.size()) + "\r\n",
-                      denied);
-    }
-    const std::string me = "{\"id\": 1, \"username\": \"reader@example.test\", \"premium\": false}";
-    return response("200 OK", jsonType + "Content-Length: " + std::to_string(me.size()) + "\r\n", me);
+    auto json = [&](const char* status, const std::string& body) {
+      return response(status, jsonType + "Content-Length: " + std::to_string(body.size()) + "\r\n", body);
+    };
+    namespace ia = instapaper_answers;
+    const bool known = target == "/api/2/me" || target.rfind("/api/2/bookmarks?", 0) == 0 ||
+                       target.rfind("/api/2/bookmarks/", 0) == 0;
+    if (!tls || !known) return response("404 Not Found", "Content-Length: 0\r\n", "");
+    if (!placeholder) return json("401 Unauthorized", ia::kDenied);
+    if (target == "/api/2/me") return json("200 OK", "{\"id\": 1, \"username\": \"reader@example.test\", \"premium\": false}");
+    if (target.rfind("/api/2/bookmarks?", 0) == 0) return json("200 OK", ia::kBookmarks);
+    if (target == "/api/2/bookmarks/1001/parse") return json("200 OK", ia::kParse1001);
+    if (target == "/api/2/bookmarks/1003/parse") return json("200 OK", ia::kParse1003);
+    if (target == "/api/2/bookmarks/1002/parse") return json("400 Bad Request", ia::kUnavailable);
+    return json("404 Not Found", "{\"error\": {\"code\": 404, \"message\": \"Not found\"}}");
   }
   if (host != "pages.example.test") return response("404 Not Found", "Content-Length: 0\r\n", "");
   if (!tls) {

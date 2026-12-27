@@ -11,6 +11,7 @@
 #include <cstring>
 
 #include "../net/web_fetch.h"
+#include "../web/instapaper.h"
 #include "../web/web_pages.h"
 #include "app.h"
 #include "fonts.h"
@@ -20,9 +21,11 @@ namespace ui {
 
 namespace {
 
-constexpr const char* kListNames[kBrowserLists] = {"Recent", "Saved", "Bookmarks"};
-constexpr const char* kListLogNames[kBrowserLists] = {"recent", "saved", "bookmarks"};
-constexpr const char* kListFiles[kBrowserLists] = {web::kRecentList, web::kSavedList, web::kBookmarksList};
+constexpr const char* kListNames[kBrowserLists] = {"Recent", "Saved", "Bookmarks", "Instapaper"};
+constexpr const char* kListLogNames[kBrowserLists] = {"recent", "saved", "bookmarks", "instapaper"};
+constexpr const char* kListFiles[kBrowserLists] = {web::kRecentList, web::kSavedList, web::kBookmarksList,
+                                                   web::kInstapaperList};
+constexpr int kInstapaperIndex = static_cast<int>(BrowserList::Instapaper);
 
 // The state (as-browser): the list shown, and whether a page was open
 // (the first of Recent, which opening a page puts there).
@@ -32,8 +35,8 @@ constexpr int kStateList = 0, kStateView = 1;
 // At Classic's line: the rows' text from the left, and room at the right
 // for the scroll bar; Go to…'s width.
 constexpr int kRowX = 16, kRowRight = 37;
-constexpr int kGoW[1] = {150};
-constexpr const char* kGoLabel[1] = {"Go to…"};
+constexpr int kGoW[2] = {150, 150};
+constexpr const char* kGoLabel[2] = {"Go to…", "Refresh"};
 constexpr int kCancelW[1] = {110};
 constexpr const char* kCancelLabel[1] = {"Cancel"};
 // Back, at the title row's left end, and where the title starts after it.
@@ -114,6 +117,7 @@ Refresh App::openBrowser(const char* why) {
   const uint32_t list = browserState_ < 0 ? 0 : appPrefs_.get(browserState_, kStateList);
   const uint32_t view = browserState_ < 0 ? 0 : appPrefs_.get(browserState_, kStateView);
   b.shown = static_cast<BrowserList>(std::min<uint32_t>(list, kBrowserLists - 1));
+  if (b.shown == BrowserList::Instapaper && !browserInstapaperOn()) b.shown = BrowserList::Recent;
   log("ui: app state load app=browser list=%s view=%s why=%s", kListLogNames[static_cast<int>(b.shown)],
       view ? "page" : "lists", why);
   // Back from the launcher or Preferences: the page still open, as it was.
@@ -139,6 +143,7 @@ void App::browserReadLists() {
     std::vector<web::ListEntry> entries;
     const bool ok = read && (!there || web::parseList(text, entries));
     b.entries[i] = std::move(entries);
+    b.listThere[i] = there;
     log("ui: browser list %s entries=%u there=%d ok=%d", kListLogNames[i], static_cast<unsigned>(b.entries[i].size()),
         there ? 1 : 0, ok ? 1 : 0);
   }
@@ -176,8 +181,10 @@ void App::browserKeepPlace() {
 
 void App::browserDropFile(const std::string& name) {
   BrowserData& b = browser();
+  // Kept while Recent, Saved or Instapaper's list holds it (an article
+  // read from Instapaper stays until it leaves that list).
   if (name.empty() || name == b.open.name || web::findPage(b.entries[0], name) >= 0 ||
-      web::findPage(b.entries[1], name) >= 0)
+      web::findPage(b.entries[1], name) >= 0 || web::findPage(b.entries[kInstapaperIndex], name) >= 0)
     return;
   for (const web::ListEntry& e : b.back)
     if (e.name == name) return;
@@ -307,16 +314,24 @@ bool App::browserBookmarked() const {
 // --- The lists ----------------------------------------------------------------------
 
 const char* const* App::browserListNames(int& count) const {
-  count = kBrowserLists;
+  count = browserInstapaperOn() ? kBrowserLists : kBrowserLists - 1;
   return kListNames;
 }
 
+bool App::browserInstapaperOn() const { return instapaperAccount_ && instapaperAccount_->isSet(); }
+
 void App::browserChooseList(int i) {
   BrowserData& b = browser();
-  b.shown = static_cast<BrowserList>(std::clamp(i, 0, kBrowserLists - 1));
+  int count = 0;
+  browserListNames(count);
+  b.shown = static_cast<BrowserList>(std::clamp(i, 0, count - 1));
   b.listPage = 0;
   log("ui: browser list shown=%s entries=%u", kListLogNames[static_cast<int>(b.shown)],
       static_cast<unsigned>(b.entries[static_cast<int>(b.shown)].size()));
+  // Instapaper's list as last fetched, at once: it fetches by itself only
+  // the first time, when the card has none. Refresh fetches it again.
+  if (b.shown == BrowserList::Instapaper && b.cardReady && !b.listThere[kInstapaperIndex] && !b.fetching)
+    browserFetchInstapaper(false, web::ListEntry(), "first");
 }
 
 int App::browserListTop() const { return layout().listTop(); }
@@ -359,14 +374,22 @@ Rect App::browserSaveRect() const {
 
 Rect App::browserGoButton() const { return lowerLeftRow(0, kGoW, kGoLabel); }
 
+Rect App::browserRefreshButton() const {
+  if (browser().page || browser().shown != BrowserList::Instapaper) return {0, 0, 0, 0};
+  return lowerLeftRow(1, kGoW, kGoLabel);
+}
+
 // --- The fetch ----------------------------------------------------------------------
 
-Refresh App::browserFetch(const std::string& url, const char* why) {
+Refresh App::browserFetch(const std::string& url, const char* why) { return browserAsk(BrowserFetch::Page, url, why); }
+
+Refresh App::browserAsk(BrowserFetch kind, const std::string& url, const char* why) {
   BrowserData& b = browser();
   if (b.fetching) {
     log("ui: browser fetch refused reason=busy why=%s", why);
     return Refresh::None;
   }
+  b.fetchKind = kind;
   b.fetching = true;
   b.fetchUrl = url;
   b.step = WebStep::Asked;
@@ -401,10 +424,132 @@ Refresh App::browserFollowLink(uint32_t n) {
 }
 
 bool App::takeWebFetch(std::string& url) {
-  if (!browser_ || !browser_->fetching || browser_->fetchTaken) return false;
+  if (!browser_ || !browser_->fetching || browser_->fetchTaken || browser_->fetchKind != BrowserFetch::Page)
+    return false;
   browser_->fetchTaken = true;
   url = browser_->fetchUrl;
   return true;
+}
+
+// --- Instapaper's list and its articles (docs/instapaper.md) -----------------------
+
+Refresh App::browserFetchInstapaper(bool article, const web::ListEntry& e, const char* why) {
+  BrowserData& b = browser();
+  int64_t id = 0;
+  if (article && !web::instapaperIdOf(e.name, id)) return Refresh::None;
+  // The API's address: what the status line and the log name is its host.
+  const std::string url = article ? web::instapaperParseUrl(id)
+                                  : web::instapaperBookmarksUrl(web::kInstapaperListLimit, 0);
+  const bool busy = b.fetching;
+  const Refresh r = browserAsk(article ? BrowserFetch::InstapaperArticle : BrowserFetch::InstapaperList, url, why);
+  if (busy || !b.fetching) return r;
+  b.instapaper = InstapaperAsk();
+  b.instapaper.article = article;
+  b.instapaper.id = id;
+  b.instapaper.pageUrl = e.url;
+  return r;
+}
+
+bool App::takeInstapaperFetch(InstapaperAsk& out) {
+  if (!browser_ || !browser_->fetching || browser_->fetchTaken || browser_->fetchKind == BrowserFetch::Page)
+    return false;
+  browser_->fetchTaken = true;
+  out = browser_->instapaper;
+  return true;
+}
+
+Refresh App::instapaperListEnded(const WebFetchEnd& e, const web::BookmarkPage* page, uint32_t nowMs) {
+  nowMs_ = nowMs;
+  if (!browser_ || !browser_->fetching || browser_->fetchKind != BrowserFetch::InstapaperList) return Refresh::None;
+  BrowserData& b = browser();
+  const bool shown = screen_ == Screen::Browser && !asleep_;
+  b.fetching = false;
+  b.cancelWanted = false;
+  log("ui: browser fetch ended ok=%d reason=%s status=%d", e.ok ? 1 : 0, e.reason.c_str(), e.status);
+  if (e.reason == "cancelled") return shown ? noteRefresh(Refresh::Fast) : Refresh::None;
+  const UseFont use(*this, screenFont());
+  if (!e.ok || !page) {
+    if (!shown) return Refresh::None;
+    if (overlay_ == Overlay::None) {
+      WebFetchEnd no = e;
+      if (e.ok) no.reason = "unreadable";
+      instapaperFailed(no);
+    }
+    return noteRefresh(Refresh::Fast);
+  }
+  if (!b.listsRead) browserReadLists();
+  // The new list, each article's place kept from the old.
+  std::vector<web::ListEntry>& list = b.entries[kInstapaperIndex];
+  std::vector<web::ListEntry> fresh;
+  web::instapaperEntries(*page, web::kInstapaperListLimit, fresh);
+  for (web::ListEntry& n : fresh) {
+    const int k = web::findPage(list, n.name);
+    if (k >= 0) n.place = list[static_cast<size_t>(k)].place;
+  }
+  std::vector<web::ListEntry> left;
+  for (const web::ListEntry& o : list)
+    if (web::findPage(fresh, o.name) < 0) left.push_back(o);
+  list = std::move(fresh);
+  b.listThere[kInstapaperIndex] = browserWriteList(BrowserList::Instapaper);
+  log("ui: browser instapaper list entries=%u total=%lld left=%u", static_cast<unsigned>(list.size()),
+      static_cast<long long>(page->total), static_cast<unsigned>(left.size()));
+  // An article that left the list goes from the card, unless Recent or
+  // Saved holds it, as any page does.
+  for (const web::ListEntry& o : left) {
+    uint64_t bytes = 0;
+    if (webPages_ && webPages_->size(o.name, bytes)) browserDropFile(o.name);
+  }
+  if (!shown) return Refresh::None;
+  if (!b.page && b.shown == BrowserList::Instapaper) b.listPage = 0;
+  return noteRefresh(Refresh::Fast);
+}
+
+void App::instapaperFailed(const WebFetchEnd& e) {
+  const BrowserData& b = browser();
+  const bool article = b.fetchKind == BrowserFetch::InstapaperArticle;
+  std::string headline, body;
+  if (e.reason == "no_token") {
+    headline = "No Instapaper token";
+    body = "Set one in Options > Instapaper….";
+  } else if (e.reason == "status" && e.status == 401) {
+    headline = "Token not accepted";
+    body = "Instapaper did not accept the token. Set a new one in Options > Instapaper….";
+  } else if (e.reason == "status" && e.status == 403) {
+    headline = "Instapaper refused PxOS";
+    body = "The app is not approved, or is suspended.";
+  } else if (e.reason == "status" && e.status == 429) {
+    headline = "Instapaper is busy";
+    body = "Instapaper asked PxOS to wait. Try again later.";
+  } else if (e.reason == "unreadable") {
+    headline = "Not read";
+    body = "Instapaper's answer could not be read. Try again later.";
+  } else if (e.reason == "status" && e.status >= 500) {
+    headline = "Instapaper is not answering";
+    body = "It answered with error " + std::to_string(e.status) + ". Try again later.";
+  } else if (e.reason == "dns") {
+    headline = "Instapaper not found";
+    body = "Check that the Wi-Fi network reaches the internet.";
+  } else {
+    fetchFailureWords(e, "Instapaper", headline, body);
+    if (e.reason == "status") body = "Instapaper answered with error " + std::to_string(e.status) + ".";
+  }
+  log("ui: browser failed reason=%s status=%d what=%s", e.reason.c_str(), e.status, article ? "article" : "list");
+  openAlert("Instapaper", headline.c_str(), body.c_str());
+}
+
+Refresh App::tapInstapaperUnavailable(int x, int y) {
+  BrowserData& b = browser();
+  if (questionButton(1).contains(x, y)) {
+    log("ui: dialog cancel name=instapaper_unavailable");
+    b.unavailableUrl.clear();
+    return closeOverlay("cancel");
+  }
+  if (!questionButton(0).contains(x, y)) return Refresh::None;
+  const std::string url = b.unavailableUrl;
+  b.unavailableUrl.clear();
+  log("ui: dialog ok name=instapaper_unavailable");
+  const Refresh closed = closeOverlay("open_page");
+  return moreRefresh(closed, browserFetch(url, "instapaper_page"));
 }
 
 bool App::takeWebCancel() {
@@ -447,6 +592,7 @@ std::string App::browserStatusText() const {
     case WebStep::Loading:
       break;
   }
+  if (b.fetchKind != BrowserFetch::Page) return "Loading from Instapaper…";
   const std::string host = hostOf(b.fetchUrl);
   return "Loading " + (host.empty() ? std::string("the page") : host) + "…";
 }
@@ -542,6 +688,20 @@ Refresh App::webFetchEnded(const WebFetchEnd& e, uint32_t nowMs) {
   log("ui: browser fetch ended ok=%d reason=%s status=%d", e.ok ? 1 : 0, e.reason.c_str(), e.status);
   if (e.reason == "cancelled") return shown ? noteRefresh(Refresh::Fast) : Refresh::None;
   const UseFont use(*this, screenFont());
+  const bool article = b.fetchKind == BrowserFetch::InstapaperArticle;
+  if (article && !e.ok) {
+    if (!shown || overlay_ != Overlay::None) return shown ? noteRefresh(Refresh::Fast) : Refresh::None;
+    if (e.reason == "status" && e.status == 400 && !b.instapaper.pageUrl.empty()) {
+      // No text from Instapaper: its own page offered instead.
+      b.unavailableUrl = b.instapaper.pageUrl;
+      overlay_ = Overlay::InstapaperUnavailable;
+      log("ui: browser failed reason=status status=400 what=article");
+      log("ui: dialog open name=instapaper_unavailable host=%s", hostOf(b.unavailableUrl).c_str());
+    } else {
+      instapaperFailed(e);
+    }
+    return noteRefresh(Refresh::Fast);
+  }
   if (e.ok) {
     // Only what the Browser reads: an HTML page.
     const bool html = e.name.size() > 5 && e.name.compare(e.name.size() - 5, 5, ".html") == 0;
@@ -554,7 +714,8 @@ Refresh App::webFetchEnded(const WebFetchEnd& e, uint32_t nowMs) {
     }
     web::ListEntry entry;
     entry.name = e.name;
-    entry.url = b.fetchUrl;
+    // An article's page is its own address's, not the API's.
+    entry.url = article ? b.instapaper.pageUrl : b.fetchUrl;
     // Reloaded: at the place it was read to, as near as the new text has it.
     if (b.fetchReload && b.page && b.open.name == e.name) entry.place = b.reloadPlace;
     if (!b.listsRead) browserReadLists();
@@ -593,7 +754,10 @@ bool App::browserMenuItem(const char* name, Refresh& r) {
     if (!b.page || b.open.url.empty()) return true;
     browserKeepPlace();
     const bool busy = b.fetching;
-    r = browserFetch(b.open.url, "reload");
+    // An Instapaper article from Instapaper again, the rest from its site.
+    int64_t id = 0;
+    r = web::instapaperIdOf(b.open.name, id) ? browserFetchInstapaper(true, b.open, "reload")
+                                              : browserFetch(b.open.url, "reload");
     if (!busy && b.fetching) {
       b.fetchReload = true;
       b.reloadPlace = b.open.place;
@@ -637,6 +801,7 @@ Refresh App::tapBrowser(int x, int y) {
     return readerTurn(x < area().w / 3 ? -1 : +1, "tap");
   }
   if (browserGoButton().contains(x, y)) return openWebAddress();
+  if (browserRefreshButton().contains(x, y)) return browserFetchInstapaper(false, web::ListEntry(), "refresh");
   if (!b.cardReady || y < browserListTop() || x >= area().w - 28) return Refresh::None;
   const int row = (y - browserListTop()) / layout().rowH();
   if (row >= browserRowsPerPage()) return Refresh::None;
@@ -645,8 +810,13 @@ Refresh App::tapBrowser(int x, int y) {
   if (i < 0 || i >= static_cast<int>(list.size())) return Refresh::None;
   const web::ListEntry e = list[static_cast<size_t>(i)];
   log("ui: browser row list=%s row=%d", kListLogNames[static_cast<int>(b.shown)], i + 1);
-  // A kept page opens at once; a bookmark is an address, fetched.
+  // A kept page opens at once; a bookmark is an address, fetched; an
+  // Instapaper article opens its copy, else is fetched from Instapaper.
   if (b.shown == BrowserList::Bookmarks) return browserFetch(e.url, "bookmark");
+  if (b.shown == BrowserList::Instapaper) {
+    uint64_t bytes = 0;
+    if (!webPages_ || !webPages_->size(e.name, bytes)) return browserFetchInstapaper(true, e, "row");
+  }
   return browserOpenPage(e, true, "list");
 }
 
@@ -693,10 +863,12 @@ void App::drawBrowser(Surface& s) const {
       const CardWords& w = cardWords();
       drawEmptyList(s, actionBarTop(), w.what, w.then);
     } else if (entries.empty()) {
-      static const char* const kWhat[kBrowserLists] = {"No pages yet", "No saved pages", "No bookmarks"};
+      static const char* const kWhat[kBrowserLists] = {"No pages yet", "No saved pages", "No bookmarks",
+                                                       "No unread articles"};
       static const char* const kThen[kBrowserLists] = {
           "Tap Go to… and type an address.", "To keep a page, choose Save Page in its Page menu.",
-          "To add one, choose Add Bookmark in a page's Page menu."};
+          "To add one, choose Add Bookmark in a page's Page menu.",
+          "Tap Refresh to get them from Instapaper."};
       drawEmptyList(s, actionBarTop(), kWhat[list], kThen[list]);
     }
     const fonts::Family& fam = fonts::family(readerFont());
@@ -710,6 +882,7 @@ void App::drawBrowser(Surface& s) const {
       s.text(body, l.px(kRowX), top + textInset, label.c_str(), kBlack);
     }
     chrome::actionButton(s, browserGoButton(), kGoLabel[0]);
+    if (b.shown == BrowserList::Instapaper) chrome::actionButton(s, browserRefreshButton(), kGoLabel[1]);
   }
   if (b.fetching) {
     // Over the foot: what stood there stays put under it.

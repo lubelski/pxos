@@ -16,8 +16,22 @@
 namespace ui {
 
 // The lists, in the picker's order; the state (as-browser) stores the number.
-enum class BrowserList : uint8_t { Recent, Saved, Bookmarks };
-constexpr int kBrowserLists = 3;
+// Instapaper's (docs/instapaper.md) is in the picker only while a token is
+// kept.
+enum class BrowserList : uint8_t { Recent, Saved, Bookmarks, Instapaper };
+constexpr int kBrowserLists = 4;
+
+// What a fetch the Browser asked for is: a page at an address, Instapaper's
+// list of unread articles, or one article's text (main.cpp makes the
+// request, with the token, for the last two).
+enum class BrowserFetch : uint8_t { Page, InstapaperList, InstapaperArticle };
+
+// An Instapaper fetch, as main.cpp takes it (App::takeInstapaperFetch()).
+struct InstapaperAsk {
+  bool article = false;  // else the list
+  int64_t id = 0;        // the article's bookmark
+  std::string pageUrl;   // its own address, for its page's sidecar
+};
 
 // Where a fetch is, as main.cpp says (App::webFetchStep()).
 enum class WebStep : uint8_t { Asked, Joining, Loading, Stopping };
@@ -61,6 +75,14 @@ struct BrowserData {
   // Reload: the page open fetched again, opened again at its place.
   bool fetchReload = false;
   uint32_t reloadPlace = 0;
+  // What the fetch is, and for an Instapaper article which.
+  BrowserFetch fetchKind = BrowserFetch::Page;
+  InstapaperAsk instapaper;
+  // Whether each list's file was on the card when read: Instapaper's list
+  // fetches by itself only the first time, when it has none.
+  bool listThere[kBrowserLists] = {};
+  // An article Instapaper has no text for: its own address, offered.
+  std::string unavailableUrl;
   // The Go to… dialog's field.
   std::string address;
 };

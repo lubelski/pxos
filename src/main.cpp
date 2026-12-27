@@ -1393,6 +1393,7 @@ const char* webRefusal(bool needCard = true) {
 // sleep, or another user of the radio turns it off at once.
 constexpr uint32_t kBrowserRadioMs = 3 * 60 * 1000;
 bool browserFetching = false;  // a fetch the Browser asked for is running
+bool browserFetchingList = false;  // and it is Instapaper's list, kept in memory
 std::atomic<bool> browserRadio{false};  // the radio is on, kept for the Browser (read by the Wi-Fi task)
 uint32_t browserRadioSince = 0;
 net::WebService::Step browserStepShown = net::WebService::Step::Idle;
@@ -2868,9 +2869,34 @@ void serviceBrowser() {
     if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
   };
   std::string url;
-  if (app->takeWebFetch(url)) {
+  ui::InstapaperAsk ask;
+  const bool page = app->takeWebFetch(url);
+  const bool instapaper = !page && app->takeInstapaperFetch(ask);
+  if (page || instapaper) {
+    // A page, or from Instapaper (docs/instapaper.md) with the token: its
+    // list kept in memory and read here, an article made into its page on
+    // the worker and kept on the card as any page is.
     const char* why = webRefusal();
-    if (!why && webService.start(url, true, why, true, webClockSeconds())) {
+    net::WebRequest q;
+    q.url = url;
+    q.keepRadio = true;
+    q.clockSeconds = webClockSeconds();
+    if (instapaper && !why) {
+      q.url = ask.article ? web::instapaperParseUrl(ask.id)
+                          : web::instapaperBookmarksUrl(web::kInstapaperListLimit, 0);
+      q.bearer = instapaperAccount.token();
+      q.accept = "application/json";
+      if (ask.article) {
+        q.saveAs = web::instapaperPageName(ask.id);
+        q.pageUrl = ask.pageUrl;
+        q.shape = web::instapaperArticlePage;
+      } else {
+        q.toMemory = true;
+      }
+      if (q.bearer.empty()) why = "no_token";
+    }
+    browserFetchingList = instapaper && !ask.article;
+    if (!why && webService.start(std::move(q), why)) {
       // Cancel ends a join's wait, as Sync's Stop does (Sync sets its own).
       net::setWaitHook([] { return webService.cancelled(); });
       if (!startWebWorker(webService)) {
@@ -2878,12 +2904,13 @@ void serviceBrowser() {
         why = "task";
       }
     }
+    web::wipe(q.bearer);
     if (why) {
       serial_log::print("ui: browser fetch refused reason=%s\n", why);
       ui::WebFetchEnd e;
       e.reason = why;
       e.network = wifiCredentials().network;
-      shown(app->webFetchEnded(e, millis()));
+      shown(browserFetchingList ? app->instapaperListEnded(e, nullptr, millis()) : app->webFetchEnded(e, millis()));
     } else {
       browserFetching = true;
       browserStepShown = net::WebService::Step::Idle;
@@ -2912,7 +2939,17 @@ void serviceBrowser() {
     const size_t slash = d.file.rfind('/');
     e.name = slash == std::string::npos ? d.file : d.file.substr(slash + 1);
     e.network = wifiCredentials().network;
-    shown(app->webFetchEnded(e, millis()));
+    if (browserFetchingList) {
+      // Instapaper's list: read here from the answer kept in memory.
+      net::WebBody body;
+      web::BookmarkPage list;
+      const bool read = d.ok && webService.takeBody(body) &&
+                        web::parseBookmarks(std::string_view(reinterpret_cast<const char*>(body.data()), body.size()),
+                                            list, web::kInstapaperListLimit);
+      shown(app->instapaperListEnded(e, read ? &list : nullptr, millis()));
+    } else {
+      shown(app->webFetchEnded(e, millis()));
+    }
     autoSleep.activity(millis());
   }
   if (browserRadio && !webService.busy()) {

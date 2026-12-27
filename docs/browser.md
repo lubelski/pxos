@@ -27,11 +27,18 @@ Books' library picks its order:
 | Recent | every page opened, the newest first, up to 50 | the copy on the card, at its place |
 | Saved | each page chosen with Save Page, until it is removed | the copy on the card, at its place |
 | Bookmarks | each address chosen with Add Bookmark | a fresh fetch of the address |
+| Instapaper | the account's unread articles, newest first, up to 50; there only with a token kept | the copy on the card, or the article fetched from Instapaper |
 
 Each list holds one kind of thing. Recent and Saved hold pages, which
 open at once with no Wi-Fi. Bookmarks hold addresses, which are fetched.
-When a page falls off the end of Recent, its file goes too, unless it is
-Saved. Nothing is shipped in any list.
+Instapaper holds articles, kept on the card as they are read. When a page
+falls off the end of Recent, its file goes too, unless Saved or
+Instapaper's list holds it. Nothing is shipped in any list.
+
+Instapaper's list is kept on the card and opens with Wi-Fi off. Picking
+it fetches nothing once a copy is on the card; Refresh, beside Go to… on
+that list only, fetches it again. [instapaper.md](instapaper.md#the-list-and-its-articles)
+has the whole of it.
 
 An empty list says what it is and how to fill it ("No pages yet", "Tap Go
 to… and type an address."). Without a card, the lists say what Files and
@@ -156,6 +163,7 @@ On the card, in `/pxos/web/`, beside the pages ([web.md](web.md)):
 | `recent.list` | Recent, at most 50 |
 | `saved.list` | Saved, at most 500 |
 | `bookmarks.list` | Bookmarks, at most 500 |
+| `instapaper.list` | Instapaper's list as last fetched, at most 50 |
 
 Each is text: a first line `pxos-web-list 1`, then a line an entry, its
 fields split by tabs: the page's file name (none for a bookmark), its
@@ -178,15 +186,16 @@ shown, and whether a page was open. The Browser's preferences are
 | `ui: browser open name= place= back= why=` | a page opened (`fetch`, `list`, `link`, `back`, `reopen`, `serial`) |
 | `ui: browser back to name= left=` | Back to a page |
 | `ui: browser lists list= why=` | Back to the lists |
-| `ui: browser fetch host= why=` | a fetch asked for (`address`, `bookmark`, `link`, `reload`) |
+| `ui: browser fetch host= why=` | a fetch asked for (`address`, `bookmark`, `link`, `reload`; from Instapaper `first`, `refresh`, `row`, and `instapaper_page` for an article's own page) |
+| `ui: browser instapaper list entries= total= left=` | Instapaper's list read |
 | `ui: browser link n= host= kept=0\|1 [list=]` | a link tapped: its number on the page, and whether a copy opened |
 | `ui: browser fetch step=joining\|loading` | its status line changed |
 | `ui: browser fetch cancel taken=0\|1` | Cancel |
 | `ui: browser fetch refused reason=` | main.cpp refused it at once (as `web fetch`'s reasons) |
 | `ui: browser fetch ended ok= reason= status=` | its end |
-| `ui: browser failed reason= status=` | the alert |
+| `ui: browser failed reason= status=` | the alert (`what=list\|article` for Instapaper's) |
 | `ui: browser saved\|unsaved name= saved=`, `ui: browser bookmarked\|unbookmarked bookmarks=` | Save, and the Page menu |
-| `ui: browser page removed name= ok=` | a page fallen off Recent, its file gone |
+| `ui: browser page removed name= ok=` | a page fallen off Recent, or an article off Instapaper's list, its file gone |
 | `ui: browser radio off why=idle\|left\|sleep\|sync\|wifi ms=` | the kept radio turned off |
 | `ui: app state save app=browser list= view=` | as the other apps |
 

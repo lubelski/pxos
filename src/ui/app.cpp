@@ -380,7 +380,8 @@ constexpr const char* kOverlayNames[] = {"none",          "menu",           "pop
                                          "category_question", "memo_details",  "calc_tape",  "timer_done",
                                          "app_category",  "wifi_text",      "confirm_forget_mac", "event_details",
                                          "event_time",    "confirm_mac_restore", "file_details", "reader_font",
-                                         "floating_bar",  "web_address",    "instapaper",     "instapaper_token"};
+                                         "floating_bar",  "web_address",    "instapaper",     "instapaper_token",
+                                         "instapaper_unavailable"};
 
 // "2026-11-29T09:41:00", or "none".
 void isoTime(bool valid, int64_t seconds, char* out, size_t len) {
@@ -1440,7 +1441,7 @@ void App::describe(char* out, size_t len) const {
       break;
     }
     case Screen::Browser: {
-      static const char* const kLists[] = {"recent", "saved", "bookmarks"};
+      static const char* const kLists[] = {"recent", "saved", "bookmarks", "instapaper"};
       std::snprintf(screen, sizeof(screen), "browser:%s",
                     browser().page ? "page" : kLists[static_cast<int>(browser().shown)]);
       break;
@@ -1738,7 +1739,7 @@ Rect App::lowerLeftButtonAt(int i) const {
     case Screen::Reader:
       return readerView_ == ReaderView::Contents ? readerDoneButton() : Rect{0, 0, 0, 0};
     case Screen::Browser:
-      return !browser().page && i == 0 ? browserGoButton() : Rect{0, 0, 0, 0};
+      return browser().page ? Rect{0, 0, 0, 0} : i == 0 ? browserGoButton() : browserRefreshButton();
     case Screen::Script:
       return scriptButton(i);
     default:
@@ -1798,6 +1799,7 @@ Rect App::overlayButtonIn(int i) const {
     case Overlay::ConfirmImport:
     case Overlay::ConfirmRestore:
     case Overlay::ConfirmMacRestore:
+    case Overlay::InstapaperUnavailable:
       return i < 2 ? questionButton(i) : Rect{};
     case Overlay::Alert:
       return i == 0 ? alertDone() : Rect{};
@@ -2031,7 +2033,10 @@ Rect App::alertDone() const {
 }
 
 Rect App::questionButton(int i) const {
-  const char* const labels[2] = {overlay_ == Overlay::ConfirmImport ? "Import" : "Restore", "Cancel"};
+  const char* const labels[2] = {overlay_ == Overlay::ConfirmImport           ? "Import"
+                                 : overlay_ == Overlay::InstapaperUnavailable ? "Open Page"
+                                                                              : "Restore",
+                                 "Cancel"};
   return alertBox(kQuestion, kConfirmBelow).button(kConfirmW, labels, i, kConfirmLeft, kConfirmBelow);
 }
 
@@ -2061,6 +2066,7 @@ Point App::overlayShift() const {
     case Overlay::ConfirmImport:
     case Overlay::ConfirmRestore:
     case Overlay::ConfirmMacRestore:
+    case Overlay::InstapaperUnavailable:
       return dialogShift(alertBox(kQuestion, kConfirmBelow).r);
     default:
       return {0, 0};
@@ -3638,6 +3644,8 @@ Refresh App::tapOverlay(int x, int y) {
       return tapInstapaper(x, y);
     case Overlay::InstapaperToken:
       return tapInstapaperToken(x, y);
+    case Overlay::InstapaperUnavailable:
+      return tapInstapaperUnavailable(x, y);
     case Overlay::CategoryQuestion:
       return tapCategoryQuestion(x, y);
     case Overlay::MemoDetails:
@@ -4569,6 +4577,10 @@ void App::drawOverlay(Surface& s) const {
       return;
     case Overlay::InstapaperToken:
       drawInstapaperToken(s);
+      return;
+    case Overlay::InstapaperUnavailable:
+      drawQuestion(s, "Instapaper", "Instapaper has no text for this article. Open its own page instead?", "Open Page",
+                   nullptr, false);
       return;
     case Overlay::CategoryQuestion:
       drawCategoryQuestion(s);
