@@ -131,6 +131,13 @@ int millivoltsFor(int percent) {
 
 const char* resetReason() { return retained().woke ? "deepsleep" : "poweron"; }
 bool wokeFromDeepSleep() { return retained().woke; }
+// No watchdog and no core dump here: a hang in the simulator is the
+// scenario's timeout.
+bool watchLoop(uint32_t) { return false; }
+void pauseLoopWatch() {}
+void resumeLoopWatch() {}
+bool readCrash(Crash&) { return false; }
+bool eraseCrash() { return false; }
 void releaseSleepPins() {}
 
 bool powerButtonDown() { return (sim::buttonsAt(sim::now()) & (1u << InputManager::BTN_POWER)) != 0; }

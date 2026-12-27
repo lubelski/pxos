@@ -69,6 +69,7 @@
 #include "drive/drive_records.h"
 #include "log/serial_log.h"
 #include "power/board.h"
+#include "power/crash_report.h"
 #include "power/frontlight.h"
 #include "picture/draw.h"
 #include "power/power.h"
@@ -166,6 +167,19 @@ constexpr uint32_t kPollMs = 5;
 constexpr uint32_t kHeartbeatMs = 10000;
 // How often the clock is read from the clock chip while awake.
 constexpr uint32_t kClockSyncMs = 60000;
+// How long loop() may take before the watchdog restarts the device
+// (docs/power.md, "The watchdog"): many times the longest stretch a pass
+// rightly takes; what may rightly take longer pauses it (LoopWatchPause).
+constexpr uint32_t kLoopWatchMs = 60000;
+
+// A stretch that may rightly run past kLoopWatchMs, such as a sync session
+// waiting on the Mac: the loop is off the watchdog until it ends.
+struct LoopWatchPause {
+  LoopWatchPause() { power::board::pauseLoopWatch(); }
+  ~LoopWatchPause() { power::board::resumeLoopWatch(); }
+  LoopWatchPause(const LoopWatchPause&) = delete;
+  LoopWatchPause& operator=(const LoopWatchPause&) = delete;
+};
 
 uint8_t* tones = nullptr;  // 480 x 800 portrait, one byte per pixel (PSRAM)
 uint8_t* grayBase = nullptr;
@@ -1765,6 +1779,8 @@ void syncCommand(std::string_view rest) {
     return;
   }
   app->beforeSync();
+  // A join, then a session whose length grows with the records.
+  const LoopWatchPause pause;
   const uint32_t t0 = millis();
   const net::JoinReport j = net::radioJoin(wifiCredentials());
   logJoin("join", j);
@@ -1877,6 +1893,10 @@ bool syncOnStep(void* context, int step, const store::DeviceSyncReport& soFar) {
 }
 
 void syncAppSession(const std::string& chosen) {
+  // Joining takes up to 20 s, pairing waits up to 130 s for the code, and
+  // the session's length grows with the records; Stop and the session's
+  // own timeouts end it.
+  const LoopWatchPause pause;
   ui::SyncEnd end;
   const uint32_t t0 = millis();
   std::vector<std::string> choices;
@@ -2102,6 +2122,21 @@ void devCommand(const char* rest, uint32_t now);
 // with the records it is read from.
 void driveLastCommand();
 
+// The last crash, as the core dump in flash sums it up
+// (power/crash_report.h, docs/serial-log.md "After a crash"): at the boot
+// after one (`when=boot`), and for `coredump` (`when=command`). The summary
+// is addresses and names, never the dump's memory.
+void printCrash(const char* when) {
+  power::Crash c;
+  if (!power::board::readCrash(c)) {
+    serial_log::print("ui: coredump when=%s found=0\n", when);
+    return;
+  }
+  static char fields[512];  // off the loop task's stack
+  power::formatCrash(c, fields, sizeof(fields));
+  serial_log::print("ui: coredump when=%s found=1 %s\n", when, fields);
+}
+
 void runCommand(const char* line) {
   if (std::strcmp(line, "dev") == 0 || std::strncmp(line, "dev ", 4) == 0) {
     devCommand(line[3] == ' ' ? line + 4 : "", millis());
@@ -2145,6 +2180,14 @@ void runCommand(const char* line) {
     driveLastCommand();
     return;
   }
+  if (std::strcmp(line, "coredump") == 0) {
+    printCrash("command");
+    return;
+  }
+  if (std::strcmp(line, "coredump erase") == 0) {
+    serial_log::print("ui: coredump erase ok=%d\n", power::board::eraseCrash() ? 1 : 0);
+    return;
+  }
   int n = 0;
   char extra = 0;
   if (std::sscanf(line, "bench %d %c", &n, &extra) == 1) {
@@ -2163,6 +2206,7 @@ void runCommand(const char* line) {
       return;
     }
     benchRunning = true;
+    const LoopWatchPause pause;  // as long as `n` records take
     const store::BenchReport rep = store::runBench(storeFiles, n, storeEnv(), &cardCopy, benchHeap);
     if (!rep.ran) benchRunning = false;
     return;
@@ -2576,7 +2620,9 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
       serial_log::print("ui: timer sleep_arm stage=light left_ms=%lld wake_in_ms=%lu\n", static_cast<long long>(timerLeft),
                         static_cast<unsigned long>(plan.ms));
     power::board::flushLog();
+    power::board::pauseLoopWatch();  // up to an hour asleep
     const power::board::Wake w = power::board::lightSleep(plan.ms);
+    power::board::resumeLoopWatch();
     if (w == power::board::Wake::Button) {
       wakeFromLight(rec, asleepAt, "button");
       return;
@@ -3063,6 +3109,31 @@ void webListCommand() {
   serial_log::print("ui: web list pages=%u\n", static_cast<unsigned>(pages.size()));
 }
 
+// `dev hang` and `dev crash` (docs/developer-mode.md): the loop's watchdog
+// and the core dump tried on purpose. What is saved is saved first, as at
+// a restart. A hang spins until the watchdog restarts the device
+// (kLoopWatchMs, `reset=task_wdt`); a crash aborts at once (`reset=panic`).
+// The simulator, with no watchdog to end a hang, refuses both.
+void devBreak(dev::Kind kind) {
+#ifdef ESP_PLATFORM
+  const bool hang = kind == dev::Kind::Hang;
+  serial_log::print("ui: dev %s saving=1 watchdog_s=%lu\n", dev::kindName(kind),
+                    static_cast<unsigned long>(kLoopWatchMs / 1000));
+  if (kAsyncRefresh) display.waitRefreshComplete();
+  saveChanged();
+  flushStore();
+  cardCopy.pause();
+  LittleFS.end();
+  nvs.end();
+  power::board::flushLog();
+  if (!hang) abort();
+  volatile uint32_t spins = 0;
+  for (;;) spins = spins + 1;
+#else
+  serial_log::print("ui: dev refused reason=simulator command=%s\n", dev::kindName(kind));
+#endif
+}
+
 void devCommand(const char* rest, uint32_t now) {
   dev::Command c;
   const char* why = "";
@@ -3139,6 +3210,10 @@ void devCommand(const char* rest, uint32_t now) {
       if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
       return;
     }
+    case dev::Kind::Hang:
+    case dev::Kind::Crash:
+      devBreak(c.kind);
+      return;
     default:
       return;
   }
@@ -3225,6 +3300,9 @@ void driveLastCommand() {
 // written, app1 made the boot partition, and a restart into the Drive
 // image. Any refusal leaves PxOS as it was, the card back in use.
 void driveShare() {
+  // Waits for the card copy's file in hand and the card's check, and
+  // checks the Drive image in app1 whole; ends in a restart or a refusal.
+  const LoopWatchPause pause;
   ui::DriveChecks c;
   drive::ImageId image;
   c.imageFound = readDriveImage(image);
@@ -3502,6 +3580,8 @@ void setup() {
   serial_log::print("ui: power reset=%s resumed=%d auto_sleep_min=%d light_sleep_min=%lu\n",
                     power::board::resetReason(), resumed ? 1 : 0, app->settings().autoSleepMinutes,
                     static_cast<unsigned long>(kLightSleep ? power::kLightSleepMs / 60000 : 0));
+  // After a crash, what the core dump says of it, once (`coredump` again).
+  if (power::crashReset(power::board::resetReason())) printCrash("boot");
 
   const power::Battery booted = readBattery(resumed ? "wake" : "boot", millis());
   if (resumed) {
@@ -3554,6 +3634,9 @@ void setup() {
   autoSleep.activity(millis());
   if (!refreshing()) firstScreenUp(millis());
   if (wakePending && !refreshing()) logWake(millis());
+  // From here on a loop() that stops coming round restarts the device.
+  serial_log::print("ui: loop_watchdog timeout_s=%lu on=%d\n", static_cast<unsigned long>(kLoopWatchMs / 1000),
+                    power::board::watchLoop(kLoopWatchMs) ? 1 : 0);
 }
 
 void loop() {

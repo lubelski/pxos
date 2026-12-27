@@ -18,13 +18,35 @@
 namespace power {
 struct LastLines;
 struct GaugeRegisters;
+struct Crash;
 }
 
 namespace power::board {
 
 // Why the chip last reset: "poweron", "deepsleep", "sw", "usb", "panic",
-// "wdt", "brownout" or "other".
+// "task_wdt" (the task watchdog: the loop stopped coming round, or the
+// idle task on core 0 was starved), "int_wdt" (the interrupt watchdog),
+// "wdt" (another watchdog), "brownout" or "other".
 const char* resetReason();
+
+// The loop's watchdog (docs/power.md, "The watchdog"). watchLoop() sets
+// ESP-IDF's task watchdog to `timeoutMs`, for the idle task it watches
+// already as well, and puts Arduino's loop task under it: Arduino feeds it
+// before each loop(), and a loop() that does not come round in time makes
+// the chip panic, write a core dump and restart, resetReason() "task_wdt".
+// Call it from the loop task, once. False when the watchdog would not take
+// it. pauseLoopWatch() takes the loop off it, around a stretch that may
+// rightly run longer (a sync session, a light sleep), and resumeLoopWatch()
+// puts it back, fed; the pauses nest. The simulator has no watchdog.
+bool watchLoop(uint32_t timeoutMs);
+void pauseLoopWatch();
+void resumeLoopWatch();
+
+// The core dump in flash (power/crash_report.h): its summary, when one is
+// there and whole; and erasing it. Neither reads the dump's memory. The
+// simulator has none.
+bool readCrash(Crash& out);
+bool eraseCrash();
 // True when this boot is a wake from deep sleep.
 bool wokeFromDeepSleep();
 // After a deep-sleep wake: gives the power button's pin back to the GPIO
