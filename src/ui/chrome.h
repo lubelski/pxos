@@ -19,9 +19,8 @@ namespace ui::chrome {
 
 // Dark appearance (Preferences > Display > Appearance, docs/display.md):
 // while it is on, the parts here draw by dark mode's rules, still dark on
-// light: dialog title bands outlined, not filled, and
-// paper (black once turned over) where a list's or a dialog's shadow or
-// margin falls. The App turns the area's tones over after drawing
+// light: paper (black once turned over) where a list's or a dialog's
+// shadow or margin falls. The App turns the area's tones over after drawing
 // (App::draw()), so what is drawn here as paper shows black. Set only for
 // the length of a draw, by DarkDrawing. Both are ui/dark.h's, which WxOS's
 // shell shares.
@@ -250,7 +249,8 @@ void divider(Surface& s, const Rect& r);
 // A command button: a rectangle with a 2 px border and each corner cut by
 // a 4 px chamfer, at 45 degrees, its stroke 2 px across in every row along
 // the cut (owner, 2026-12-04: "2px border, a 4px chamfer at the corner").
-// The default (primary) button comes first. No shadow: the border is the
+// A dialog's default button is dialogButton()'s, filled, at the right of
+// its row (DialogBox::button()). No shadow: the border is the
 // same weight all round (owner, 2026-12-05). Gray4: a checkered light fill,
 // the primary's solid light gray (design option F). Mono: no fill. Its
 // label sits at
@@ -320,12 +320,70 @@ void chevronDown(Surface& s, float x, float y);  // 16 x 9
 // A list's check box, `r` (28 x 28 px at Classic's line).
 void checkBox(Surface& s, const Rect& r, bool ticked);
 
-// A dialog: rounded frame with a black title band, LineLayout::
-// dialogTitleH() tall for `type`, the line of the font it draws in. Dark
-// (dark()), the band is not filled: its title is in ink, with a 2 px rule
-// under the band, and a margin of listShadow(type) px of paper all round
-// the frame covers what is under it.
-void dialogFrame(Surface& s, const Rect& r, const char* title, const LineLayout& type = kClassicLayout);
+// --- Dialogs ------------------------------------------------------------------
+//
+// Every dialog, alert and question has one look and one place
+// (docs/layout.md#dialogs; the owner's round of 2026-12-27, Figma "PxOS
+// Apps", page "Dialogs and Preferences: round 1"):
+//   - Width: the area's, less the layout's side margin (dialogMargin(),
+//     16 px at Classic's line, as a list's rows have) at each side, less its
+//     shadow, so the box and its shadow keep the margin. Turned, no wider
+//     than it is upright (the 480 px side less the same), centered.
+//   - Place: its top kDialogTopUnderTitle px under the title row's foot
+//     (220 px down at Classic's line), so a taller dialog grows down and its
+//     title never moves. One too tall to end a margin above the area's foot,
+//     or above the keyboard's rule while it is open below the screen, moves
+//     up as far as it must, and no higher than kDialogMinTop. One too tall
+//     for that too (a long Preferences dialog turned) ends nearer the
+//     foot, as near as kDialogMinTop.
+//   - Frame: square corners, a kDialogBorder px border, and a solid black
+//     shadow dialogShadow() px to the right and below. Dark (dark()), the
+//     shadow would be black on black, so a margin of paper (black once
+//     turned over) that wide runs all round instead, covering what is
+//     under it, and the white border alone sets the box off.
+//   - Title: Bold on paper at the left, a rule under it, as an app's title
+//     row is (kDialogTitleBand switches back to a black band, chrome.cpp).
+//   - Buttons: along the foot under a rule, right-aligned, the default
+//     action rightmost and filled (dialogButton()).
+constexpr int kDialogBorder = 2;
+// The rules under the title and over the buttons: the border's weight, as
+// a rule across a list matches its border (owner, 2026-12-09: "an interior
+// dividing line should match line weight to the border").
+constexpr int kDialogRuleH = kDialogBorder;
+constexpr int kDialogTopUnderTitle = 164;
+constexpr int kDialogMinTop = 4;
+// The most buttons a dialog's row holds (DialogBox::button()).
+constexpr int kDialogMaxButtons = 4;
+constexpr int dialogMargin(const LineLayout& type) { return type.px(16); }
+constexpr int dialogShadow(const LineLayout& type) { return type.px(4); }
+constexpr int dialogTop(const LineLayout& type) { return type.titleH() + kDialogTopUnderTitle; }
+constexpr int dialogWidth(Size area, const LineLayout& type) {
+  const int across = area.w < kScreenW ? area.w : kScreenW;
+  return across - 2 * dialogMargin(type) - dialogShadow(type);
+}
+// The place of a dialog `h` tall, laid out for `type`, in an area of size
+// `area`: as above, its foot no lower than a margin above the keyboard's
+// rule `kbTop` (-1 while none is open below the screen), or, if it would
+// not fit above the keyboard even at kDialogMinTop, over the keys as with
+// the keyboard closed. `w` 0 is dialogWidth(); a dialog drawn at fixed
+// sizes (Set Time) gives its own.
+Rect dialogPlace(Size area, int h, const LineLayout& type, int kbTop = -1, int w = 0);
+// The tallest dialog that stands at dialogTop() without moving up, for a
+// dialog that chooses its height from the room it has (Edit Categories'
+// rows, a long Preferences dialog's pitch).
+int dialogRoom(Size area, const LineLayout& type, int kbTop = -1);
+// The tallest dialog that fits at all: from kDialogMinTop to a margin above
+// the keyboard's rule while it is open below, else to kDialogMinTop above
+// the area's foot.
+int dialogMostH(Size area, const LineLayout& type, int kbTop = -1);
+// A dialog's frame and title at `r`, laid out for `type`, the line of the
+// font it draws in; with `buttons`, the rule over its row of buttons
+// (DialogBox::buttonTop()). Busy has none.
+void dialogFrame(Surface& s, const Rect& r, const char* title, const LineLayout& type = kClassicLayout,
+                 bool buttons = true);
+// A dialog's button: a command button's shape; the default action filled,
+// its label white on black, the others as every command button is.
+void dialogButton(Surface& s, const Rect& r, const char* label, bool isDefault, const LineLayout& type = kClassicLayout);
 // A dialog laid out for `type` (line_layout.h): where its parts go, each
 // given as Classic's place in it (from its left and top edges).
 struct DialogBox {
@@ -333,19 +391,24 @@ struct DialogBox {
   LineLayout type;
   constexpr int x(int c) const { return r.x + type.px(c); }
   constexpr int y(int c) const { return r.y + type.px(c); }
-  // The top of its buttons, `below` (Classic's) above its foot.
-  constexpr int buttonTop(int below = 24) const { return r.bottom() - type.px(below) - type.buttonH(); }
-  // Button `i` of its row of buttons from Classic's x `left`, each of
-  // Classic's width `widths[i]` (rowButton()).
-  Rect button(const int* widths, const char* const* labels, int i, int left = 16, int below = 24, int gap = 16) const;
+  // The top of its buttons: LineLayout::dialogButtonGap() above its foot.
+  constexpr int buttonTop() const { return r.bottom() - type.dialogButtonGap() - type.buttonH(); }
+  // The top of the rule over them.
+  constexpr int buttonRuleTop() const { return buttonTop() - type.dialogButtonGap() - kDialogRuleH; }
+  // Button `i` of its row of buttons, right-aligned: 0, the default, at
+  // the right, each further one to the left of the one before, `gap`
+  // (Classic's) apart, each of Classic's width `widths[i]` widened for its
+  // label (LineLayout::buttonW()). A button a dialog does not show in some
+  // state is still counted, so the others keep their places. A row too
+  // wide for the dialog less its margins closes its gaps to 8 px, then
+  // narrows its widest buttons, never below their labels.
+  Rect buttonOf(const int* widths, const char* const* labels, int n, int i, int gap = 16) const;
+  template <int N>
+  Rect button(const int (&widths)[N], const char* const (&labels)[N], int i, int gap = 16) const {
+    static_assert(N <= kDialogMaxButtons, "a dialog's row of buttons holds at most kDialogMaxButtons");
+    return buttonOf(widths, labels, N, i, gap);
+  }
 };
-// The place of a dialog drawn at `c` at Classic's line, laid out for
-// `type`: Classic's width and height scaled (LineLayout::dialogH(), its
-// buttons `below` above its foot), centered across where `c` was, its foot
-// where `c`'s was.
-constexpr Rect dialogRect(const Rect& c, const LineLayout& type, int below = 24) {
-  return {c.x + (c.w - type.px(c.w)) / 2, c.bottom() - type.dialogH(c.h, below), type.px(c.w), type.dialogH(c.h, below)};
-}
 // An alert's mark in a circle `d` px across at (x, y): a question mark, or an
 // exclamation mark, drawn in 6 px strokes, the same in every font.
 void alertMark(Surface& s, int x, int y, int d, bool question);

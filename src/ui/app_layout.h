@@ -39,35 +39,39 @@ inline constexpr int kRowH = 62;
 // The Delete and Restart alerts, at Classic's line (App::alertBox()).
 inline constexpr Rect kConfirm = {8, 230, 464, 330};
 
-// Set Time and Set Date dialogs share a frame, spinners and buttons.
-inline constexpr Rect kDialog = {8, 300, 464, 412};
-inline constexpr Rect kOk = {40, 632, 140, 56};
-inline constexpr Rect kCancel = {196, 632, 160, 56};
+// Set Time and Set Date dialogs share a frame, spinners and buttons. They
+// are drawn at Classic's sizes in every font, at these places, and shifted
+// to where every dialog stands (App::dialogShift()): 444 px wide, the
+// Classic dialogs' width on the 480 px side. The buttons are right-aligned
+// along the foot, OK rightmost, 16 px above it and from its right edge.
+inline constexpr Rect kDialog = {16, 300, 444, 412};
+inline constexpr Rect kOk = {304, 640, 140, 56};
+inline constexpr Rect kCancel = {128, 640, 160, 56};
 
-// Datebook's Go to Date: Set Date with Today beside OK and Cancel.
-inline constexpr Rect kGoToOk = {24, 632, 124, 56};
-inline constexpr Rect kGoToCancel = {160, 632, 140, 56};
-inline constexpr Rect kGoToToday = {312, 632, 144, 56};
+// Datebook's Go to Date: Set Date with Today to the left of Cancel and OK.
+inline constexpr Rect kGoToOk = {334, 640, 110, 56};
+inline constexpr Rect kGoToCancel = {188, 640, 130, 56};
+inline constexpr Rect kGoToToday = {52, 640, 120, 56};
 
 // Datebook's Event Time (design page "Datebook", row 4): Start and End as
 // two fields, Set Time's digits and spinners under them (Set Date's when
 // All day is ticked, in the same place), All day, OK and Cancel. Drawn at
-// Classic's sizes in every font, as Set Time and Set Date are, its foot
-// where theirs is.
-inline constexpr Rect kEventTimeDialog = {8, 180, 464, 532};
-inline constexpr Rect kEventTimeField[2] = {{24, 250, 208, 76}, {248, 250, 208, 76}};
-inline constexpr Rect kEventTimeHour = {12, 342, 146, 140};    // hit area; drawn to fit the hour
-inline constexpr Rect kEventTimeMinute = {198, 342, 172, 140};
-inline constexpr Rect kEventTimeDate[3] = {{24, 360, 96, 104}, {128, 360, 104, 104}, {240, 360, 132, 104}};
-inline constexpr Rect kEventTimeUp = {384, 342, 72, 66};
-inline constexpr Rect kEventTimeDown = {384, 416, 72, 66};
+// Classic's sizes in every font, as Set Time and Set Date are, standing
+// where every dialog does (App::dialogShift()).
+inline constexpr Rect kEventTimeDialog = {16, 180, 444, 492};
+inline constexpr Rect kEventTimeField[2] = {{32, 250, 198, 76}, {246, 250, 198, 76}};
+inline constexpr Rect kEventTimeHour = {20, 342, 138, 140};    // hit area; drawn to fit the hour
+inline constexpr Rect kEventTimeMinute = {198, 342, 164, 140};
+inline constexpr Rect kEventTimeDate[3] = {{24, 360, 96, 104}, {128, 360, 104, 104}, {240, 360, 124, 104}};
+inline constexpr Rect kEventTimeUp = {376, 342, 72, 66};
+inline constexpr Rect kEventTimeDown = {376, 416, 72, 66};
 inline constexpr Rect kEventTimeAllDay = {24, 498, 220, 56};  // the box and its label
 // On the 12-hour clock, am and pm beside All day, as Set Time's are under
 // its digits, their right edge the spinners'.
-inline constexpr Rect kEventTimeAm = {256, 500, 100, 54};
-inline constexpr Rect kEventTimePm = {356, 500, 100, 54};
-inline constexpr Rect kEventTimeOk = {40, 632, 140, 56};
-inline constexpr Rect kEventTimeCancel = {196, 632, 160, 56};
+inline constexpr Rect kEventTimeAm = {248, 500, 100, 54};
+inline constexpr Rect kEventTimePm = {348, 500, 100, 54};
+inline constexpr Rect kEventTimeOk = {304, 600, 140, 56};
+inline constexpr Rect kEventTimeCancel = {128, 600, 160, 56};
 // Its tapped parts, for the tests: Start, End, the hour (or day), the
 // minutes (or month), the year, Up, Down, All day, am, pm.
 inline constexpr int kEventTimeRows = 10;

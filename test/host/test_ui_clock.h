@@ -76,7 +76,7 @@ void test_clock_app() {
   CHECK(tapMenu(r, 0) == Refresh::Fast);
   CHECK(r.at("screen=clock page=1/1 overlay=set_time"));
   CHECK(logged("ui: dialog open name=set_time from=menu"));
-  r.tap(kSpinUpAt.x, kSpinUpAt.y);  // the minute, one on
+  tapDialog(r, kSpinUpAt.x, kSpinUpAt.y);  // the minute, one on
   tapButton(r, 0);
   CHECK(r.at("screen=clock page=1/1 overlay=none"));
   CHECK(logged("ui: set_time 10:01 am"));

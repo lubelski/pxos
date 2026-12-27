@@ -23,14 +23,14 @@
 0:WAIT:^ui: shown screen=browser:recent .*overlay=instapaper
 0:SHOT:instapaper-taken.png
 # Check.
-200:TAP:255,676
+200:TAP:282,472
 0:WAIT:^ui: instapaper check asked why=button$
 0:WAIT:^ui: web fetch start host=www.instapaper.com tls=1 .* auth=1$
 0:WAIT:^ui: instapaper check ended result=accepted reason=none status=200$
 0:WAIT:^ui: shown screen=browser:recent .*overlay=instapaper
 0:SHOT:instapaper-accepted.png
 # Set Token...: "wrongtoken" typed and saved.
-200:TAP:106,676
+200:TAP:123,472
 0:WAIT:^ui: dialog open name=instapaper_token$
 0:WAIT:^ui: shown screen=browser:recent .*overlay=instapaper_token kb=letters
 700:TAP:75,574
@@ -54,18 +54,18 @@
 700:TAP:334,698
 0:WAIT:^ui: kb key=\*$
 0:SHOT:instapaper-typed.png
-200:TAP:85,487
+200:TAP:382,466
 0:WAIT:^ui: dialog ok name=instapaper_token result=saved$
 0:WAIT:^ui: instapaper check asked why=saved$
 0:WAIT:^ui: instapaper check ended result=not_accepted reason=status status=401$
 0:WAIT:^ui: shown screen=browser:recent .*overlay=instapaper
 0:SHOT:instapaper-not-accepted.png
 # Clear, then Done.
-200:TAP:370,676
+200:TAP:397,472
 0:WAIT:^ui: instapaper token cleared$
 0:WAIT:^ui: shown screen=browser:recent .*overlay=instapaper
 0:SHOT:instapaper-cleared.png
-200:TAP:85,750
+200:TAP:382,562
 0:WAIT:^ui: dialog ok name=instapaper$
 0:WAIT:^ui: shown screen=browser:recent page=1/1 overlay=none
 # Home: the radio off.

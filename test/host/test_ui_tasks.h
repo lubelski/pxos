@@ -460,8 +460,8 @@ void test_tasks_tick_priority_due() {
   CHECK(r.at("screen=tasks page=1/1 overlay=set_date"));
   CHECK(logged("ui: dialog open name=due_date"));
   renderBoth(r.app, r.t, "tasks-due-date");
-  CHECK(r.tap(420, 400) == Refresh::Fast);  // the day up: 2 Dec
-  CHECK(r.tap(110, 660) != Refresh::None);  // OK
+  CHECK(tapDialog(r, 420, 400) == Refresh::Fast);  // the day up: 2 Dec
+  CHECK(tapButton(r, 0) != Refresh::None);  // OK
   CHECK(logged("ui: due_date 2026-12-02"));
   CHECK(storedTask(st, id).due == dayOf(2026, 12, 2));
   CHECK(r.at("screen=tasks page=1/1 overlay=none"));
@@ -559,8 +559,8 @@ void test_tasks_details_and_note() {
   const Point choose = popupItemAt(8 + 176 + 48, kDetailsTop + 152, kDueNames, 5, 4, {480, 800}, 4);
   CHECK(r.tap(choose.x, choose.y) == Refresh::Fast);
   CHECK(r.at("screen=tasks page=1/1 overlay=set_date"));
-  r.tap(420, 400);  // 6 Dec
-  r.tap(110, 660);  // OK
+  tapDialog(r, 420, 400);  // 6 Dec
+  tapButton(r, 0);  // OK
   CHECK(r.at("screen=tasks page=1/1 overlay=task_details"));
   renderBoth(r.app, r.t, "tasks-details-edited");
   CHECK(tapButton(r, 0) != Refresh::None);
@@ -593,7 +593,7 @@ void test_tasks_details_and_note() {
   CHECK(tapLowerLeft(r, 1) == Refresh::Fast);  // Delete…
   CHECK(r.at("screen=note page=1/1 overlay=confirm_delete"));
   renderBoth(r.app, r.t, "tasks-note-delete");
-  r.tap(107, 502);  // Delete
+  tapButton(r, 0);  // Delete
   CHECK(logged("ui: note deleted id=0000000a stored=1"));
   CHECK(r.at("screen=tasks"));
   CHECK(storedTask(st, id).note.empty() && storedTask(st, id).description == "Write thank-you cards");
@@ -606,10 +606,10 @@ void test_tasks_details_and_note() {
   CHECK(tapButton(r, 2) == Refresh::Fast);
   CHECK(r.at("screen=tasks page=1/1 overlay=confirm_delete"));
   renderBoth(r.app, r.t, "tasks-delete-alert");
-  r.tap(273, 502);  // Cancel
+  tapButton(r, 1);  // Cancel
   CHECK(r.at("screen=tasks page=1/1 overlay=task_details"));
   tapButton(r, 2);
-  r.tap(107, 502);
+  tapButton(r, 0);
   CHECK(logged("ui: task deleted id=0000000a stored=1 count=0"));
   CHECK(st.tasks.count() == 0 && tasksOnFlash(st) == 0);
 
@@ -622,7 +622,7 @@ void test_tasks_details_and_note() {
   renderBoth(r.app, r.t, "tasks-menu-record");
   tapMenu(r, 1);  // Delete Task…
   CHECK(r.at("screen=tasks page=1/1 overlay=confirm_delete"));
-  r.tap(107, 502);
+  tapButton(r, 0);
   CHECK(st.tasks.indexOf(two) < 0);
 }
 
@@ -710,7 +710,7 @@ void test_tasks_purge() {
   renderBoth(r.app, r.t, "tasks-purge");
   // Purge: a snapshot first, then the done tasks are deleted.
   logLines.clear();
-  CHECK(r.tap(107, 502) == Refresh::Fast);
+  CHECK(tapButton(r, 0) == Refresh::Fast);
   CHECK(r.at("screen=tasks page=1/") && r.where().find("overlay=busy") != std::string::npos);
   CHECK(r.pump(storage) == Refresh::Fast);
   CHECK(logged("ui: snapshot reason=purge taken="));
@@ -726,13 +726,13 @@ void test_tasks_purge() {
     held = held || (text.find("Swap the winter tyres") != std::string::npos && text.find("13 records") != std::string::npos);
   }
   CHECK(held);
-  r.tap(110, 660);
+  tapButton(r, 0);
   // Again: nothing done, nothing to purge.
   r.menuTap();
   tapMenu(r, 1);
   CHECK(logged("ui: alert open title=\"Purge\""));
   CHECK(r.where().find("overlay=alert") != std::string::npos);
-  r.tap(110, 660);
+  tapButton(r, 0);
   // The card copy keeps the tasks' files: ten, after the catch-up.
   storage.settle();
   int files = 0;
@@ -747,7 +747,7 @@ void test_tasks_purge() {
   n.openTasks();
   n.menuTap();
   tapMenu(n, 1);
-  n.tap(107, 502);
+  tapButton(n, 0);
   n.pump(none);
   CHECK(logged("ui: purge failed=not_ready"));
   CHECK(st2.tasks.count() == 13);
@@ -778,7 +778,7 @@ void test_tasks_import_restore() {
   CHECK(r.pump(storage) == Refresh::Fast);
   CHECK(logged("ui: alert open title=\"Import\" changed=1 new=1 skipped=0"));
   renderBoth(r.app, r.t, "tasks-import-question");
-  r.tap(107, 572);
+  tapButton(r, 0);
   r.pump(storage);
   CHECK(logged("ui: import done app=tasks changed=1 new=1 "));
   TaskBook b(&st.tasks);
@@ -797,14 +797,14 @@ void test_tasks_import_restore() {
     CHECK(card.find("priority: 1\ndone: no\n\nBuy stamps\n\nAt the post office\nTwo books") != std::string::npos);
   }
   CHECK(found && b.count() == 3);
-  r.tap(110, 660);
+  tapButton(r, 0);
   // Restore snapshot 1: the first task as it was, the new one removed.
   r.tap(storeRestore().x, storeRestore().y);
   r.pump(storage);
   CHECK(r.at("screen=restore"));
   // Snapshot 1 is the only one: it held the store as it was before Import.
   r.tap(200, 64 + 31);
-  r.tap(107, 572);
+  tapButton(r, 0);
   r.pump(storage);
   CHECK(logged("ui: restore number=1 app=tasks changed=1 added=0 removed=1 "));
   CHECK(b.find(ids[0], w) && !w.done && w.priority == 2 && b.count() == 2);

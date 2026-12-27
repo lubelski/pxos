@@ -20,23 +20,12 @@ namespace {
 // The value a picker's choice stands for, besides categories and All.
 constexpr uint32_t kEditCategoriesChoice = 0xFFFFFFFEu;
 
-// The dialogs here are 464 px wide, centered across the area; upright they
-// end where Set Time's does (App::dialogFoot(), 8 px above the area's
-// bottom), or 8 px above the keyboard's rule when it is open; turned,
-// centered in the area.
-// Each is laid out for the screen's line (chrome::DialogBox): Classic's
-// width scaled, and `h` tall as laid out.
-constexpr int kCatDialogW = 464;
-// The category dialogs' buttons sit 16 px above their foot.
+// The dialogs here stand where every dialog does (App::dialogPlace()),
+// each laid out for the screen's line (chrome::DialogBox), `h` tall as
+// laid out.
+// In Classic's design the category dialogs' buttons sat 16 px above their
+// foot.
 constexpr int kCatBelow = 16;
-
-Rect placeDialog(Size area, bool turnedHeld, bool kbBelow, int kbRuleY, int h, const LineLayout& l) {
-  const int w = l.px(kCatDialogW);
-  const int x = (area.w - w) / 2;
-  if (turnedHeld) return {x, std::max(4, (area.h - h) / 2), w, h};
-  const int bottom = kbBelow ? kbRuleY - 8 : area.h - 8;
-  return {x, std::max(4, bottom - h), w, h};
-}
 
 // Edit Categories (design row 2a): a list of the person's categories, 50 px
 // lines in a framed box, and OK, New, Rename and Delete… under it, four
@@ -304,14 +293,13 @@ Refresh App::closeEditCategories() {
 }
 
 int App::editCatsRows() const {
-  const int room = turned(orientation()) ? area().h - 8 : (kbBelow() ? kbRuleY() - 8 : dialogFoot()) - 4;
   const LineLayout l = layout();
-  return std::max(kCatMinRows, std::min(kCatMaxRows, (room - catChrome(l)) / catRowH(l)));
+  return std::max(kCatMinRows, std::min(kCatMaxRows, (dialogRoom(l) - catChrome(l)) / catRowH(l)));
 }
 
 Rect App::editCatsRect() const {
   const LineLayout l = layout();
-  return placeDialog(area(), turned(orientation()), kbBelow(), kbRuleY(), catChrome(l) + editCatsRows() * catRowH(l), l);
+  return dialogPlace(catChrome(l) + editCatsRows() * catRowH(l), l);
 }
 
 Rect App::editCatsListRect() const {
@@ -320,7 +308,7 @@ Rect App::editCatsListRect() const {
 }
 
 Rect App::editCatsButton(int i) const {
-  return chrome::DialogBox{editCatsRect(), layout()}.button(kCatButtonW, kCatButtons, i, 16, kCatBelow, kCatButtonGap);
+  return chrome::DialogBox{editCatsRect(), layout()}.button(kCatButtonW, kCatButtons, i, kCatButtonGap);
 }
 
 Refresh App::tapEditCategories(int x, int y) {
@@ -399,7 +387,7 @@ void App::drawEditCategories(Surface& s) const {
       s.polyline(pts, 4, 2, kBlack);
     }
   }
-  for (int i = 0; i < 4; ++i) chrome::commandButton(s, editCatsButton(i), kCatButtons[i], i == 0, L);
+  for (int i = 0; i < 4; ++i) chrome::dialogButton(s, editCatsButton(i), kCatButtons[i], i == 0, L);
 }
 
 // --- The name dialog -----------------------------------------------------------------------
@@ -423,7 +411,7 @@ Refresh App::openNameCategory(uint32_t renaming, const std::string& text) {
 
 Rect App::nameCatRect() const {
   const LineLayout l = layout();
-  return placeDialog(area(), turned(orientation()), kbBelow(), kbRuleY(), l.dialogH(kNameH, kCatBelow), l);
+  return dialogPlace(l.dialogH(kNameH, kCatBelow), l);
 }
 
 // The field: 56 px tall at Classic's line, at least the touch floor.
@@ -435,7 +423,7 @@ Rect App::nameCatField() const {
 Rect App::nameCatButton(int i) const {
   static constexpr int kW[2] = {124, 140};
   static constexpr const char* kLabels[2] = {"OK", "Cancel"};
-  return chrome::DialogBox{nameCatRect(), layout()}.button(kW, kLabels, i, 16, kCatBelow);
+  return chrome::DialogBox{nameCatRect(), layout()}.button(kW, kLabels, i);
 }
 
 Refresh App::tapNameCategory(int x, int y) {
@@ -542,8 +530,8 @@ void App::drawNameCategory(Surface& s) const {
   const int end = s.text(fonts::kStandard, f.x + 16, top, shown.c_str(), kBlack);
   // The cursor, after the text.
   s.fill({end + 2, top + 2, 2, fonts::kStandard.lineHeight - 4}, kBlack);
-  chrome::commandButton(s, nameCatButton(0), "OK", true, layout());
-  chrome::commandButton(s, nameCatButton(1), "Cancel", false, layout());
+  chrome::dialogButton(s, nameCatButton(0), "OK", true, layout());
+  chrome::dialogButton(s, nameCatButton(1), "Cancel", false, layout());
 }
 
 Refresh App::backToEditCategories() {
@@ -634,14 +622,14 @@ std::string App::catAskText() const {
 
 Rect App::catAskRect() const {
   const LineLayout l = layout();
-  return placeDialog(area(), turned(orientation()), kbBelow(), kbRuleY(), l.dialogH(kAskH, kCatBelow), l);
+  return dialogPlace(l.dialogH(kAskH, kCatBelow), l);
 }
 
 Rect App::catAskButton(int i) const {
   static constexpr int kW[2] = {140, 140};
   const bool question = catAsk_ == CatAsk::Delete || catAsk_ == CatAsk::Merge;
   const char* const labels[2] = {question ? (catAsk_ == CatAsk::Delete ? "Delete" : "Merge") : "OK", "Cancel"};
-  return chrome::DialogBox{catAskRect(), layout()}.button(kW, labels, i, 16, kCatBelow);
+  return chrome::DialogBox{catAskRect(), layout()}.button(kW, labels, i);
 }
 
 Refresh App::tapCategoryQuestion(int x, int y) {
@@ -694,10 +682,10 @@ void App::drawCategoryQuestion(Surface& s) const {
     s.text(fonts::kStandard, textX, iy + 4 + static_cast<int>(i) * lh, l.c_str(), kBlack);
   }
   if (question) {
-    chrome::commandButton(s, catAskButton(0), catAsk_ == CatAsk::Delete ? "Delete" : "Merge", true, d.type);
-    chrome::commandButton(s, catAskButton(1), "Cancel", false, d.type);
+    chrome::dialogButton(s, catAskButton(0), catAsk_ == CatAsk::Delete ? "Delete" : "Merge", true, d.type);
+    chrome::dialogButton(s, catAskButton(1), "Cancel", false, d.type);
   } else {
-    chrome::commandButton(s, catAskButton(0), "OK", true, d.type);
+    chrome::dialogButton(s, catAskButton(0), "OK", true, d.type);
   }
 }
 
@@ -758,20 +746,20 @@ void App::recopyCategory(int app, uint32_t n) {
 // Category listing every app A to Z, each with its own picker of the
 // launcher's categories (Unfiled, then Edit Categories…, no All), and OK
 // and Cancel. Rows 64 px apart, the first 68 px down; the name at 24 px in,
-// the picker's chevron at 242. The dialog grows a row per app, its bottom
-// at y 694 upright (8 px above the keyboard's rule when it is open), and
-// stops growing when it would reach y 22: then it pages, eight apps a page
-// upright and five turned, with the launcher's scroll bar inside its right
-// edge showing where the page is. Up, Down, the side buttons and the
+// the picker's chevron at 242. The dialog stands where every dialog does
+// and grows a row per app, down, then up when its foot reaches the margin
+// above the area's foot (or the keyboard's rule), and stops growing when
+// it would reach y 22: then it pages, with the launcher's scroll bar
+// inside its right edge showing where the page is. Up, Down, the side buttons and the
 // scroll bar's arrows turn a page. Choices are kept across pages; OK
 // applies them all, Cancel drops them all.
 
 namespace {
 constexpr int kAppCatFirstRow = 68, kAppCatPitch = 64;
 constexpr int kAppCatNameX = 24, kAppCatChevronX = 242, kAppCatValueX = 272;
-constexpr int kAppCatBottom = 694, kAppCatTop = 22;
-// Under the rows: a gap, the buttons and the space below them; turned,
-// where the screen is short, 4 px and 8 px (R2-6c's turned frame).
+constexpr int kAppCatTop = 22;
+// Under the rows: a gap, then the row of buttons; where the area is
+// short, a smaller gap (R2-6c's turned frame).
 constexpr int kAppCatChrome = kAppCatFirstRow + 12 + 56 + 24;
 constexpr int kAppCatCompactChrome = kAppCatFirstRow + 4 + 56 + 8;
 // The scroll bar's middle, from the dialog's right edge.
@@ -786,11 +774,21 @@ int appCatChrome(const LineLayout& l) { return l.dialogH(kAppCatChrome, 24); }
 int appCatCompactChrome(const LineLayout& l) { return l.dialogH(kAppCatCompactChrome, 8); }
 }  // namespace
 
-// The height the dialog may take, and whether its parts are compact.
+// The height the dialog may take, and whether its parts are compact: down
+// to the margin above the area's foot (or the keyboard's rule) from
+// kAppCatTop, so a long list moves up from the dialogs' top as far as it
+// must, and pages from there. Turned, where the area is short, as much as
+// any dialog may have (App::dialogMostH()), as it had before 2026-12-27.
+int App::appCatRoom() const {
+  const LineLayout l = layout();
+  if (turned(orientation())) return dialogMostH(l);
+  return dialogRoom(l) + chrome::dialogTop(l) - kAppCatTop;
+}
+
 int App::appCatRows() const {
   const LineLayout l = layout();
   const int n = static_cast<int>(launcherApps_->size());
-  const int room = turned(orientation()) ? area().h - 16 : (kbBelow() ? kbRuleY() - 8 : kAppCatBottom) - kAppCatTop;
+  const int room = appCatRoom();
   const int full = (room - appCatChrome(l)) / appCatPitch(l);
   if (n <= full) return std::max(1, n);
   const int compact = (room - appCatCompactChrome(l)) / appCatPitch(l);
@@ -805,14 +803,8 @@ int App::appCatPages() const {
 Rect App::appCatRect() const {
   const LineLayout l = layout();
   const int rows = appCatRows();
-  const int room = turned(orientation()) ? area().h - 16 : (kbBelow() ? kbRuleY() - 8 : kAppCatBottom) - kAppCatTop;
   const int full = appCatChrome(l) + rows * appCatPitch(l);
-  const int h = full <= room ? full : appCatCompactChrome(l) + rows * appCatPitch(l);
-  const int w = l.px(kCatDialogW);
-  const int x = (area().w - w) / 2;
-  if (turned(orientation())) return {x, 8 + (room - h) / 2, w, h};
-  const int bottom = kbBelow() ? kbRuleY() - 8 : kAppCatBottom;
-  return {x, bottom - h, w, h};
+  return dialogPlace(full <= appCatRoom() ? full : appCatCompactChrome(l) + rows * appCatPitch(l), l);
 }
 
 Rect App::appCatRow(int k) const {
@@ -832,12 +824,7 @@ Rect App::appCatPicker(int k) const {
 Rect App::appCatButton(int i) const {
   static constexpr int kW[2] = {140, 140};
   static constexpr const char* kLabels[2] = {"OK", "Cancel"};
-  const chrome::DialogBox d = {appCatRect(), layout()};
-  const LineLayout& l = d.type;
-  const int rowsH = appCatRows() * appCatPitch(l);
-  const bool compact = d.r.h < appCatChrome(l) + rowsH;
-  const int top = d.y(kAppCatFirstRow) + rowsH + l.px(compact ? 4 : 12);
-  return chrome::rowButton(l, d.x(16), top, l.buttonH(), kW, kLabels, i);
+  return chrome::DialogBox{appCatRect(), layout()}.button(kW, kLabels, i);
 }
 
 // The scroll bar's span: from the first row's top to the last row's bottom.
@@ -938,8 +925,8 @@ void App::drawAppCategory(Surface& s) const {
     const int bottom = d.y(kAppCatFirstRow) + rows * appCatPitch(L) - L.px(6);
     chrome::scrollBarIn(s, appCatPage_, appCatPages(), top, bottom, r.right() - L.px(kAppCatBarInset));
   }
-  chrome::commandButton(s, appCatButton(0), "OK", true, L);
-  chrome::commandButton(s, appCatButton(1), "Cancel", false, L);
+  chrome::dialogButton(s, appCatButton(0), "OK", true, L);
+  chrome::dialogButton(s, appCatButton(1), "Cancel", false, L);
 }
 
 // --- Memo Details ---------------------------------------------------------------------------
@@ -953,7 +940,7 @@ Refresh App::openMemoDetails() {
 
 Rect App::memoDetailsRect() const {
   const LineLayout l = layout();
-  return placeDialog(area(), turned(orientation()), kbBelow(), kbRuleY(), l.dialogH(kMemoDetailsH), l);
+  return dialogPlace(l.dialogH(kMemoDetailsH), l);
 }
 
 Rect App::memoDetailsCategory() const {
@@ -1010,9 +997,9 @@ void App::drawMemoDetails(Surface& s) const {
   chrome::dialogFrame(s, d.r, "Memo Details", d.type);
   chrome::pickerRow(s, d.x(kMemoDetailsLabelRight), d.y(kMemoDetailsCategoryTop), "Category:",
                     cats_.list(kCatMemos).nameOf(memoDetailsCat_).c_str(), d.type);
-  chrome::commandButton(s, memoDetailsButton(0), "OK", true, d.type);
-  chrome::commandButton(s, memoDetailsButton(1), "Cancel", false, d.type);
-  chrome::commandButton(s, memoDetailsButton(2), "Delete…", false, d.type);
+  chrome::dialogButton(s, memoDetailsButton(0), "OK", true, d.type);
+  chrome::dialogButton(s, memoDetailsButton(1), "Cancel", false, d.type);
+  chrome::dialogButton(s, memoDetailsButton(2), "Delete…", false, d.type);
 }
 
 }  // namespace ui

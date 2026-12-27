@@ -34,13 +34,15 @@ constexpr int kNoteW = 18, kNoteH = 22;
 // priority, the due date, the category and the note, 68 px apart, and OK,
 // Cancel and Delete…. 448 px tall, so with the keyboard open upright it
 // still ends above the keys.
-constexpr int kDetailsW = 464, kDetailsH = 448;
+constexpr int kDetailsH = 448;
 constexpr int kDetailsLabelRight = 176;  // from the dialog's left
 constexpr int kDetailsPriorityTop = 84, kDetailsDueTop = 152, kDetailsCategoryTop = 220, kDetailsNoteTop = 288;
 // The category column (Tasks Preferences > Categories: Shown), left of the
 // date column: about 100 px, as the design draws it, upright and turned.
 constexpr int kCategoryColW = 100;
-constexpr int kDetailsBoxW = 52;
+// The priority's five boxes, 48 px each, end 16 px inside the dialog's
+// right (192 + 5 x 48 = 432 of its 444).
+constexpr int kDetailsBoxW = 48;
 constexpr const char* kPriorityNames[kTaskPriorities] = {"1", "2", "3", "4", "5"};
 
 // `text` cut with an ellipsis to fit `width`.
@@ -646,11 +648,7 @@ Refresh App::openTaskDetails(uint32_t id) {
 // Laid out for Tasks' line (chrome::DialogBox): Classic's places scaled.
 Rect App::taskDetailsRect() const {
   const LineLayout l = layout();
-  const int w = l.px(kDetailsW), h = l.dialogH(kDetailsH);
-  const int x = (area().w - w) / 2;
-  if (turned(orientation())) return {x, std::max(4, (area().h - h) / 2), w, h};
-  const int bottom = kbBelow() ? kbRuleY() - 8 : dialogFoot();
-  return {x, std::max(4, bottom - h), w, h};
+  return dialogPlace(l.dialogH(kDetailsH), l);
 }
 
 // Each priority's box: 52 px square at Classic's line, at least as tall as
@@ -766,9 +764,9 @@ void App::drawTaskDetails(Surface& s) const {
   const std::string first = detailsDraft_.note.substr(0, detailsDraft_.note.find('\n'));
   chrome::fieldRow(s, labelRight, d.y(kDetailsNoteTop), "Note:", note,
                    fitLine(fonts::kStandard, first, note.w - 28).c_str());
-  chrome::commandButton(s, taskDetailsButton(0), "OK", true, l);
-  chrome::commandButton(s, taskDetailsButton(1), "Cancel", false, l);
-  chrome::commandButton(s, taskDetailsButton(2), "Delete…", false, l);
+  chrome::dialogButton(s, taskDetailsButton(0), "OK", true, l);
+  chrome::dialogButton(s, taskDetailsButton(1), "Cancel", false, l);
+  chrome::dialogButton(s, taskDetailsButton(2), "Delete…", false, l);
 }
 
 // --- The note -------------------------------------------------------------------------

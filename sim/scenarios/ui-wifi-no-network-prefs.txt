@@ -23,9 +23,9 @@
 1800:TAP:122,574
 2100:TAP:169,574
 2400:TAP:122,574
-3100:TAP:86,484
+3100:TAP:382,466
 0:WAIT:^ui: dialog open name=wifi_password
-700:TAP:86,484
+700:TAP:382,466
 0:WAIT:^ui: wifi join start secured=0
 0:WAIT:^ui: wifi join done ok=0 reason=timeout disconnect_reason=201 
 0:WAIT:^ui: wifi changed

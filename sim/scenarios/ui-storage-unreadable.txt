@@ -10,7 +10,7 @@
 0:WAIT:^ui: alert open title="Storage"
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=alert .*n=1 
 0:SHOT:unreadable-alert.png
-200:TAP:110,660
+200:TAP:374,538
 0:WAIT:^ui: close overlay=alert why=done
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none
 0:QUIT

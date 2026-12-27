@@ -44,7 +44,7 @@
 0:WAIT:^ui: shown .*overlay=menu 
 200:TAP:100,150
 0:WAIT:^ui: shown .*overlay=confirm_delete 
-200:TAP:107,502
+200:TAP:369,510
 0:WAIT:^ui: memo deleted id=00000002 stored=1 count=9
 0:WAIT:^ui: sd present=0 
 # Preferences > Storage, its last page: no card, two copies waiting.

@@ -50,7 +50,7 @@ constexpr int kSaveW = 44, kRibbonW = 16, kRibbonH = 22, kRibbonNotch = 6;
 // half-width, about, at the panel's 220 dpi.
 constexpr int kLinkReach = 20;
 // Go to…, laid out as Preferences > Wi-Fi's dialog.
-constexpr int kAddressW = 464, kAddressH = 288, kAddressLabelTop = 72, kAddressFieldTop = 112;
+constexpr int kAddressH = 272, kAddressLabelTop = 72, kAddressFieldTop = 112;
 
 constexpr const char* kSchemes[] = {"https://", "http://"};
 
@@ -915,13 +915,8 @@ Refresh App::openWebAddress() {
 }
 
 Rect App::webAddressRect() const {
-  const Size a = area();
   const LineLayout l = layout();
-  const int w = std::min(l.px(kAddressW), a.w - 16), h = l.dialogH(kAddressH, 16);
-  const int x = (a.w - w) / 2;
-  if (turned(orientation())) return {x, std::max(4, (a.h - h) / 2), w, h};
-  const int bottom = kbBelow() ? kbRuleY() - 8 : dialogFoot();
-  return {x, std::max(4, bottom - h), w, h};
+  return dialogPlace(l.dialogH(kAddressH, 16), l);
 }
 
 Rect App::webAddressField() const {
@@ -932,7 +927,7 @@ Rect App::webAddressField() const {
 Rect App::webAddressButton(int i) const {
   static constexpr int kW[2] = {124, 140};
   static const char* const kLabels[2] = {"Go", "Cancel"};
-  return chrome::DialogBox{webAddressRect(), layout()}.button(kW, kLabels, i, 16, 16);
+  return chrome::DialogBox{webAddressRect(), layout()}.button(kW, kLabels, i);
 }
 
 Refresh App::tapWebAddress(int x, int y) {
@@ -1022,8 +1017,8 @@ void App::drawWebAddress(Surface& s) const {
   const int top = f.y + (f.h - fonts::kStandard.lineHeight) / 2;
   const int end = s.text(fonts::kStandard, f.x + 16, top, shown.c_str(), kBlack);
   s.fill({end + 2, top + 2, 2, fonts::kStandard.lineHeight - 4}, kBlack);
-  chrome::commandButton(s, webAddressButton(0), "Go", true, d.type);
-  chrome::commandButton(s, webAddressButton(1), "Cancel", false, d.type);
+  chrome::dialogButton(s, webAddressButton(0), "Go", true, d.type);
+  chrome::dialogButton(s, webAddressButton(1), "Cancel", false, d.type);
 }
 
 // --- `web open` ------------------------------------------------------------------------------

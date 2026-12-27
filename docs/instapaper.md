@@ -85,7 +85,10 @@ Check and Clear are there only with a token kept, and keep their places
 either way. Set Token…, Check and Clear are each as wide as their label
 plus the same room either side (20 at Classic's line, less on a narrow
 dialog, never under the other buttons' 4 each side), so the row fits the
-dialog in all four fonts. Clear with Instapaper's list shown puts the
+dialog in all four fonts. They are the dialog's content, left-aligned and
+outlined; Done is its row of buttons, along the foot under a rule, at the
+right and filled, as every dialog's default action is
+([layout.md](layout.md#dialogs)). Clear with Instapaper's list shown puts the
 Browser on Recent, since the list leaves the picker with the token. The status has three lines of room in every state, so nothing
 under it moves.
 

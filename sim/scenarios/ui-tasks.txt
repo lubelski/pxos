@@ -62,24 +62,24 @@
 700:TAP:236,766
 0:WAIT:^ui: dialog open name=task_details id=0000000a
 0:WAIT:^ui: shown screen=tasks page=1/1 overlay=task_details
-700:TAP:330,442
+700:TAP:328,318
 0:WAIT:^ui: shown screen=tasks page=1/1 overlay=task_details
-700:TAP:244,510
+700:TAP:281,388
 0:WAIT:^ui: popup open kind=task_due
 0:WAIT:^ui: shown screen=tasks page=1/1 overlay=popup
 0:SHOT:tasks-details-due-list.png
-700:TAP:300,391
+700:TAP:336,267
 0:WAIT:^ui: popup choose="Tomorrow"
 0:WAIT:^ui: shown screen=tasks page=1/1 overlay=task_details
 0:SHOT:tasks-details.png
-700:TAP:86,740
+700:TAP:384,634
 0:WAIT:^ui: dialog ok name=task_details id=0000000a changed=1
 0:WAIT:^ui: task saved id=0000000a .*why=details
 0:WAIT:^ui: shown screen=tasks page=1/1 overlay=none
 # The note, from Details' Note field: empty, so it opens to be typed in.
 700:TAP:236,766
 0:WAIT:^ui: shown screen=tasks page=1/1 overlay=task_details
-700:TAP:284,636
+700:TAP:324,524
 0:WAIT:^ui: note open id=0000000a bytes=0 from=details
 0:WAIT:^ui: shown screen=note page=1/1 overlay=none kb=letters
 700:TAP:451,574
@@ -97,7 +97,7 @@
 0:WAIT:^ui: note saved id=0000000a bytes=4 ok=1
 0:WAIT:^ui: dialog open name=task_details id=0000000a
 0:WAIT:^ui: shown screen=tasks page=1/1 overlay=task_details
-700:TAP:234,740
+700:TAP:246,634
 0:WAIT:^ui: dialog cancel name=task_details
 0:WAIT:^ui: shown screen=tasks page=1/1 overlay=none
 0:SHOT:tasks-list.png
@@ -115,7 +115,7 @@
 700:TAP:300,277
 0:WAIT:^ui: popup choose="Priority"
 0:WAIT:^ui: shown .*overlay=app_prefs
-700:TAP:110,743
+700:TAP:374,740
 0:WAIT:^ui: app prefs app=tasks font=System sort-by=Priority
 0:WAIT:^ui: shown screen=tasks page=1/1 overlay=none
 0:WAIT:^ui: app prefs saved app=tasks key=ap-tasks bytes=18 ok=1

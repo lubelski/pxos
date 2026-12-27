@@ -26,7 +26,7 @@ namespace {
 // At Classic's line: the title band, "Token:", two status lines 32 px
 // apart, a row of Set Token…, Check and Clear, and Done at the foot, 16 px
 // above it.
-constexpr int kDialogW = 464, kDialogH = 368;
+constexpr int kDialogH = 368;
 constexpr int kTokenLineTop = 72, kStatusTop = 112, kStatusLineH = 32, kStatusLines = 3, kRowTop = 224;
 constexpr const char* kRowLabels[3] = {"Set Token…", "Check", "Clear"};
 // The row's buttons: each its label's width and the same room either side,
@@ -36,7 +36,7 @@ constexpr int kRowPad = 20, kRowGap = 16;
 constexpr int kDoneW[1] = {124};
 constexpr const char* kDoneLabel[1] = {"Done"};
 // Instapaper Token: laid out as Wi-Fi's password dialog.
-constexpr int kTokenW = 464, kTokenH = 288, kTokenLabelTop = 72, kTokenFieldTop = 112;
+constexpr int kTokenH = 272, kTokenLabelTop = 72, kTokenFieldTop = 112;
 
 // Where the card's file is, as a person sees it on a computer.
 constexpr const char* kFileOnComputer = "pxos/instapaper-token.txt";
@@ -188,17 +188,13 @@ Refresh App::openInstapaper() {
 }
 
 Rect App::instapaperRect() const {
-  const Size a = area();
   const LineLayout l = layout();
-  const int w = std::min(l.px(kDialogW), a.w - 16), h = l.dialogH(kDialogH, 16);
-  const int x = (a.w - w) / 2;
-  if (turned(orientation())) return {x, std::max(4, (a.h - h) / 2), w, h};
-  return {x, std::max(4, dialogFoot() - h), w, h};
+  return dialogPlace(l.dialogH(kDialogH, 16), l);
 }
 
 Rect App::instapaperButton(int i) const {
   const chrome::DialogBox d = {instapaperRect(), layout()};
-  if (i == 3) return d.button(kDoneW, kDoneLabel, 0, 16, 16);
+  if (i == 3) return d.button(kDoneW, kDoneLabel, 0);
   int labels[3], sum = 0;
   for (int k = 0; k < 3; ++k) sum += labels[k] = Surface::textWidth(fonts::kStandard, kRowLabels[k]);
   const int gap = d.type.px(kRowGap), room = d.r.w - 2 * d.type.px(16) - 2 * gap - sum;
@@ -246,7 +242,7 @@ void App::drawInstapaper(Surface& s) const {
     if (i > 0 && !kept) continue;
     chrome::commandButton(s, instapaperButton(i), kRowLabels[i], false, d.type);
   }
-  chrome::commandButton(s, instapaperButton(3), kDoneLabel[0], true, d.type);
+  chrome::dialogButton(s, instapaperButton(3), kDoneLabel[0], true, d.type);
 }
 
 // --- Instapaper Token -----------------------------------------------------------------
@@ -265,13 +261,8 @@ Refresh App::openInstapaperToken() {
 }
 
 Rect App::instapaperTokenRect() const {
-  const Size a = area();
   const LineLayout l = layout();
-  const int w = std::min(l.px(kTokenW), a.w - 16), h = l.dialogH(kTokenH, 16);
-  const int x = (a.w - w) / 2;
-  if (turned(orientation())) return {x, std::max(4, (a.h - h) / 2), w, h};
-  const int bottom = kbBelow() ? kbRuleY() - 8 : dialogFoot();
-  return {x, std::max(4, bottom - h), w, h};
+  return dialogPlace(l.dialogH(kTokenH, 16), l);
 }
 
 Rect App::instapaperTokenField() const {
@@ -282,7 +273,7 @@ Rect App::instapaperTokenField() const {
 Rect App::instapaperTokenButton(int i) const {
   static constexpr int kW[2] = {124, 140};
   static const char* const kLabels[2] = {"Save", "Cancel"};
-  return chrome::DialogBox{instapaperTokenRect(), layout()}.button(kW, kLabels, i, 16, 16);
+  return chrome::DialogBox{instapaperTokenRect(), layout()}.button(kW, kLabels, i);
 }
 
 Refresh App::tapInstapaperToken(int x, int y) {
@@ -382,8 +373,8 @@ void App::drawInstapaperToken(Surface& s) const {
   const int top = f.y + (f.h - fonts::kStandard.lineHeight) / 2;
   const int end = s.text(fonts::kStandard, f.x + 16, top, shown.c_str(), kBlack);
   s.fill({end + 2, top + 2, 2, fonts::kStandard.lineHeight - 4}, kBlack);
-  chrome::commandButton(s, instapaperTokenButton(0), "Save", true, d.type);
-  chrome::commandButton(s, instapaperTokenButton(1), "Cancel", false, d.type);
+  chrome::dialogButton(s, instapaperTokenButton(0), "Save", true, d.type);
+  chrome::dialogButton(s, instapaperTokenButton(1), "Cancel", false, d.type);
 }
 
 }  // namespace ui

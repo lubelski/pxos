@@ -98,7 +98,9 @@ struct AppPrefsSpec {
   // (the Reader's Font, in a dialog of its own).
   const uint8_t* rows = nullptr;
   uint8_t rowCount = 0;
-  // The dialog is across the area's whole width, at its foot.
+  // The dialog is laid out as Palm's at the area's foot were: its labels'
+  // column to 4/9 of its width, rows 66 px apart. It stands where every
+  // dialog does (until 2026-12-27 it was across the area, at its foot).
   bool atFoot = false;
 };
 

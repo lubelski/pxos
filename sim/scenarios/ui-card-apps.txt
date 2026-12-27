@@ -53,7 +53,7 @@
 0:SHOT:cards-error.png
 0:SERIAL:dev apps remove bad-error
 0:WAIT:^ui: dev apps removed app=bad-error ok=1$
-200:TAP:110,660
+200:TAP:374,571
 0:WAIT:^ui: card apps found=1$
 0:SERIAL:dev apps remove counter
 0:WAIT:^ui: dev apps removed app=counter ok=1$

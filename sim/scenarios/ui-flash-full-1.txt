@@ -19,7 +19,7 @@
 0:WAIT:^ui: memo saved id=0000000a index=10 bytes=5 ok=0
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=alert 
 0:SHOT:memo-not-saved-home.png
-200:TAP:110,660
+200:TAP:374,476
 0:WAIT:^ui: close overlay=alert why=done
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none 
 200:TAP:45,358
@@ -30,7 +30,7 @@
 0:WAIT:^ui: store save app=memos mode=rewrite why=torn .*ok=0$
 0:WAIT:^ui: memo saved id=0000000a index=10 bytes=6 ok=0
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=alert 
-200:TAP:110,660
+200:TAP:374,476
 0:WAIT:^ui: close overlay=alert why=done
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none 
 0:FLASH:room

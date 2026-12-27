@@ -722,8 +722,10 @@ the others point is not read.
   | Turned | 2 columns (the default), or 1 column: a page turned sideways ([A page turned](#a-page-turned)) |
   | Titles | Doubled, or Smoothed: a chapter's title scaled with EPX (Scale2x), which fills the inner corner of each diagonal step and cuts the outer one, so curves step by 1 px, not 2. A trial (2026-12-14): if it reads well it may become the system's way to double any font |
 
-Both dialogs are as wide as the area, at its foot, as Palm's were
-(`AppPrefsSpec::atFoot`; only Books' are, so far). Their lines in a
+Both dialogs are laid out as Palm's at the foot were, rows close together
+(`AppPrefsSpec::atFoot`; Books' and the Browser's, so far), and stand where
+every dialog does ([layout.md](layout.md#dialogs)): until 2026-12-27 they
+were as wide as the area, at its foot. Their lines in a
 snapshot's settings.txt are `reader-font:`, `reader-full-screen:`,
 `reader-line-spacing:`, `reader-margins:`, `reader-page:`,
 `reader-paragraphs:`, `reader-side-keys:`, `reader-titles:` and

@@ -74,11 +74,13 @@ it and a tap goes to what is drawn where it lands.
   the device's touch zones, and the bottom edge's border was drawn over
   its outer pixels. With it gone, the bottom edge insets the area as the
   others do, and the floating bar and the keyboard sit inside it.
-- **Dialogs** upright keep their place down the screen and are centered
-  across the area. They are 464 px wide, drawn 8 px from the screen's
-  edges, so with left and right adding up to 16 px or less they fit, an
-  even gap each side; with more, as 12 px on both sides, their outer
-  4 px go under the border. Turned they are centered in the area as before.
+- **Dialogs** take their width and place from the area, as everywhere
+  ([layout.md](layout.md#dialogs)): the area's width less a margin each
+  side, their top under the title row, so a border narrows them and moves
+  them down by its top, and they keep their margin inside it. Until
+  2026-12-27 they were 464 px wide, drawn 8 px from the screen's edges,
+  and with more than 16 px of border across their outer pixels went under
+  it.
 - **Popups and menus** keep the 8 px gap they keep to the area's edges,
   now to the border.
 - **Screens laid out for a fixed 480 px width** (Preferences' panels,
@@ -138,10 +140,14 @@ Checked in the host tests and the simulator only, not yet on the device.
 - **The launcher's bar** turns over with the rest: a black bar with a
   white border and a white shadow, its time, battery, fan and pill white
   ([launcher.md](launcher.md#the-launchers-bar)).
-- **Dialogs:** the title band is not filled. The title is white on black,
-  with a 2 px rule under the band. A black margin of `listShadow(type)` px
-  (6 px at Classic's line) runs round the frame, its corners rounded to
-  match, and covers what was under it.
+- **Dialogs** draw the same frame turned over: a white border, the title
+  white on black at the left with a white rule under it, the rule over the
+  buttons white, and the default button white with black text. A black
+  shadow would vanish on black, so a black margin of `dialogShadow(type)`
+  px (4 px at Classic's line) runs all round the box instead and covers
+  what was under it ([layout.md](layout.md#dialogs)). Until 2026-12-27 the
+  margin was `listShadow(type)` px with rounded corners, round a rounded
+  frame whose title band was outlined.
 - **Lists, menus and popups** have no stippled shadow. Where Mono's
   shadow would fall, `listShadow(type)` px right and below, is plain black,
   covering what was under it. A list's chosen row stays a filled
@@ -177,8 +183,8 @@ still look right. It is done in two steps, both in the drawing code:
    `ui::DarkDrawing` from `src/ui/dark.h`, which WxOS's dark mode shares,
    [wxos.md](wxos.md#dark-mode)). The shared parts in
    `chrome.cpp` then draw by the rules above, still as dark on light: the
-   tab's title in ink with no box, a dialog's band outlined, and paper
-   where a shadow or margin falls. Datebook's week and Books' covers
+   tab's title in ink with no box, and paper where a shadow or margin
+   falls. Datebook's week and Books' covers
    check it too. No other app's code changes.
 2. **One turn, in one place.** At the end of `App::draw()`, before the
    black border, the tones of what was just drawn are turned over

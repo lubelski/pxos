@@ -86,8 +86,8 @@ As a pocket calculator, not as an algebraic one:
 - **Recent Calculations…** shows the last ten calculations, one line per
   =, as they were keyed (`12 + 7 × 3 = 57`, `8 ÷ 0 = Error`), the newest
   at the bottom, right-aligned as a tape. The dialog is as tall as its
-  lines (at least three), standing on the area's bottom upright and
-  centered turned, where it shows as many as fit. A line too long for it
+  lines (at least three), standing where every dialog does
+  ([layout.md](layout.md#dialogs)), and shows as many as fit. A line too long for it
   loses its start to an ellipsis. OK closes it. The tape is kept in
   memory only: a restart or a deep sleep empties it.
 - **No Edit menu.** The coordinator's brief asked for Copy and Paste "if

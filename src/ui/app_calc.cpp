@@ -90,9 +90,11 @@ constexpr int kDisplayH = 88, kDisplayShortH = 76;
 constexpr int kKeyGap = 4;  // each side of a key, inside its cell
 
 // Recent Calculations: lines 36 px apart under the title band, OK below.
-constexpr int kTapeW = 464;
 constexpr int kTapeFirstLine = 72, kTapePitch = 36;
-constexpr int kTapeFoot = 96;  // under the last line: OK and the margins
+// Under the last line: 8 px, then the row of buttons (OK).
+constexpr int kTapeFoot = 8 + kClassicLayout.dialogButtonBand();
+constexpr int kTapeOkW[1] = {140};
+constexpr const char* kTapeOk[1] = {"OK"};
 
 }  // namespace
 
@@ -244,22 +246,16 @@ Refresh App::openCalcTape() {
 }
 
 Rect App::calcTapeRect() const {
-  // As tall as its lines, at least three; turned, as many as the area
-  // holds. Upright
-  // it stands on the area's bottom, as Palm's dialogs did; turned it is
-  // centered. It covers the keyboard when that is open.
-  const Size a = area();
+  // As tall as its lines, at least three, and no taller than the area
+  // holds, standing where every dialog does, at Classic's sizes.
   const int lines = std::max(3, static_cast<int>(calc_.tape().size()));
   const int full = kTapeFirstLine + kTapePitch * lines + kTapeFoot;
-  const int h = std::min(full, a.h - 8);
-  const int x = (a.w - kTapeW) / 2;
-  if (turned(orientation())) return {x, (a.h - h) / 2, kTapeW, h};
-  return {x, a.h - 8 - h, kTapeW, h};
+  const int most = dialogMostH(kClassicLayout);
+  return dialogPlace(std::min(full, most), kClassicLayout);
 }
 
 Rect App::calcTapeOk() const {
-  const Rect r = calcTapeRect();
-  return {r.x + kOk.x - kDialog.x, r.bottom() - 80, kOk.w, kOk.h};
+  return chrome::DialogBox{calcTapeRect(), kClassicLayout}.button(kTapeOkW, kTapeOk, 0);
 }
 
 Refresh App::tapCalcTape(int x, int y) {
@@ -275,7 +271,8 @@ void App::drawCalcTape(Surface& s) const {
   const int fit = std::max(1, (r.h - kTapeFirstLine - kTapeFoot) / kTapePitch);
   if (tape.empty()) {
     const int top = r.y + kClassicLayout.dialogTitleH();
-    chrome::emptyState(s, {r.x, top, r.w, calcTapeOk().y - top}, "No calculations");
+    const int bottom = chrome::DialogBox{r, kClassicLayout}.buttonRuleTop();
+    chrome::emptyState(s, {r.x, top, r.w, bottom - top}, "No calculations");
   }
   // The newest at the bottom; a line too long for the dialog loses its
   // start.
@@ -296,7 +293,7 @@ void App::drawCalcTape(Surface& s) const {
     }
     s.textRight(f, r.right() - 24, r.y + kTapeFirstLine + i * kTapePitch, line.c_str(), kBlack);
   }
-  chrome::commandButton(s, calcTapeOk(), "OK", true);
+  chrome::dialogButton(s, calcTapeOk(), "OK", true);
 }
 
 }  // namespace ui

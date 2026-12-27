@@ -280,6 +280,19 @@ class App {
   // menu's item `i`.
   Rect overlayButtonAt(int i) const;
   Rect overlayRowAt(int i) const;
+  // The open dialog's or alert's box, its border and not its shadow (under
+  // an open popup, the dialog's), in the area; empty with none open. The
+  // line it is laid out for: Classic's for those drawn at Classic's sizes
+  // (Set Time, Set Date, Event Time, Calc's tape, Timer's alert), else the
+  // screen's font's. And the keyboard's rule in the area while it is open
+  // below the screen, else -1. For the tests of where dialogs stand.
+  Rect overlayDialogRect() const;
+  LineLayout overlayDialogLayout() const;
+  int keyboardRuleY() const;
+  // A place in the open dialog drawn at Classic's fixed places (Set Time,
+  // Set Date, Event Time: app_layout.h's), where it is drawn in the app
+  // area (overlayShift()).
+  Point overlayPoint(int x, int y) const;
   Rect popupItemRect(int i) const;
   // How many items the open popup lists (0 with none open), for the tests.
   int popupItemCount() const {
@@ -1007,8 +1020,9 @@ class App {
   bool appPrefsCompact() const;
   int appPrefsLabelRight() const;
   Rect appPrefsButton(int i) const;  // OK, Cancel
-  // A dialog across the area's foot (AppPrefsSpec::atFoot), `h` px tall: its
-  // place, its OK (0) and Cancel (1), and all of it but what it holds.
+  // A dialog laid out as Palm's at the foot were (AppPrefsSpec::atFoot),
+  // `h` px tall: its place, its OK (0) and Cancel (1), and all of it but
+  // what it holds.
   Rect footDialogRect(int h) const;
   Rect footDialogButton(const Rect& r, int i) const;
   void drawFootDialog(Surface& s, const Rect& r, const char* title) const;
@@ -1151,16 +1165,23 @@ class App {
   int editRows() const;
   int editStep() const { return editRows() - 1; }
   int textWidth() const;
-  // A dialog drawn at `r` upright is drawn this far across and down: turned,
-  // centered in the area, as the design draws the alert.
+  // Where a dialog `h` px tall stands in the area, laid out for `l`
+  // (chrome::dialogPlace()): above the keyboard while it is open below the
+  // screen; `w` 0 for the dialogs' width.
+  Rect dialogPlace(int h, const LineLayout& l, int w = 0) const;
+  // The tallest dialog laid out for `l` that stands at the dialogs' top
+  // (chrome::dialogRoom()).
+  int dialogRoom(const LineLayout& l) const;
+  // The tallest that fits at all, moved up to chrome::kDialogMinTop: for a
+  // dialog that chooses its height or its pitch from the room it has.
+  int dialogMostH(const LineLayout& l) const;
+  // A dialog drawn at Classic's sizes at a fixed `r` (Set Time, Set Date,
+  // Event Time) is drawn this far across and down, so it stands where
+  // dialogPlace() puts it.
   Point dialogShift(const Rect& r) const;
-  // Upright, with the keyboard closed, where a dialog placed in the area
-  // stands: Set Time's foot, 8 px above the area's bottom (712 on the
-  // screen, the bar's side of the area having no border).
-  int dialogFoot() const { return area().h - 8; }
   // An alert drawn at Classic's `c` (kConfirm, kAlert, kQuestion), laid
-  // out for the screen's line, its buttons `below` above its foot
-  // (chrome::dialogRect()).
+  // out for the screen's line, its buttons `below` above its foot in
+  // Classic's design (LineLayout::dialogH()), placed as every dialog is.
   chrome::DialogBox alertBox(const Rect& c, int below) const;
   // The plain alert's body, wrapped, and its place, taller for a long one.
   int alertLines(std::vector<TextLine>& lines) const;
@@ -1345,6 +1366,7 @@ class App {
   // apps do not fit.
   Refresh openAppCategory();
   Rect appCatRect() const;
+  int appCatRoom() const;
   int appCatRows() const;
   int appCatPages() const;
   Rect appCatRow(int k) const;      // the k-th row shown

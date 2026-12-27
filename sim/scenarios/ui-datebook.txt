@@ -39,18 +39,18 @@
 0:WAIT:^ui: dialog open name=event_details
 0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=event_details
 0:SHOT:datebook-details.png
-700:TAP:320,546
+700:TAP:324,376
 0:WAIT:^ui: dialog open name=event_time all_day=0
 0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=event_time
-700:TAP:352,288
+700:TAP:345,328
 0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=event_time
-700:TAP:420,375
+700:TAP:412,415
 0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=event_time
 0:SHOT:datebook-event-time.png
-700:TAP:110,660
+700:TAP:374,668
 0:WAIT:^ui: event time 10:00 – 12:00
 0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=event_details
-700:TAP:86,740
+700:TAP:384,598
 0:WAIT:^ui: dialog ok name=event_details id=[0-9a-f]{8} changed=1
 0:WAIT:^ui: event saved id=[0-9a-f]{8} bytes=3 ok=1 why=details
 0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=none

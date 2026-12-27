@@ -23,14 +23,14 @@
 0:WAIT:^ui: alert open title="Import" changed=1 new=1 skipped=1
 0:WAIT:^ui: shown screen=prefs:storage page=2/2 overlay=confirm_import 
 0:SHOT:import-question.png
-700:TAP:107,572
+700:TAP:369,620
 0:WAIT:^ui: import confirmed
 0:WAIT:^ui: snapshot reason=import taken=0 why=unchanged newest=1 
 0:WAIT:^ui: import done app=memos changed=1 new=1 unchanged=0 refused=0 skipped=1 stored=1 snapshot=1
 0:WAIT:^ui: import adopt app=memos ok=1
 0:WAIT:^ui: shown screen=prefs:storage page=2/2 overlay=alert 
 0:SHOT:import-done.png
-700:TAP:110,660
+700:TAP:374,604
 0:WAIT:^ui: close overlay=alert why=done
 # Restore: the list, newest first. The first snapshot, from before the
 # import, is the only one.
@@ -43,7 +43,7 @@
 0:WAIT:^ui: alert open title="Restore" number=1
 0:WAIT:^ui: shown screen=restore page=1/1 overlay=confirm_restore 
 0:SHOT:restore-question.png
-700:TAP:107,572
+700:TAP:369,620
 0:WAIT:^ui: restore confirmed number=1 settings=0
 # A snapshot of the store as it is first: it holds the imported memos.
 0:WAIT:^ui: snapshot reason=restore taken=1 number=2 folder=0002-2026-11-29 records=10 
@@ -53,6 +53,6 @@
 0:WAIT:^ui: card copy app=memos removed=1 
 0:WAIT:^ui: shown screen=prefs:storage page=2/2 overlay=alert 
 0:SHOT:restore-done.png
-700:TAP:110,660
+700:TAP:374,571
 0:WAIT:^ui: close overlay=alert why=done
 0:QUIT

@@ -44,7 +44,7 @@
 0:WAIT:^ui: dialog open name=edit_categories app=memos count=2
 0:WAIT:^ui: shown screen=memos .*overlay=edit_categories
 0:SHOT:categories-edit.png
-700:TAP:185,748
+700:TAP:330,712
 0:WAIT:^ui: dialog open name=name_category mode=new number=0
 0:WAIT:^ui: shown screen=memos .*overlay=name_category .*kb=letters-shift
 700:TAP:216,574
@@ -61,14 +61,14 @@
 0:WAIT:^ui: kb key=\*
 0:WAIT:^ui: shown screen=memos .*overlay=name_category
 0:SHOT:categories-name.png
-700:TAP:86,484
+700:TAP:382,426
 0:WAIT:^ui: category new app=memos number=3 stored=1
 0:WAIT:^ui: shown screen=memos page=1/1 overlay=edit_categories category=2
 0:WAIT:^ui: card categories written=1 ok=1
 # Rename Work (the third line) to Job: its memo's file is written again.
-700:TAP:200,475
+700:TAP:238,421
 0:WAIT:^ui: categories choose number=2
-700:TAP:295,748
+700:TAP:220,712
 0:WAIT:^ui: dialog open name=name_category mode=rename number=2
 700:TAP:440,698
 0:WAIT:^ui: kb key=del
@@ -90,11 +90,11 @@
 0:WAIT:^ui: kb key=\*
 700:TAP:287,698
 0:WAIT:^ui: kb key=\*
-700:TAP:86,484
+700:TAP:382,426
 0:WAIT:^ui: category renamed app=memos number=2 stored=1
 0:WAIT:^ui: shown screen=memos .*overlay=edit_categories category=2
 0:WAIT:^ui: card copy app=memos id=0000000a rev=1 written=1 verified=1
-700:TAP:75,748
+700:TAP:412,712
 0:WAIT:^ui: dialog ok name=edit_categories app=memos count=3
 0:WAIT:^ui: shown screen=memos page=1/1 overlay=none category=2
 # The memo's own picker: Job, Personal, Travel, Unfiled. Personal moves
@@ -113,7 +113,7 @@
 0:WAIT:^ui: dialog open name=memo_details id=0000000a
 0:WAIT:^ui: shown screen=memo:1/1 page=1/1 overlay=memo_details
 0:SHOT:categories-memo-details.png
-700:TAP:234,740
+700:TAP:246,450
 0:WAIT:^ui: dialog cancel name=memo_details
 # Done: back in the list, which shows what it showed: Job, now empty.
 700:TAP:80,770

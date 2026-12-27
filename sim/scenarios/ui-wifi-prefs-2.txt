@@ -62,7 +62,7 @@
 2100:TAP:213,643
 2400:TAP:117,643
 3900:SHOT:turned-wifi-password-typed.png
-4600:TAP:136,120
+4600:TAP:59,416
 0:WAIT:^ui: wifi join start secured=1
 0:SHOT:turned-wifi-joining.png
 0:WAIT:^ui: wifi join done ok=0 reason=refused 
@@ -82,7 +82,7 @@
 1800:TAP:309,582
 2100:TAP:213,643
 2400:TAP:213,705
-3100:TAP:136,120
+3100:TAP:59,416
 0:WAIT:^ui: wifi join done ok=1 
 0:WAIT:^ui: wifi changed
 0:WAIT:^ui: shown screen=prefs:wifi 

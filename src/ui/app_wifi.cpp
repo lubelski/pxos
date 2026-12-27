@@ -30,7 +30,9 @@ constexpr const char* kWifiButtons[3] = {"Scan", "Other…", "Forget"};
 constexpr size_t kMaxNetworkName = 32, kMaxPassword = 64;
 
 // The dialog: a title, a line naming the network, the field, two buttons.
-constexpr int kWifiDialogW = 464, kWifiDialogH = 288;  // its foot: App::dialogFoot()
+// 272 px at Classic's line (288 until 2026-12-27), so with the keyboard open
+// it ends a margin above the keys and still stands at the dialogs' top.
+constexpr int kWifiDialogH = 272;
 constexpr int kWifiDialogLabelTop = 72, kWifiDialogFieldTop = 112;
 
 // Signal bars: four, rising, filled up to the network's.
@@ -211,13 +213,8 @@ Refresh App::openWifiDialog(WifiDialog d, const std::string& network) {
 // Laid out for the default font's line (chrome::DialogBox), as the
 // category name dialog is: its buttons 16 px above its foot.
 Rect App::wifiDialogRect() const {
-  const Size a = area();
   const LineLayout l = layout();
-  const int w = l.px(kWifiDialogW), h = l.dialogH(kWifiDialogH, 16);
-  const int x = (a.w - w) / 2;
-  if (turned(orientation())) return {x, std::max(4, (a.h - h) / 2), w, h};
-  const int bottom = kbBelow() ? kbRuleY() - 8 : dialogFoot();
-  return {x, std::max(4, bottom - h), w, h};
+  return dialogPlace(l.dialogH(kWifiDialogH, 16), l);
 }
 
 Rect App::wifiDialogField() const {
@@ -228,7 +225,7 @@ Rect App::wifiDialogField() const {
 Rect App::wifiDialogButton(int i) const {
   static constexpr int kW[2] = {124, 140};
   const char* const labels[2] = {wifiDialog_ == WifiDialog::Password ? "Join" : "Next", "Cancel"};
-  return chrome::DialogBox{wifiDialogRect(), layout()}.button(kW, labels, i, 16, 16);
+  return chrome::DialogBox{wifiDialogRect(), layout()}.button(kW, labels, i);
 }
 
 Refresh App::tapWifiDialog(int x, int y) {
@@ -332,8 +329,8 @@ void App::drawWifiDialog(Surface& s) const {
   const int top = f.y + (f.h - fonts::kStandard.lineHeight) / 2;
   const int end = s.text(fonts::kStandard, f.x + 16, top, shown.c_str(), kBlack);
   s.fill({end + 2, top + 2, 2, fonts::kStandard.lineHeight - 4}, kBlack);
-  chrome::commandButton(s, wifiDialogButton(0), password ? "Join" : "Next", true, d.type);
-  chrome::commandButton(s, wifiDialogButton(1), "Cancel", false, d.type);
+  chrome::dialogButton(s, wifiDialogButton(0), password ? "Join" : "Next", true, d.type);
+  chrome::dialogButton(s, wifiDialogButton(1), "Cancel", false, d.type);
 }
 
 }  // namespace ui

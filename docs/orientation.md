@@ -62,8 +62,9 @@ slots where they were on the device; it went with the rest of the bar
   fitted the area whole.
 - **Popups** too tall for the area are laid out in two columns, filled
   down the first: the Buttons panel's actions.
-- **Dialogs and alerts** keep their upright size and are centered in the
-  area.
+- **Dialogs and alerts** are no wider than upright, centered across the
+  area, their top where it is upright, under the title row, or moved up as
+  far as a tall one needs ([layout.md](layout.md#dialogs)).
 - **The sleep screen** is centered on the whole 800 x 480 screen, its
   column of lines 480 px wide, white on black as upright.
 - **The keyboard** is a strip beside the text: see
