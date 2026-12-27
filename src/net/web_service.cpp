@@ -29,7 +29,8 @@ bool runningStopped() {
 }
 }  // namespace
 
-bool WebService::start(const std::string& url, bool gzip, const char*& refused, bool keepRadio) {
+bool WebService::start(const std::string& url, bool gzip, const char*& refused, bool keepRadio,
+                       int64_t clockSeconds) {
   if (busy()) {
     refused = "busy";
     return false;
@@ -42,6 +43,7 @@ bool WebService::start(const std::string& url, bool gzip, const char*& refused, 
   url_ = url;
   gzip_ = gzip;
   keepRadio_ = keepRadio;
+  clockSeconds_ = clockSeconds;
   cancel_ = false;
   state_ = State::Waiting;
   return true;
@@ -58,8 +60,8 @@ bool WebService::work() {
   Done d;
   Url url;
   parseUrl(url_, url);  // start() checked it
-  log("ui: web fetch start host=%s tls=%d encoding=%s", url.authority().c_str(), url.tls ? 1 : 0,
-      gzip_ ? "gzip" : "identity");
+  log("ui: web fetch start host=%s tls=%d encoding=%s dates=%s", url.authority().c_str(), url.tls ? 1 : 0,
+      gzip_ ? "gzip" : "identity", clockSeconds_ == kNoClock ? "unchecked" : "checked");
   heap("web_before");
 
   // The radio: joined here if it is off, and off again after.
@@ -98,6 +100,7 @@ bool WebService::work() {
     o.heap = fns_.heap;
     o.log = fns_.log;
     o.stopped = runningStopped;
+    o.clockSeconds = clockSeconds_;
     WebBody body;
     d.fetch = webFetch(transport_, url_, o, body);
     if (!d.fetch.ok) {

@@ -31,6 +31,7 @@ struct WebFetchEnd {
   int status = 0;     // the last response's, for "status"
   std::string name;   // the page's file in /pxos/web/, when ok
   std::string network;  // the network joined, or that would not join
+  bool certOutOfDate = false;  // "tls" for the certificate's dates alone (net::certOnlyOutOfDate)
 };
 
 struct BrowserData {

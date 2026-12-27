@@ -1190,6 +1190,7 @@ void App::setClock(int64_t seconds) {
   settings_.clockSeconds = seconds;
   settingsChanged_ = true;
   clockKnown_ = true;
+  clockVouched_ = true;
   if (!chip_) return;
   const bool ok = chip_->write(seconds);
   char when[24];
@@ -1206,9 +1207,10 @@ bool App::clockFromChip(uint32_t nowMs, ChipTime& got, int64_t& chipSeconds) {
     clockBase_ = chipSeconds;
     clockBaseMs_ = nowMs;
     clockKnown_ = true;
+    clockVouched_ = true;
     return true;
   }
-  if (got == ChipTime::NotSet) clockKnown_ = false;
+  if (got == ChipTime::NotSet) clockKnown_ = clockVouched_ = false;
   return false;
 }
 

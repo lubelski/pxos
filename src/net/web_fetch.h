@@ -145,14 +145,20 @@ struct WebOpen {
   uint32_t tlsFlags = 0;  // mbedTLS's certificate check flags (MBEDTLS_X509_BADCERT_...), 0 for none
 };
 
+// The device's clock as a fetch is asked for: seconds since 2000-01-01
+// (ui/clock.h), or kNoClock while it is not known to be right, when the
+// certificate check checks no dates (docs/web.md, "Certificates").
+constexpr int64_t kNoClock = INT64_MIN;
+
 class WebTransport {
  public:
   virtual ~WebTransport() = default;
   // Resolves the host, connects, and for https makes the TLS handshake,
   // the server's certificate checked against the root bundle
-  // (root_bundle.h) and its name against the host. Null on failure, with
-  // `r.reason` saying where.
-  virtual std::unique_ptr<WebConnection> open(const Url& url, WebOpen& r) = 0;
+  // (root_bundle.h), its dates against `clockSeconds` (none when kNoClock)
+  // and its name against the host. Null on failure, with `r.reason` saying
+  // where.
+  virtual std::unique_ptr<WebConnection> open(const Url& url, int64_t clockSeconds, WebOpen& r) = 0;
   virtual uint32_t nowMs() = 0;
 };
 
@@ -168,6 +174,8 @@ struct WebFetchOptions {
   // Asked before each connection and each read: true stops the fetch,
   // with the reason "cancelled". Null: it runs to its end.
   bool (*stopped)() = nullptr;
+  // For the certificates' dates (WebTransport::open).
+  int64_t clockSeconds = kNoClock;
 };
 
 struct WebFetchReport {
@@ -196,6 +204,7 @@ struct WebFetchReport {
   uint64_t wireBytes = 0;  // every byte read from the network, heads and framing included
   size_t sentBytes = 0;    // the body as sent (compressed, if it was)
   int tlsError = 0;
+  uint32_t tlsFlags = 0;  // the last connection's (WebOpen)
 };
 
 // Fetches `url` into `body` (cleared first). On failure `body` is empty.

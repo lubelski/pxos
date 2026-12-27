@@ -91,6 +91,7 @@
 #include "net/wifi.h"
 #include "net/wifi_service.h"
 #include "net/wifi_worker.h"
+#include "net/root_bundle.h"
 #include "net/web_service.h"
 #include "net/web_transport.h"
 #include "net/web_worker.h"
@@ -1346,6 +1347,16 @@ net::WebService webService({net::radioJoin, net::radioOff, net::radioIsOn, wifiC
 void webOpenCommand(std::string_view arg, uint32_t now);
 void webListCommand();
 
+// The clock a fetch checks certificates' dates by, read here on the main
+// loop, which owns the clock (the fetch's task does not touch it):
+// net::kNoClock while the organizer's clock is not vouched for (never set,
+// or running from the settings with no chip), when no dates are checked.
+int64_t webClockSeconds() {
+  if (!app->clockVouched()) return net::kNoClock;
+  const int64_t ms = app->clockMs(millis());
+  return (ms - ((ms % 1000) + 1000) % 1000) / 1000;
+}
+
 // Why a fetch cannot start now, or null: one user of the radio at a time,
 // and of the heap's low-water mark; Wi-Fi Off means off, as for Sync.
 const char* webRefusal() {
@@ -1411,7 +1422,7 @@ void webCommand(std::string_view rest) {
   const char* why = webRefusal();
   if (why) {
     // said below
-  } else if (!webService.start(std::string(arg), gzip, why)) {
+  } else if (!webService.start(std::string(arg), gzip, why, false, webClockSeconds())) {
     // why: "busy" or "url"
   } else if (!startWebWorker(webService)) {
     webService.drop();
@@ -2780,7 +2791,7 @@ void serviceBrowser() {
   std::string url;
   if (app->takeWebFetch(url)) {
     const char* why = webRefusal();
-    if (!why && webService.start(url, true, why, true)) {
+    if (!why && webService.start(url, true, why, true, webClockSeconds())) {
       // Cancel ends a join's wait, as Sync's Stop does (Sync sets its own).
       net::setWaitHook([] { return webService.cancelled(); });
       if (!startWebWorker(webService)) {
@@ -2818,6 +2829,7 @@ void serviceBrowser() {
     e.ok = d.ok;
     e.reason = d.reason;
     e.status = d.fetch.status;
+    e.certOutOfDate = e.reason == "tls" && net::certOnlyOutOfDate(d.fetch.tlsFlags);
     const size_t slash = d.file.rfind('/');
     e.name = slash == std::string::npos ? d.file : d.file.substr(slash + 1);
     e.network = wifiCredentials().network;

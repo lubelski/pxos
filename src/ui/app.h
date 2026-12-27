@@ -441,6 +441,12 @@ class App {
   void syncClock(uint32_t nowMs);
   // False while the clock has not been set since the chip lost its time.
   bool clockKnown() const { return clockKnown_; }
+  // True when the clock is known and its time came from a good read of the
+  // chip or from Set Time or Set Date, at the boot or since. False when it
+  // runs from the time last saved in the settings, because the chip did not
+  // answer at the boot: that time can be long past. The web fetch checks
+  // certificates' dates only when true (docs/web.md).
+  bool clockVouched() const { return clockKnown_ && clockVouched_; }
 
   // --- The battery (docs/power.md) ---
   // The battery's level, 0 to 100 or -1 when not known, and whether the
@@ -2165,6 +2171,7 @@ class App {
   uint32_t clockBaseMs_;
   ClockChip* chip_ = nullptr;
   bool clockKnown_ = true;
+  bool clockVouched_ = false;  // clockVouched()
   // Set Time then Set Date, while the clock is not known: the chip is
   // written after both.
   bool settingClock_ = false;

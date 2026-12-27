@@ -3,9 +3,12 @@
 // NetworkClientSecure for https. For https the TCP connection is made first
 // with the handshake held back (setPlainStart), then the handshake, so the
 // log can say which of the two took the time. The server's
-// certificate is checked against the root bundle (root_bundle.h, handed to
-// ESP-IDF's esp_crt_bundle through setCACertBundle) and its name against the
-// host (mbedTLS's own check, given the host as the TLS server name).
+// certificate chain is checked against the root bundle (root_bundle.h) by
+// this project's verify callback (root_bundle_mbedtls.h), set on the
+// connection in place of the one ESP-IDF's esp_crt_bundle sets; the bundle
+// still goes to esp_crt_bundle through setCACertBundle, whose stand-in root
+// mbedTLS needs before it checks a chain at all. The name is checked against
+// the host (mbedTLS's own check, given the host as the TLS server name).
 //
 // What the framework fixes (its prebuilt sdkconfig): TLS 1.2 only, mbedTLS's
 // memory from internal RAM, 16 KB record buffers each way.
@@ -19,6 +22,7 @@
 #include <memory>
 
 #include "root_bundle.h"
+#include "root_bundle_mbedtls.h"
 #include "web_transport.h"
 
 namespace net {
@@ -30,14 +34,26 @@ namespace {
 // failure, which frees both, and keeps no code.
 class SecureClient : public NetworkClientSecure {
  public:
-  bool handshake(int& error, uint32_t& flags) {
+  // `clock`: the device's clock for the certificates' dates, or null for
+  // none (verifyWithRootBundle); it must last until the handshake ends.
+  bool handshake(const int64_t* clock, int& error, uint32_t& flags) {
+    // The connection's own callback is used before the configuration's
+    // (mbedtls_ssl_verify_certificate). A chain it leaves flagged fails the
+    // handshake, since mbedTLS's client default is MBEDTLS_SSL_VERIFY_REQUIRED
+    // and NetworkClientSecure keeps it with a bundle; flags left after a
+    // handshake that passed anyway fail here too (ssl_starttls_handshake()
+    // only logs them).
+    mbedtls_ssl_set_verify(&sslclient->ssl_ctx, verifyWithRootBundle, const_cast<int64_t*>(clock));
     const int ret = ssl_starttls_handshake(sslclient.get());
-    if (ret < 0) {
-      error = ret;
-      flags = mbedtls_ssl_get_verify_result(&sslclient->ssl_ctx);
+    const uint32_t result = mbedtls_ssl_get_verify_result(&sslclient->ssl_ctx);
+    if (ret < 0 || result != 0) {
+      error = ret < 0 ? ret : MBEDTLS_ERR_X509_CERT_VERIFY_FAILED;
+      flags = result;
       stop();
       return false;
     }
+    // `clock` need not outlast the handshake: nothing checks a chain again.
+    mbedtls_ssl_set_verify(&sslclient->ssl_ctx, verifyWithRootBundle, nullptr);
     _stillinPlainStart = false;
     return true;
   }
@@ -90,7 +106,7 @@ class DeviceConnection : public WebConnection {
 
 class DeviceTransport : public WebTransport {
  public:
-  std::unique_ptr<WebConnection> open(const Url& url, WebOpen& r) override {
+  std::unique_ptr<WebConnection> open(const Url& url, int64_t clockSeconds, WebOpen& r) override {
     uint32_t t0 = millis();
     IPAddress ip;
     const bool found = Network.hostByName(url.host.c_str(), ip) == 1;
@@ -123,7 +139,7 @@ class DeviceTransport : public WebTransport {
       return nullptr;
     }
     t0 = millis();
-    const bool handshake = s.handshake(r.tlsError, r.tlsFlags);
+    const bool handshake = s.handshake(clockSeconds == kNoClock ? nullptr : &clockSeconds, r.tlsError, r.tlsFlags);
     r.tlsMs = millis() - t0;
     if (!handshake) {
       r.reason = "tls";

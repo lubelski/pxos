@@ -143,7 +143,7 @@ class ModelConnection : public WebConnection {
 
 class ModelTransport : public WebTransport {
  public:
-  std::unique_ptr<WebConnection> open(const Url& url, WebOpen& r) override {
+  std::unique_ptr<WebConnection> open(const Url& url, int64_t, WebOpen& r) override {
     sim::advance(kDnsMs);
     r.dnsMs = kDnsMs;
     const bool known =

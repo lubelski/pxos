@@ -1,5 +1,6 @@
 // Host tests for the web fetch (src/net/web_fetch.h, web_service.h) and the
-// root bundle (src/net/root_bundle.h): URLs and Location headers, response
+// root bundle (src/net/root_bundle.h) and the certificate check's decision on
+// real chains (rootsVouchFor): URLs and Location headers, response
 // heads, chunked transfer and gzip, every way a fetch fails, the bytes read
 // a byte at a time as well as in large pieces, and the service's radio and
 // card: joined only when the radio is off, off again after, the password
@@ -14,6 +15,7 @@
 #include <vector>
 
 #include "../../src/net/root_bundle.h"
+#include "../../src/ui/clock.h"
 #include "../../src/net/web_service.h"
 #include "web_pages.h"
 
@@ -88,9 +90,11 @@ class FakeTransport : public WebTransport {
   uint32_t clock = 1000;
   std::vector<std::string> requests;
   int opens = 0;
+  int64_t lastClock = 0;  // the clock the last open() was given
 
-  std::unique_ptr<WebConnection> open(const Url& url, WebOpen& r) override {
+  std::unique_ptr<WebConnection> open(const Url& url, int64_t clockSeconds, WebOpen& r) override {
     ++opens;
+    lastClock = clockSeconds;
     r.dnsMs = 5;
     r.tcpMs = 7;
     r.tlsMs = url.tls ? 300 : 0;
@@ -455,6 +459,339 @@ void test_root_bundle() {
   CHECK(!rootBundleValid(kRootBundle, 4, certs));
 }
 
+// --- The certificate check's decision (rootsVouchFor), on real chains ---
+//
+// test/host/fixtures/tls/ holds the certificates some public servers sent
+// (README.md there). mbedTLS builds a chain from them and hands each
+// certificate to the check from the top down; chainPasses() does what it
+// does after building one whose signatures all verified: kCertNotTrusted on
+// the top certificate, any other flags as the test gives them.
+
+std::vector<uint8_t> fixture(const std::string& name) {
+  const std::string path = "test/host/fixtures/tls/" + name + ".der";
+  std::vector<uint8_t> out;
+  if (FILE* f = std::fopen(path.c_str(), "rb")) {
+    uint8_t buf[4096];
+    size_t n;
+    while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) out.insert(out.end(), buf, buf + n);
+    std::fclose(f);
+  }
+  if (out.empty()) std::fprintf(stderr, "missing fixture %s\n", path.c_str());
+  return out;
+}
+
+// One DER element at `at`: its start, where its contents start, its end.
+struct Element {
+  size_t start = 0, body = 0, end = 0;
+};
+bool element(const std::vector<uint8_t>& d, size_t at, Element& e) {
+  if (at + 2 > d.size()) return false;
+  e.start = at;
+  size_t n = d[at + 1];
+  at += 2;
+  if (n & 0x80) {
+    const size_t count = n & 0x7f;
+    if (count == 0 || count > 3 || at + count > d.size()) return false;
+    n = 0;
+    for (size_t i = 0; i < count; ++i) n = n << 8 | d[at++];
+  }
+  if (at + n > d.size()) return false;
+  e.body = at;
+  e.end = at + n;
+  return true;
+}
+
+// A certificate's issuer, subject and public key, as mbedTLS gives them
+// (issuer_raw, subject_raw, pk_raw: each whole element).
+ChainCert fields(const std::vector<uint8_t>& d) {
+  ChainCert c;
+  Element cert, tbs, f;
+  if (!element(d, 0, cert) || !element(d, cert.body, tbs)) return c;
+  Der parts[7];
+  size_t at = tbs.body;
+  for (Der& part : parts) {
+    if (!element(d, at, f)) return c;
+    part = {d.data() + f.start, f.end - f.start};
+    at = f.end;
+  }
+  const Der* rest = d[tbs.body] == 0xa0 ? parts + 1 : parts;  // [0] version
+  // serial, signature algorithm, issuer, validity, subject, public key
+  c.issuer = rest[2];
+  c.subject = rest[4];
+  c.publicKey = rest[5];
+  return c;
+}
+
+// A certificate's notBefore and notAfter, as mbedTLS reads them: UTCTime
+// (YYMMDDHHMMSSZ, 1950 to 2049) or GeneralizedTime (YYYYMMDDHHMMSSZ).
+struct Validity {
+  CertTime from, to;
+};
+CertTime certTimeAt(const uint8_t* p, size_t len, bool utc) {
+  auto num = [&](size_t at, size_t n) {
+    int v = 0;
+    for (size_t i = 0; i < n && at + i < len; ++i) v = v * 10 + (p[at + i] - '0');
+    return v;
+  };
+  CertTime t;
+  size_t at = 0;
+  if (utc) {
+    t.year = num(0, 2);
+    t.year += t.year < 50 ? 2000 : 1900;
+    at = 2;
+  } else {
+    t.year = num(0, 4);
+    at = 4;
+  }
+  t.month = num(at, 2);
+  t.day = num(at + 2, 2);
+  t.hour = num(at + 4, 2);
+  t.minute = num(at + 6, 2);
+  t.second = num(at + 8, 2);
+  return t;
+}
+Validity validity(const std::vector<uint8_t>& d) {
+  Validity v;
+  Element cert, tbs, f, from, to;
+  if (!element(d, 0, cert) || !element(d, cert.body, tbs)) return v;
+  size_t at = tbs.body;
+  const int skip = d[tbs.body] == 0xa0 ? 4 : 3;  // [0] version, serial, signature algorithm, issuer
+  for (int i = 0; i < skip; ++i) {
+    if (!element(d, at, f)) return v;
+    at = f.end;
+  }
+  if (!element(d, at, f) || !element(d, f.body, from) || !element(d, from.end, to)) return v;
+  v.from = certTimeAt(d.data() + from.body, from.end - from.body, d[from.start] == 0x17);
+  v.to = certTimeAt(d.data() + to.body, to.end - to.body, d[to.start] == 0x17);
+  return v;
+}
+
+// SignedWith for the tests: the signature verifies with `expectKey` only.
+// Records each key it was asked about.
+struct FakeSignature {
+  Der expectKey;
+  int asked = 0;
+};
+bool fakeSignedWith(void* ctx, const uint8_t* key, size_t keyLen) {
+  FakeSignature& f = *static_cast<FakeSignature*>(ctx);
+  ++f.asked;
+  return f.expectKey.p && keyLen == f.expectKey.len && std::memcmp(key, f.expectKey.p, keyLen) == 0;
+}
+
+bool vouched(const ChainCert& c, int depth, uint32_t flags, FakeSignature* sig = nullptr) {
+  FakeSignature none;
+  return rootsVouchFor(kRootBundle, kRootBundleBytes, c, depth, flags, fakeSignedWith, sig ? sig : &none);
+}
+
+// The server's certificates, its own first, as it sent them; `extra[i]`
+// added to certificate i's flags. True when every certificate ends with no
+// flags, as the handshake requires.
+bool chainPasses(const std::vector<std::vector<uint8_t>>& chain, std::vector<uint32_t> extra = {},
+                 FakeSignature* sig = nullptr) {
+  extra.resize(chain.size(), 0);
+  extra.back() |= kCertNotTrusted;
+  uint32_t all = 0;
+  for (int depth = static_cast<int>(chain.size()) - 1; depth >= 0; --depth) {
+    uint32_t flags = extra[depth];
+    if (flags && vouched(fields(chain[depth]), depth, flags, sig)) flags = 0;
+    all |= flags;
+  }
+  return all == 0;
+}
+
+void test_roots_vouch() {
+  const auto ex0 = fixture("example.com.0"), ex1 = fixture("example.com.1"), ex2 = fixture("example.com.2"),
+             ex3 = fixture("example.com.3");
+  const auto cf0 = fixture("www.cloudflare.com.0"), cf1 = fixture("www.cloudflare.com.1"),
+             cf2 = fixture("www.cloudflare.com.2");
+  const auto hn0 = fixture("news.ycombinator.com.0"), hn1 = fixture("news.ycombinator.com.1"),
+             hn2 = fixture("news.ycombinator.com.2"), hn3 = fixture("news.ycombinator.com.3");
+  const auto exp0 = fixture("expired.badssl.com.0"), exp1 = fixture("expired.badssl.com.1"),
+             exp2 = fixture("expired.badssl.com.2");
+  const auto ur0 = fixture("untrusted-root.badssl.com.0"), ur1 = fixture("untrusted-root.badssl.com.1");
+
+  // A root's cross-signed copy on top. example.com sends SSL.com TLS ECC
+  // Root CA 2022 signed by AAA Certificate Services, Cloudflare GTS Root R4
+  // signed by GlobalSign Root CA; the bundle has the first of each and not
+  // the second. The issuer is not a root, so no signature is checked.
+  FakeSignature sig;
+  CHECK(vouched(fields(ex3), 3, kCertNotTrusted, &sig));
+  CHECK(sig.asked == 0);
+  CHECK(vouched(fields(cf2), 2, kCertNotTrusted));
+  CHECK(vouched(fields(cf2), 2, kCertNotTrusted | kCertBadMd));
+  CHECK(chainPasses({ex0, ex1, ex2, ex3}));
+  CHECK(chainPasses({cf0, cf1, cf2}));
+  // The copy's own dates and signature algorithm are the older root's word.
+  CHECK(vouched(fields(cf2), 2, kCertNotTrusted | kCertExpired));
+  CHECK(vouched(fields(cf2), 2, kCertNotTrusted | kCertFuture | kCertBadPk));
+  // expired.badssl.com sends COMODO RSA Certification Authority signed by
+  // AddTrust External CA Root, which expired in 2020; its own certificate
+  // expired in 2015, and that still fails the chain.
+  CHECK(vouched(fields(exp2), 2, kCertNotTrusted | kCertExpired));
+  CHECK(!chainPasses({exp0, exp1, exp2}, {kCertExpired, 0, kCertExpired}));
+  CHECK(chainPasses({exp0, exp1, exp2}, {0, 0, kCertExpired}));
+
+  // A root's name with another key does not stand for the root.
+  ChainCert forged = fields(cf2);
+  forged.publicKey = fields(cf1).publicKey;
+  CHECK(!vouched(forged, 2, kCertNotTrusted));
+  forged = fields(cf2);
+  std::vector<uint8_t> key(forged.publicKey.p, forged.publicKey.p + forged.publicKey.len);
+  key.back() ^= 1;
+  forged.publicKey = {key.data(), key.size()};
+  CHECK(!vouched(forged, 2, kCertNotTrusted));
+  // A root's key with another name does not either.
+  forged = fields(cf2);
+  forged.subject = fields(cf1).subject;
+  CHECK(!vouched(forged, 2, kCertNotTrusted));
+  // Nor does a root's form as the server's own certificate.
+  CHECK(!vouched(fields(cf2), 0, kCertNotTrusted));
+  // Nor with any other flag: the host name not matching, revoked, a weak key.
+  CHECK(!vouched(fields(cf2), 2, kCertNotTrusted | 0x04));
+  CHECK(!vouched(fields(cf2), 2, kCertNotTrusted | 0x02));
+  CHECK(!vouched(fields(cf2), 2, kCertNotTrusted | 0x010000));
+  // Without kCertNotTrusted there is nothing for the roots to settle.
+  CHECK(!vouched(fields(cf2), 2, kCertExpired));
+  CHECK(!vouched(fields(cf2), 2, 0));
+
+  // An issuer that is not a root, and no root's form: refused.
+  CHECK(!vouched(fields(ur1), 1, kCertNotTrusted));
+  CHECK(!chainPasses({ur0, ur1}));
+  CHECK(!chainPasses({ex0, ex1}));  // the chain cut short of the roots
+  CHECK(!chainPasses({cf0}));
+
+  // Signed by a root, the path ESP-IDF's own check takes: the issuer's key
+  // asked for, and the signature decides. SSL.com TLS Transit ECC CA R2 is
+  // signed by SSL.com TLS ECC Root CA 2022, whose key ex3 carries.
+  sig = FakeSignature{fields(ex3).publicKey};
+  CHECK(vouched(fields(ex2), 2, kCertNotTrusted, &sig));
+  CHECK(sig.asked == 1);
+  CHECK(vouched(fields(ex2), 2, kCertNotTrusted | kCertBadMd, &sig));
+  CHECK(chainPasses({ex0, ex1, ex2}, {}, &sig));
+  FakeSignature bad{fields(cf2).publicKey};  // the signature does not verify
+  CHECK(!vouched(fields(ex2), 2, kCertNotTrusted, &bad));
+  CHECK(bad.asked == 1);
+  CHECK(!chainPasses({ex0, ex1, ex2}, {}, &bad));
+  // Signed by a root but expired: not settled by the roots.
+  CHECK(!vouched(fields(ex2), 2, kCertNotTrusted | kCertExpired, &sig));
+  // ISRG Root X2 signed by ISRG Root X1 tops news.ycombinator.com's chain.
+  // On the device it passes by its issuer, X1 being a root; it is also X2's
+  // own form, which is what passes here, where the fake knows no X1 key.
+  FakeSignature any{fields(hn3).publicKey};
+  CHECK(chainPasses({hn0, hn1, hn2, hn3}, {}, &any));
+
+  // A certificate under a root's form whose signature did not verify with
+  // the root's key (mbedTLS flags it kCertNotTrusted) is not vouched for by
+  // the root's form above it: its issuer's key is asked, and refuses.
+  bad = FakeSignature{};
+  CHECK(!vouched(fields(cf1), 1, kCertNotTrusted, &bad));
+  CHECK(!chainPasses({cf0, cf1, cf2}, {0, kCertNotTrusted}, &bad));
+
+  // A bundle cut short matches nothing past its end, and reads nothing there.
+  CHECK(!rootsVouchFor(kRootBundle, 6, fields(cf2), 2, kCertNotTrusted, fakeSignedWith, &bad));
+}
+
+// --- Dates (certDateFlags), as the device's check adds them ---
+//
+// The device's mbedTLS sets no date flags (no MBEDTLS_HAVE_TIME_DATE):
+// datedChainPasses() adds certDateFlags() to each certificate's flags by a
+// pretend clock, as verifyWithRootBundle() does, before rootsVouchFor().
+// kNoClock checks no dates. `dates[i]`, when given, stands in for
+// certificate i's own validity.
+
+int64_t at(int y, int m, int d, int h = 12) { return ui::toSeconds({y, m, d, h, 0, 0}); }
+
+uint32_t datedChainFlags(const std::vector<std::vector<uint8_t>>& chain, int64_t clock,
+                         std::vector<Validity> dates = {}, FakeSignature* sig = nullptr) {
+  uint32_t all = 0;
+  for (int depth = static_cast<int>(chain.size()) - 1; depth >= 0; --depth) {
+    uint32_t flags = depth == static_cast<int>(chain.size()) - 1 ? kCertNotTrusted : 0;
+    const Validity v = depth < static_cast<int>(dates.size()) && dates[depth].to.year ? dates[depth]
+                                                                                        : validity(chain[depth]);
+    if (clock != kNoClock) flags |= certDateFlags(v.from, v.to, clock);
+    if (flags && vouched(fields(chain[depth]), depth, flags, sig)) flags = 0;
+    all |= flags;
+  }
+  return all;
+}
+
+void test_cert_dates() {
+  const auto ex0 = fixture("example.com.0"), ex1 = fixture("example.com.1"), ex2 = fixture("example.com.2"),
+             ex3 = fixture("example.com.3");
+  const auto cf0 = fixture("www.cloudflare.com.0"), cf1 = fixture("www.cloudflare.com.1"),
+             cf2 = fixture("www.cloudflare.com.2");
+  const auto exp0 = fixture("expired.badssl.com.0"), exp1 = fixture("expired.badssl.com.1"),
+             exp2 = fixture("expired.badssl.com.2");
+  const int64_t today = at(2026, 12, 26);
+
+  // The fixtures' dates read as openssl shows them.
+  const Validity leaf = validity(exp0);
+  CHECK(leaf.to.year == 2015 && leaf.to.month == 4 && leaf.to.day == 12);
+  const Validity cfLeaf = validity(cf0);
+  CHECK(cfLeaf.from.year == 2026 && cfLeaf.from.month == 12 && cfLeaf.from.day == 24 && cfLeaf.from.hour == 1);
+  CHECK(cfLeaf.to.year == 2027 && cfLeaf.to.month == 2 && cfLeaf.to.day == 22);
+
+  // In date: no flags.
+  CHECK(certDateFlags(cfLeaf.from, cfLeaf.to, today) == 0);
+  CHECK(datedChainFlags({cf0, cf1, cf2}, today) == 0);
+  CHECK(datedChainFlags({ex0, ex1, ex2, ex3}, today) == 0);
+
+  // An expired certificate of the server's own: refused, with 0x1.
+  CHECK(certDateFlags(leaf.from, leaf.to, today) == kCertExpired);
+  CHECK(datedChainFlags({exp0, exp1, exp2}, today) == kCertExpired);
+  // Not yet valid: refused, with kCertFuture. Cloudflare's certificate
+  // starts on 2026-12-24 at 01:12 UTC.
+  CHECK(certDateFlags(cfLeaf.from, cfLeaf.to, at(2026, 12, 20)) == kCertFuture);
+  CHECK(datedChainFlags({cf0, cf1, cf2}, at(2026, 12, 20)) == kCertFuture);
+  // A day's slack either way, for a clock with no time zone.
+  const int64_t ends = ui::toSeconds({2027, 2, 22, 0, 12, 22});
+  CHECK(cfLeaf.to.hour == 0 && cfLeaf.to.minute == 12 && cfLeaf.to.second == 22);
+  CHECK(certDateFlags(cfLeaf.from, cfLeaf.to, ends + kClockSlackSeconds) == 0);
+  CHECK(certDateFlags(cfLeaf.from, cfLeaf.to, ends + kClockSlackSeconds + 1) == kCertExpired);
+  const int64_t starts = ui::toSeconds({2026, 12, 24, 1, 12, 52});
+  CHECK(certDateFlags(cfLeaf.from, cfLeaf.to, starts - kClockSlackSeconds) == 0);
+  CHECK(certDateFlags(cfLeaf.from, cfLeaf.to, starts - kClockSlackSeconds - 1) == kCertFuture);
+
+  // An expired intermediate: refused. WE6's notAfter moved into the past,
+  // the rest as sent.
+  Validity we6 = validity(cf1);
+  we6.to = {2026, 12, 1, 0, 0, 0};
+  CHECK(datedChainFlags({cf0, cf1, cf2}, today, {{}, we6}) == kCertExpired);
+  // Signed by a root but expired: the issuer path does not settle it either.
+  FakeSignature sig{fields(ex3).publicKey};
+  Validity r2 = validity(ex2);
+  r2.to = {2026, 1, 1, 0, 0, 0};
+  CHECK(datedChainFlags({ex0, ex1, ex2}, today, {{}, {}, r2}, &sig) == (kCertExpired | kCertNotTrusted));
+  CHECK(datedChainFlags({ex0, ex1, ex2}, today, {}, &sig) == 0);  // in date, the same path passes
+
+  // A root's cross-signed form out of date still stands for the root:
+  // COMODO RSA Certification Authority signed by AddTrust, which expired on
+  // 2020-05-30. With the server's own certificate in date (its notAfter
+  // moved on), the chain passes.
+  const Validity cross = validity(exp2);
+  CHECK(cross.to.year == 2020 && cross.to.month == 5 && cross.to.day == 30);
+  CHECK(certDateFlags(cross.from, cross.to, today) == kCertExpired);
+  Validity leafInDate = leaf;
+  leafInDate.to = {2027, 1, 1, 0, 0, 0};
+  CHECK(datedChainFlags({exp0, exp1, exp2}, today, {leafInDate}) == 0);
+  // GTS Root R4's cross-signed form after it ends (2028-01-28), the rest
+  // pretended in date: still passes.
+  Validity later = validity(cf0);
+  later.to = {2030, 1, 1, 0, 0, 0};
+  CHECK(datedChainFlags({cf0, cf1, cf2}, at(2028, 6, 1), {later}) == 0);
+
+  // The clock not known: no dates checked, so the expired certificate is
+  // not refused for them.
+  CHECK(datedChainFlags({exp0, exp1, exp2}, kNoClock) == 0);
+
+  // The Browser's out-of-date alert: dates and nothing else.
+  CHECK(certOnlyOutOfDate(kCertExpired) && certOnlyOutOfDate(kCertFuture) &&
+        certOnlyOutOfDate(kCertExpired | kCertFuture));
+  CHECK(!certOnlyOutOfDate(0) && !certOnlyOutOfDate(kCertNotTrusted) &&
+        !certOnlyOutOfDate(kCertExpired | kCertNotTrusted) && !certOnlyOutOfDate(0x04) &&
+        !certOnlyOutOfDate(0xffffffffu));
+}
+
 // --- The service ---
 
 Credentials creds{"Placeholder Net", "secret"};
@@ -509,7 +846,8 @@ void test_service() {
         std::string("pxos-web-page 1\nurl: ") + kArticleUrl + "\nfinal-url: " + kArticleUrl +
             "\ncontent-type: text/html\ntitle: A & B\nbytes: 31\n");
   CHECK(joins == 1 && offs == 1 && !radioOn);
-  CHECK(logged("ui: web fetch start host=pages.example.test tls=1 encoding=gzip"));
+  CHECK(logged("ui: web fetch start host=pages.example.test tls=1 encoding=gzip dates=unchecked"));
+  CHECK(t.lastClock == kNoClock);
   CHECK(logged("ui: wifi join ok=1 "));
   CHECK(logged("ui: wifi off ms="));
   CHECK(logged("ui: web fetch done ok=1 reason=none status=200 redirects=0 encoding=identity chunked=0 "));
@@ -563,6 +901,10 @@ void test_service() {
   CHECK(web.start(kArticleUrl, true, why));
   web.drop();
   CHECK(!web.busy() && !web.work());
+  // The clock the main loop gave reaches the transport, for the dates.
+  CHECK(web.start(kArticleUrl, true, why, false, 123456789) && web.work());
+  CHECK(logged("ui: web fetch start host=pages.example.test tls=1 encoding=gzip dates=checked"));
+  CHECK(t.lastClock == 123456789);
 }
 
 // The Browser's: a fetch stopped between reads, Cancel before and during
@@ -655,6 +997,8 @@ int main() {
   test_hop_lines();
   test_file_names();
   test_root_bundle();
+  test_roots_vouch();
+  test_cert_dates();
   test_service();
   test_service_browser();
   std::printf("%d checks, %d failures\n", checks, failures);
