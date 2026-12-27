@@ -88,3 +88,59 @@ command in PxOS, since replaced by the Drive app and its own image,
   found the card clean after each session, and the partial file from the
   first was 0 bytes.
 - Not done: a cable pull without an eject.
+
+## 2026-12-26 — Web fetch, the Browser and covers
+
+Recorded by the coordinator on one X4 Pro over USB, with developer mode's
+taps and screenshots ([developer-mode.md](developer-mode.md)), on builds
+b274 and b275. A network was already saved on the device.
+
+Wi-Fi and the fetch ([web.md](web.md)):
+
+- `wifi probe` joined in 2.1 s at -38 dBm. Internal RAM free went from
+  188 KB to 138 KB with the radio joined.
+- `web fetch https://hckrnews.com`: status 200, the TLS handshake 1.1 s,
+  16.7 KB on the wire, 78 KB written to the card. Other handshakes took
+  0.3 to 2.4 s, the longer ones on ECDSA chains.
+- From Home, a fetch began with 156 to 175 KB of internal RAM free and
+  bottomed at 62 to 75 KB. Inside the Browser with the radio already on it
+  began at 93 KB and bottomed at 23 KB on a 1.4 MB page, and at 28 to 40 KB
+  on smaller ones. Nothing failed. The fetch task's 16 KB stack kept at
+  least 11.2 KB free.
+- Loaded: hckrnews.com, news.ycombinator.com, en.wikipedia.org, lobste.rs,
+  www.theguardian.com (1.4 MB), blog.rust-lang.org. text.npr.org answered
+  403 to this device's User-Agent.
+
+The certificate check:
+
+- On b274, example.com, www.cloudflare.com and simonwillison.net were
+  refused with `tls_error=-12288 tls_flags=ffffffff`. Each server ends its
+  chain with a root in its cross-signed form, signed by an older root that
+  has left Mozilla's list, and ESP-IDF's bundle callback looks up only
+  that older signer.
+- With that fixed, expired.badssl.com loaded: the framework's mbedTLS is
+  built without date checking, so nothing looked at a certificate's dates.
+- On b275, with the project's own callback and its date check
+  ([web.md](web.md#certificates)): those three sites load; expired.badssl.com
+  is refused with flags 1, untrusted-root.badssl.com and
+  self-signed.badssl.com with 8, wrong.host.badssl.com with 4.
+
+The Browser ([browser.md](browser.md)):
+
+- A tap on a story in hckrnews.com's list had the article on screen 2.3 s
+  later: 1.6 s to join, 0.3 s for the handshake, 72 ms to read the page.
+- Go to… with the keyboard, flicks up, down and left (a page drew in about
+  56 ms), the Save ribbon, Add Bookmark and a bookmark's fresh fetch all
+  worked. A refused site showed its alert and left the list as it was.
+- Developer mode's taps need a pause between them: a second `dev tap` sent
+  within the first one's 80 ms is refused with `reason=touch_down`.
+
+Books' covers ([reader.md](reader.md)):
+
+- The library's first page made 9 covers in 0.34 to 1.25 s each, about
+  5.2 s in all, on the main loop, the first time only. They read well in
+  1-bit.
+
+Not done: the sleep screen's Pictures and Book cover choices, the gray
+pass at sleep and in a book's picture view, Cancel during a fetch, the
+radio's 3 minute hold, and how link taps feel under a finger.
