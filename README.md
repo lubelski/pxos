@@ -88,8 +88,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   of its own in `app1`: [docs/drive.md](docs/drive.md).
 - Web pages fetched over the device's own Wi-Fi, and the Browser that
   reads them: [docs/web.md](docs/web.md), [docs/browser.md](docs/browser.md).
-  Instapaper's token, the fetch that carries it, and the JSON reader:
-  [docs/instapaper.md](docs/instapaper.md).
+  Instapaper's token, the fetch that carries it, the JSON reader, and the
+  unread list read in the Browser: [docs/instapaper.md](docs/instapaper.md).
 - Licenses of bundled code: [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ## Working in this repo
@@ -173,6 +173,14 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   full on every fifth close (`kFullRefreshEveryNthClose`), so a test
   that opens one through a menu checks for `!= Refresh::None`, not
   `Fast`.
+- Instapaper's placeholder answers (the list, articles, a 400) are in
+  `test/host/instapaper_answers.h`, shared by the host tests and the
+  simulator's model. The Browser's fetch is taken by `main.cpp` with
+  `App::takeWebFetch()` (a page) or `App::takeInstapaperFetch()` (the list
+  or an article); a UI test takes it the same way and ends it with
+  `webFetchEnded()` or `instapaperListEnded()`, writing the page to the
+  `WebCard` first. `App::popupItemCount()` says how many items an open
+  picker lists.
 - The host UI tests are one binary built from `test/host/test_ui.cpp`,
   which includes the `test_ui_*.h` parts in order; a part that uses
   another's helpers (the Reader's `BookRig`) comes after it. Run one

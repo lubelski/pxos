@@ -23,6 +23,9 @@
 #include <string_view>
 #include <vector>
 
+#include "../net/web_fetch.h"
+#include "web_lists.h"
+
 namespace web {
 
 constexpr const char* kInstapaperHost = "www.instapaper.com";
@@ -33,6 +36,9 @@ constexpr const char* kInstapaperMeUrl = "https://www.instapaper.com/api/2/me";
 std::string instapaperBookmarksUrl(int limit, int offset);
 // One bookmark's text, parsed by Instapaper: 400 when it has none.
 std::string instapaperParseUrl(int64_t id);
+// The most bookmarks the Browser's Instapaper list asks for (the API takes
+// up to 500): the unread section, its default, newest first.
+constexpr int kInstapaperListLimit = 50;
 
 // The card's file a computer leaves the token in (through Drive mode).
 constexpr const char* kTokenFile = "/pxos/instapaper-token.txt";
@@ -165,5 +171,31 @@ Check checkOf(bool ok, std::string_view reason, int status, std::string_view bod
 // For the log: "accepted", "not_accepted", "refused", "rate_limited",
 // "unreadable", "failed".
 const char* checkWord(Check c);
+
+// --- The Browser's Instapaper list and its articles (docs/instapaper.md) ----------
+
+// An article's page in /pxos/web/: "instapaper_<id>.html". The underscore
+// is a character net::webFileName() never writes, so no fetched page's
+// name is ever one of these.
+std::string instapaperPageName(int64_t id);
+// The bookmark's id from such a name; false for any other name.
+bool instapaperIdOf(std::string_view name, int64_t& id);
+
+// The list's entries (web_lists.h) from a page of bookmarks: newest first by
+// the time each was saved, at most `limit`, each named for its article's
+// page (instapaperPageName()), whether or not that is on the card yet, with
+// the bookmark's own address and title. A bookmark with no id is passed
+// over.
+void instapaperEntries(const BookmarkPage& page, size_t limit, std::vector<ListEntry>& out);
+
+// What the fetch's worker does with /parse's answer before the card
+// (net::WebRequest::shape): the article as a page, in the same buffer. The
+// body is decoded in place (parseArticleInPlace), a small head with the
+// title and the author is written into the JSON before it, and the page's
+// end after it, so the article is not copied (the buffer grows only when
+// there is no room, rarely). The page is body[start, start + len), its
+// title `title`. "none", or why not: "unreadable" (not the answer, or no
+// body), "no_memory".
+const char* instapaperArticlePage(net::WebBody& body, size_t& start, size_t& len, std::string& title);
 
 }  // namespace web

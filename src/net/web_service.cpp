@@ -68,6 +68,9 @@ bool WebService::start(WebRequest&& request, const char*& refused) {
   request_.bearer = request.bearer;
   request_.accept = request.accept;
   request_.toMemory = request.toMemory;
+  request_.saveAs = request.saveAs;
+  request_.pageUrl = request.pageUrl;
+  request_.shape = request.shape;
   wipeText(request.bearer);
   body_.clear();
   hasBody_ = false;
@@ -151,20 +154,30 @@ bool WebService::work() {
       body_.swap(body);
       hasBody_ = true;
     } else {
-      const std::string name = webFileName(q.url, d.fetch.contentType);
+      const std::string name = !q.saveAs.empty() ? q.saveAs : webFileName(q.url, d.fetch.contentType);
       web::PageMeta meta;
-      meta.url = q.url;
-      meta.finalUrl = d.fetch.finalUrl;
+      meta.url = !q.pageUrl.empty() ? q.pageUrl : q.url;
+      meta.finalUrl = !q.pageUrl.empty() ? q.pageUrl : d.fetch.finalUrl;
       meta.contentType = d.fetch.contentType;
-      meta.bytes = body.size();
-      if (name.size() > 5 && name.compare(name.size() - 5, 5, ".html") == 0)
+      size_t start = 0, len = body.size();
+      const char* why = "none";
+      if (q.shape) {
+        const uint32_t s0 = now();
+        why = q.shape(body, start, len, meta.title);
+        meta.contentType = "text/html; charset=utf-8";
+        log("ui: web shape ok=%d reason=%s bytes=%lu ms=%lu", std::strcmp(why, "none") == 0 ? 1 : 0, why,
+            static_cast<unsigned long>(len), static_cast<unsigned long>(now() - s0));
+      } else if (name.size() > 5 && name.compare(name.size() - 5, 5, ".html") == 0) {
         meta.title = web::pageTitle(std::string_view(reinterpret_cast<const char*>(body.data()), body.size()),
                                     d.fetch.contentType);
-      const char* why = fns_.save ? fns_.save(name, body.data(), body.size(), web::metaText(meta)) : "card_write";
+      }
+      meta.bytes = len;
+      if (std::strcmp(why, "none") == 0)
+        why = fns_.save ? fns_.save(name, body.data() + start, len, web::metaText(meta)) : "card_write";
       if (std::strcmp(why, "none") == 0) {
         d.ok = true;
         d.file = std::string(kWebFolder) + "/" + name;
-        d.written = body.size();
+        d.written = len;
       } else {
         d.reason = why;
         if (std::strcmp(why, "card_write") == 0) cardFailed_ = true;

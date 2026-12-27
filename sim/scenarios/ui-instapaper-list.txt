@@ -1,0 +1,64 @@
+# Instapaper's list in the Browser (docs/instapaper.md): the placeholder
+# token taken from the card at boot, the list picked (fourth, there only
+# with a token), fetched by itself the first time from the model's
+# www.instapaper.com, newest first. Its first article fetched, made into
+# its page on the fetch's worker, kept on the card and opened, Back, and
+# the same row opening the copy with no fetch. The second has no text
+# (400): its own page offered, and opened. Refresh, then Home turning off
+# the radio. No token, title or author in the log.
+0:WAIT:^ui: instapaper token file result=taken why=boot$
+0:WAIT:^ui: shown screen=launcher .*n=1
+0:SERIAL:wifi network Placeholder Net
+0:WAIT:^ui: wifi network set=1
+0:SERIAL:wifi password secret
+0:WAIT:^ui: wifi password set=1
+200:TAP:180,119
+0:WAIT:^ui: press app=Browser
+0:WAIT:^ui: shown screen=browser:recent page=1/1 overlay=none
+# The picker, then Instapaper.
+200:TAP:440,20
+0:WAIT:^ui: shown screen=browser:recent .*overlay=popup
+0:SHOT:instapaper-picker.png
+200:TAP:360,226
+0:WAIT:^ui: browser list shown=instapaper entries=0$
+0:WAIT:^ui: browser fetch host=www.instapaper.com why=first$
+0:WAIT:^ui: web fetch start host=www.instapaper.com tls=1 .* auth=1$
+0:WAIT:^ui: browser instapaper list entries=3 total=3 left=0$
+0:WAIT:^ui: shown screen=browser:instapaper page=1/1 overlay=none
+0:SHOT:instapaper-list.png
+# The first article: from Instapaper, then its copy.
+200:TAP:200,94
+0:WAIT:^ui: browser row list=instapaper row=1$
+0:WAIT:^ui: web shape ok=1 reason=none
+0:WAIT:^ui: browser open name=instapaper_1001.html place=0 back=0 why=fetch$
+0:WAIT:^ui: shown screen=browser:page
+0:SHOT:instapaper-article.png
+200:TAP:20,20
+0:WAIT:^ui: shown screen=browser:instapaper
+200:TAP:200,94
+0:WAIT:^ui: browser open name=instapaper_1001.html place=0 back=0 why=list$
+0:WAIT:^ui: shown screen=browser:page
+200:TAP:20,20
+0:WAIT:^ui: shown screen=browser:instapaper
+# The second has no text: its own page, offered and opened.
+200:TAP:200,156
+0:WAIT:^ui: browser fetch ended ok=0 reason=status status=400$
+0:WAIT:^ui: dialog open name=instapaper_unavailable host=pages.example.test$
+0:WAIT:^ui: shown screen=browser:instapaper .*overlay=instapaper_unavailable
+0:SHOT:instapaper-unavailable.png
+200:TAP:107,572
+0:WAIT:^ui: browser fetch host=pages.example.test why=instapaper_page$
+0:WAIT:^ui: browser open name=pages.example.test-item-id-101.html place=0 back=0 why=fetch$
+0:WAIT:^ui: shown screen=browser:page
+200:TAP:20,20
+0:WAIT:^ui: shown screen=browser:instapaper
+# Refresh: the list again.
+200:TAP:256,770
+0:WAIT:^ui: browser fetch host=www.instapaper.com why=refresh$
+0:WAIT:^ui: browser instapaper list entries=3 total=3 left=0$
+0:WAIT:^ui: shown screen=browser:instapaper
+# Home: the radio off.
+200:HOME
+0:WAIT:^ui: browser radio off why=left
+0:WAIT:^ui: shown screen=launcher
+0:QUIT

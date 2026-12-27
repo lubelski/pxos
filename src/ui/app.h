@@ -73,6 +73,7 @@ class Pages;
 class InstapaperAccount;
 class TokenFile;
 struct Account;
+struct BookmarkPage;
 }
 
 namespace ui {
@@ -280,6 +281,11 @@ class App {
   Rect overlayButtonAt(int i) const;
   Rect overlayRowAt(int i) const;
   Rect popupItemRect(int i) const;
+  // How many items the open popup lists (0 with none open), for the tests.
+  int popupItemCount() const {
+    const char* const* items = nullptr;
+    return overlay_ == Overlay::Popup ? popupItems(&items) : 0;
+  }
   Rect menuItemRect(int i) const;
   Rect openListRect() const;  // the open popup's or menu's box, its border and not its shadow
   Rect overlayButtonIn(int i) const;  // before overlayShift()
@@ -601,6 +607,16 @@ class App {
   // The Browser is on screen and awake: main.cpp keeps the radio it joined
   // on only while it is (docs/browser.md, "Wi-Fi").
   bool browserShown() const { return screen_ == Screen::Browser && !asleep_; }
+  // An Instapaper fetch the Browser asked for (docs/instapaper.md): its
+  // list, or an article's text. main.cpp takes it once, as takeWebFetch()
+  // (which never gives these), and makes the request with the token. An
+  // article ends with webFetchEnded() as any page does (its page written
+  // on the fetch's worker); the list with instapaperListEnded(), `page` the
+  // bookmarks read from its answer, null when there is none to read.
+  bool takeInstapaperFetch(InstapaperAsk& out);
+  // The fetch's status line ("Loading from Instapaper…"), for the tests.
+  std::string browserStatusText() const;
+  Refresh instapaperListEnded(const WebFetchEnd& e, const web::BookmarkPage* page, uint32_t nowMs);
 
   // --- Instapaper (app_instapaper.cpp, docs/instapaper.md) ---
   // The account's token (kept in NVS on the device) and the card's file it
@@ -757,6 +773,9 @@ class App {
     // Browser > Options > Instapaper…: whether a token is kept, a check of
     // it, Set Token…, Clear; and the token typed, with the keyboard below.
     Instapaper, InstapaperToken,
+    // The Browser: Instapaper has no text for an article; open its own
+    // page instead?
+    InstapaperUnavailable,
   };
   enum class PopupKind : uint8_t {
     AutoSleep, Button, TextOption, Lowercase, KeyboardLayout, Orientation,
@@ -2648,7 +2667,6 @@ class App {
   // The fetch's status line, over the screen's foot, and its Cancel.
   Rect browserStatusRect() const;
   Rect browserCancelButton() const;
-  std::string browserStatusText() const;
   Refresh tapBrowser(int x, int y);
   void drawBrowser(Surface& s) const;
   void drawBrowserTitle(Surface& s) const;
@@ -2668,6 +2686,16 @@ class App {
   mutable std::unique_ptr<ReaderData> webRd_;
   int browserPrefs_ = -1, browserState_ = -1;
   bool webKbOpened_ = false;  // the Go to… dialog opened the keyboard (or Instapaper's token)
+  // Instapaper's list (docs/instapaper.md): in the picker only with a
+  // token kept; Refresh beside Go to… while it shows; an article's fetch;
+  // an Instapaper fetch's failure in its own words.
+  bool browserInstapaperOn() const;
+  Rect browserRefreshButton() const;
+  Refresh browserFetchInstapaper(bool article, const web::ListEntry& e, const char* why);
+  // A fetch asked for, of any kind: the status line, Cancel, the end.
+  Refresh browserAsk(BrowserFetch kind, const std::string& url, const char* why);
+  void instapaperFailed(const WebFetchEnd& e);
+  Refresh tapInstapaperUnavailable(int x, int y);
 
   // --- Instapaper (app_instapaper.cpp) ---
   Refresh openInstapaper();

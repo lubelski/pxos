@@ -28,8 +28,11 @@ namespace {
 // above it.
 constexpr int kDialogW = 464, kDialogH = 368;
 constexpr int kTokenLineTop = 72, kStatusTop = 112, kStatusLineH = 32, kStatusLines = 3, kRowTop = 224;
-constexpr int kRowW[3] = {150, 100, 100};
 constexpr const char* kRowLabels[3] = {"Set Token…", "Check", "Clear"};
+// The row's buttons: each its label's width and the same room either side,
+// 20 px at Classic's line, less where a font's wider letters need it to
+// fit the dialog (never under the 4 px every button keeps), 16 px apart.
+constexpr int kRowPad = 20, kRowGap = 16;
 constexpr int kDoneW[1] = {124};
 constexpr const char* kDoneLabel[1] = {"Done"};
 // Instapaper Token: laid out as Wi-Fi's password dialog.
@@ -196,7 +199,13 @@ Rect App::instapaperRect() const {
 Rect App::instapaperButton(int i) const {
   const chrome::DialogBox d = {instapaperRect(), layout()};
   if (i == 3) return d.button(kDoneW, kDoneLabel, 0, 16, 16);
-  return chrome::rowButton(d.type, d.x(16), d.y(kRowTop), d.type.buttonH(), kRowW, kRowLabels, i);
+  int labels[3], sum = 0;
+  for (int k = 0; k < 3; ++k) sum += labels[k] = Surface::textWidth(fonts::kStandard, kRowLabels[k]);
+  const int gap = d.type.px(kRowGap), room = d.r.w - 2 * d.type.px(16) - 2 * gap - sum;
+  const int pad = std::clamp(room / 6, d.type.buttonPad(), d.type.px(kRowPad));
+  int x = d.x(16);
+  for (int k = 0; k < i; ++k) x += labels[k] + 2 * pad + gap;
+  return {x, d.y(kRowTop), labels[i] + 2 * pad, d.type.buttonH()};
 }
 
 Refresh App::tapInstapaper(int x, int y) {
@@ -205,6 +214,8 @@ Refresh App::tapInstapaper(int x, int y) {
   if (kept && instapaperButton(1).contains(x, y)) return instapaperCheck("button");
   if (kept && instapaperButton(2).contains(x, y)) {
     instapaperAccount_->clear();
+    // Instapaper's list leaves the Browser's picker with the token.
+    if (browser_ && browser_->shown == BrowserList::Instapaper) browserChooseList(0);
     instapaper_.note = InstapaperData::Note::Cleared;
     instapaper_.username.clear();
     log("ui: instapaper token cleared");

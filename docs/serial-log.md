@@ -110,8 +110,10 @@ password's, and those names were. The host tests fail if one is logged
 Nor is a secret: the Wi-Fi password, or Instapaper's token
 ([instapaper.md](instapaper.md)), however it came (typed, from the card's
 file, or in a fetch's header, which logs only `auth=`), nor the
-Instapaper account's name. The host tests and `sim_test.sh` fail if the
-placeholder token or account is in a line.
+Instapaper account's name. An Instapaper article's title, author and
+address are the owner's too: its lines give the host and the file name
+(`instapaper_<id>.html`) only. The host tests and `sim_test.sh` fail if
+the placeholder token, account, or an article's title is in a line.
 
 A touch on the on-screen keyboard is logged without its place: on the
 keyboard a place is a key, so the places of the taps that typed a Wi-Fi

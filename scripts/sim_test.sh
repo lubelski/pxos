@@ -1192,6 +1192,32 @@ if [ -e "$OUT/web/card-5/pxos/instapaper-token.txt" ]; then
 else
   echo "pass  the card's Instapaper token file removed once taken"
 fi
+# Instapaper's list in the Browser (ui-instapaper-list): fetched by itself
+# the first time, newest first, kept on the card; an article from it made
+# into its page and kept with its own address; one with no text offered
+# as its own page; Refresh. No token, title, author or API path in the log.
+mkdir -p "$OUT/web/card-6/pxos"
+printf 'test-token-not-real\n' >"$OUT/web/card-6/pxos/instapaper-token.txt"
+runin web x4sim ui-instapaper-list --flash-dir "$OUT/web/flash-6" --card-dir "$OUT/web/card-6"
+for secret in test-token-not-real "keeper's year" "page with no text" tides "A. Placeholder" /api/2 Bearer /lamps \
+    secret "Placeholder Net"; do
+  count web/ui-instapaper-list.log "$secret" 0
+done
+count web/ui-instapaper-list.log '^ui: web fetch start host=www\.instapaper\.com tls=1 .* auth=1$' 4
+count web/ui-instapaper-list.log '^ui: browser instapaper list entries=3 total=3 left=0$' 2
+count web/ui-instapaper-list.log '^ui: web shape ok=1 ' 1
+ip=$OUT/web/card-6/pxos/web
+if head -n 2 "$ip/instapaper.list" | tail -n 1 | grep -q '^instapaper_1001.html	0	https://pages.example.test/lamps	' &&
+    [ "$(grep -c '^instapaper_' "$ip/instapaper.list")" = 3 ] &&
+    grep -q '^url: https://pages.example.test/lamps$' "$ip/instapaper_1001.html.meta" &&
+    grep -q '^title: The lamp keeper' "$ip/instapaper_1001.html.meta" &&
+    grep -q '<h1>The lamp keeper' "$ip/instapaper_1001.html" &&
+    grep -q '^instapaper_1001.html	' "$ip/recent.list" && [ ! -e "$ip/instapaper_1002.html" ]; then
+  echo "pass  Instapaper's list, its article's page and sidecar, and Recent written"
+else
+  echo "FAIL  Instapaper's list or article missing or wrong: $ip"
+  failures=$((failures + 1))
+fi
 if ls "$OUT/web/card/pxos/web/" | grep -q '\.tmp$'; then
   echo "FAIL  a temporary file was left in web/card/pxos/web/"
   failures=$((failures + 1))

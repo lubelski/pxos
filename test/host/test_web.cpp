@@ -17,6 +17,9 @@
 #include "../../src/net/root_bundle.h"
 #include "../../src/ui/clock.h"
 #include "../../src/net/web_service.h"
+#include "../../src/web/instapaper.h"
+#include "../../src/web/web_pages.h"
+#include "instapaper_answers.h"
 #include "web_pages.h"
 
 using namespace net;
@@ -1129,6 +1132,56 @@ void test_service_memory() {
   CHECK(!anyLineHolds(kToken));
 }
 
+// An Instapaper article: /parse's answer made into its page on the worker
+// (WebRequest::shape), kept under the name asked for, its sidecar giving
+// the article's own address; a body that is not the answer is not kept.
+void test_service_shape() {
+  FakeTransport t;
+  serviceTransport = &t;
+  const std::string parse = instapaper_answers::kParse1001;
+  t.sites["https://api.example.test/api/2/bookmarks/1001/parse"].response =
+      ok("Content-Type: application/json\r\nContent-Length: " + std::to_string(parse.size()) + "\r\n", parse);
+  t.sites["https://api.example.test/api/2/bookmarks/9/parse"].response = ok("Content-Length: 2\r\n", "[]");
+  WebFns fns{fakeJoin, fakeOff, fakeIsOn, fakeCredentials, fakeSave, fakeHeap, collect, fakeNow};
+  WebService web(fns, t);
+  saved.clear();
+  lines.clear();
+  saveResult = "none";
+  radioOn = false;
+  const char* why = nullptr;
+  WebRequest q;
+  q.url = "https://api.example.test/api/2/bookmarks/1001/parse";
+  q.bearer = kToken;
+  q.saveAs = "instapaper_1001.html";
+  q.pageUrl = "https://pages.example.test/lamps";
+  q.shape = web::instapaperArticlePage;
+  CHECK(web.start(std::move(q), why) && web.work());
+  CHECK(web.last().ok && web.last().file == "/pxos/web/instapaper_1001.html");
+  const std::string& page = saved["instapaper_1001.html"];
+  CHECK(page.rfind("<!DOCTYPE html>", 0) == 0 && page.find("<h1>The lamp keeper's year</h1>") != std::string::npos);
+  CHECK(page.find("<a href=\"/links\">") != std::string::npos);
+  CHECK(page.find("keeper\xE2\x80\x99s year began") != std::string::npos);
+  CHECK(web.last().written == page.size());
+  web::PageMeta meta;
+  CHECK(web::parseMeta(saved["instapaper_1001.html.meta"], meta));
+  CHECK(meta.url == "https://pages.example.test/lamps" && meta.finalUrl == "https://pages.example.test/lamps");
+  CHECK(meta.contentType == "text/html; charset=utf-8" && meta.title == "The lamp keeper's year");
+  CHECK(meta.bytes == page.size());
+  CHECK(logged("ui: web shape ok=1 reason=none bytes="));
+  CHECK(logged("file=/pxos/web/instapaper_1001.html"));
+  CHECK(!logged(kToken) && !logged("lamp keeper") && !logged("/api/2") && !logged("/lamps"));
+  // Not the answer: nothing kept.
+  saved.clear();
+  WebRequest b;
+  b.url = "https://api.example.test/api/2/bookmarks/9/parse";
+  b.bearer = kToken;
+  b.saveAs = "instapaper_9.html";
+  b.shape = web::instapaperArticlePage;
+  CHECK(web.start(std::move(b), why) && web.work());
+  CHECK(!web.last().ok && same(web.last().reason, "unreadable") && saved.empty());
+  CHECK(logged("ui: web shape ok=0 reason=unreadable"));
+}
+
 }  // namespace
 
 int main() {
@@ -1149,6 +1202,7 @@ int main() {
   test_service_browser();
   test_fetch_bearer();
   test_service_memory();
+  test_service_shape();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }
