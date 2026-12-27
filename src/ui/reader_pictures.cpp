@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 
 namespace ui {
 
@@ -72,6 +73,8 @@ const char* pictureMadeName(PictureMade::Is is) {
       return "bad";
     case PictureMade::Is::Failed:
       return "failed";
+    case PictureMade::Is::Stopped:
+      return "stopped";
   }
   return "?";
 }
@@ -95,6 +98,8 @@ void ReaderPictures::setBook(book::Books& books, uint32_t key) {
 }
 
 void ReaderPictures::forget() {
+  ++generation_;
+  fresh_ = 0;
   book_ = 0;
   listed_ = false;
   names_.clear();
@@ -135,55 +140,103 @@ ReaderPictures::Look ReaderPictures::look(book::Books& books, std::string_view p
   return Look::Wanted;
 }
 
-PictureMade ReaderPictures::make(book::Books& books, book::Book& source, std::string_view path, int w, int h,
-                                 bool hold) {
+namespace {
+
+bool stopped(const picture::KeepGoing* keepGoing) { return keepGoing && !(*keepGoing)(); }
+
+}  // namespace
+
+PictureMade makeBookPicture(book::Books& books, const std::string& file, const book::ZipEntry& entry, uint32_t book,
+                            uint32_t path, int w, int h, bool room, picture::Bitmap& pic, std::string& kept,
+                            const picture::KeepGoing* stop) {
   PictureMade m;
+  kept.clear();
+  pic = {};
   const uint32_t began = books.nowMs();
-  const PictureKey key{picturePathKey(path), w, h};
-  store::Text file;
-  if (!books.ready() || !source.readFile(std::string(path), file, book::kMaxPictureBytes)) {
-    failed_.insert(key);
+  if (stopped(stop)) {
+    m.is = PictureMade::Is::Stopped;
+    return m;
+  }
+  if (!books.ready()) return m;  // Failed, and tried again when the book is opened again
+  store::Text bytes;
+  {
+    std::unique_ptr<book::Source> src = books.open(file);
+    if (!src || !book::extractEntry(*src, entry, bytes, book::kMaxPictureBytes)) {
+      m.readMs = m.ms = books.nowMs() - began;
+      return m;  // Failed
+    }
+  }
+  m.readMs = books.nowMs() - began;
+  m.bytes = bytes.size();
+  if (stopped(stop)) {
+    m.is = PictureMade::Is::Stopped;
     m.ms = books.nowMs() - began;
     return m;
   }
-  m.bytes = file.size();
-  picture::Bitmap pic;
-  m.result = picture::render(reinterpret_cast<const uint8_t*>(file.data()), file.size(), w, h, picture::Fit::Contain, 1,
-                             pic, &m.info);
-  file.clear();
-  file.shrink_to_fit();
-  if (m.result == picture::Result::NoMemory) {
-    failed_.insert(key);
+  const uint32_t decodeBegan = books.nowMs();
+  m.result = picture::render(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size(), w, h, picture::Fit::Contain,
+                             1, pic, &m.info, stop);
+  m.decodeMs = books.nowMs() - decodeBegan;
+  bytes.clear();
+  bytes.shrink_to_fit();
+  if (m.result == picture::Result::Stopped) {
+    m.is = PictureMade::Is::Stopped;
+    pic = {};
+  } else if (m.result == picture::Result::NoMemory) {
+    pic = {};  // Failed
   } else if (m.result != picture::Result::Ok) {
     m.is = PictureMade::Is::Bad;
-    const std::string name = badPictureFileName(book_, key.path);
+    pic = {};
+    const std::string name = badPictureFileName(book, path);
     static const char kWhy[] = "bad\n";
-    if (books.writeCache(kPicturesFolder, name, reinterpret_cast<const uint8_t*>(kWhy), sizeof(kWhy) - 1)) {
-      names_.insert(name);
-      bookBytes_ += fileBytes(name);
-    }
+    if (books.writeCache(kPicturesFolder, name, reinterpret_cast<const uint8_t*>(kWhy), sizeof(kWhy) - 1)) kept = name;
   } else {
     m.is = PictureMade::Is::NotSaved;
-    const std::string name = pictureFileName(book_, key.path, w, h);
-    if (hasRoom(w, h)) {
+    if (room) {
+      const std::string name = pictureFileName(book, path, w, h);
       size_t len = 0;
       const picture::Bytes bmp = picture::writeBmp(pic, len);
       if (bmp && books.writeCache(kPicturesFolder, name, bmp.get(), len)) {
-        names_.insert(name);
-        bookBytes_ += bmpBytes(w, h);
+        kept = name;
         m.is = PictureMade::Is::Made;
       }
     }
-    if (m.is == PictureMade::Is::NotSaved) notKept_.insert(key);  // not made ahead again
-    if (hold) held_[key] = std::move(pic);
   }
   m.ms = books.nowMs() - began;
   return m;
 }
 
+bool ReaderPictures::took(uint32_t generation, const PictureKey& key, const PictureMade& m, picture::Bitmap&& pic,
+                          const std::string& kept) {
+  // Forgotten since (another book, the card listed again): what is in the
+  // cache is what the next listing says.
+  if (generation != generation_ || m.is == PictureMade::Is::Stopped) return false;
+  if (!kept.empty() && names_.insert(kept).second) bookBytes_ += fileBytes(kept);
+  switch (m.is) {
+    case PictureMade::Is::Failed:
+      failed_.insert(key);  // not again until the book is opened again
+      return false;
+    case PictureMade::Is::Bad:
+      // Its mark, listed above; one the card did not take is not tried
+      // again until the book is opened again. Drawn as its frame and alt text.
+      if (kept.empty()) failed_.insert(key);
+      return false;
+    case PictureMade::Is::NotSaved:
+      notKept_.insert(key);  // not made ahead again
+      [[fallthrough]];
+    case PictureMade::Is::Made:
+      held_[key] = std::move(pic);
+      return true;
+    case PictureMade::Is::Stopped:
+      break;
+  }
+  return false;
+}
+
 bool ReaderPictures::hasRoom(int w, int h) const { return bookBytes_ + bmpBytes(w, h) <= kMaxBookPictureBytes; }
 
 void ReaderPictures::keepOnly(const std::vector<PictureKey>& keep) {
+  fresh_ = 0;
   for (auto it = held_.begin(); it != held_.end();)
     it = std::find_if(keep.begin(), keep.end(),
                       [&](const PictureKey& k) { return !(k < it->first) && !(it->first < k); }) == keep.end()

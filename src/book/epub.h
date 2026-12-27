@@ -156,6 +156,9 @@ class Book {
   // The file at `path` (a ZIP path) into `out`, whole, when it has at most
   // `maxBytes`. False when it is missing, too large, or cannot be read.
   bool readFile(const std::string& path, store::Text& out, size_t maxBytes);
+  // The ZIP entry of the file at `path`, to read it later through another
+  // Source of the same book (extractEntry()). False when it is missing.
+  bool fileEntry(const std::string& path, ZipEntry& out) const;
 
  private:
   bool fail(const char* code, const char* sentence);

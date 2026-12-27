@@ -34,7 +34,7 @@ and `ui-reader-covers` cases.
 | How long it is | `src/ui/reader_map.h` | The book by its chapters' sizes: how far into it a place is, and how long each entry of Contents is. |
 | The library | `src/ui/app_reader_library.cpp` | The covers, and their order. |
 | The covers' pictures | `src/ui/reader_covers.cpp`, `cover_worker.h` (`cover_worker_esp32.cpp`, `sim/cover_worker.cpp`) | Each book's cover made from its picture, off the UI's loop, and kept in the card's cache. |
-| Pictures in the text | `src/ui/reader_pictures.cpp`, `src/ui/app_reader_pictures.cpp` | A chapter's pictures made at their boxes' sizes and kept in the card's cache, and a picture's view on the whole screen. |
+| Pictures in the text | `src/ui/reader_pictures.cpp`, `src/ui/app_reader_pictures.cpp` | A chapter's pictures made at their boxes' sizes on the covers' worker and kept in the card's cache, and a picture's view on the whole screen. |
 | Pictures | `src/picture/` | A JPEG, PNG or GIF made into a small dithered picture for a box, its size read from its first bytes, its BMP form, and drawing it. GIF's decoder (`codec_gif.cpp`) is written here. Shared with WxOS. |
 | The decoders | `third_party/jpegdec/`, `third_party/pngdec/` | JPEGDEC and PNGdec, vendored (each folder's `VENDORED.md`), behind `src/picture/codecs.h`. |
 | Beside and over the page | `src/ui/app_reader_bars.cpp` | The side keys, and the strip with the book's line. |
@@ -305,7 +305,9 @@ not run for 60 s ([power.md](power.md#the-watchdog)), and a large picture's deco
 in its main loop (`sim/cover_worker.cpp`); a host test calls
 `CoverWork::work()` itself. The sleep screen's Book cover is made the same
 way, after the library's covers of the page shown
-([power.md](power.md#the-sleep-screen)).
+([power.md](power.md#the-sleep-screen)), and so are the pictures in a
+book's text ([On the covers' worker](#on-the-covers-worker)), one job at a
+time between them.
 
 - **When the pictures are drawn.** Once for the page, when none of its
   covers is left to make, since each refresh of the panel takes about half
@@ -373,13 +375,17 @@ header, a GIF's screen. So the pages are the same before and after the
 picture is made, and a place kept as a byte offset opens on the same page:
 a picture's block has its alt text as its text, so a page can start at it.
 The page is drawn at once with the picture's box as a frame a pixel wide;
-the tick then makes the pictures of the page shown, as many as fit in
-1.5 s (at least one), and draws the page again with them. Nothing else on
-the page moves. With none wanted, the tick makes the next page's ahead (in the same
-chapter), one a tick, into the card's cache only, so a page turned to is drawn whole
+the tick then hands the pictures of the page shown, one at a time, to the
+covers' worker, off the UI's loop
+([On the covers' worker](#on-the-covers-worker)), and the page is drawn
+again, once, when none of its own is left to make; or, while some are still
+being made, once 1.5 s have passed since the first was handed out and any
+are in. Nothing else on the page moves: a picture takes its frame's place.
+With none wanted, the next page's are made ahead (in the same chapter), one
+at a time, into the card's cache only, so a page turned to is drawn whole
 at once: its pictures are read from the card as it is drawn (a 1-bit BMP of
-some 10 to 40 KB). The page's own pictures are held while it shows, and let
-go when it turns.
+some 10 to 40 KB), with no second step. The page's own pictures are held
+while it shows, and let go when it turns.
 
 **What is read.** JPEG (baseline and progressive), PNG and GIF, the first
 frame of an animated one, as CrossPoint reads them; GIF's decoder is this
@@ -410,6 +416,42 @@ cost, a few hundred milliseconds to a second or two for a large JPEG on the
 device. Reading one back from the card is a 10 to 40 KB read. Opening a
 chapter reads 8 KB of each of its pictures for their sizes.
 
+### On the covers' worker
+
+A picture was made on the App's tick, up to 1.5 s of them a pass, and a
+large JPEG takes a second or two on the device: the page turn after it, and
+every touch, waited. So each is made on the covers' worker (`CoverWork` in
+`src/ui/reader_covers.h`, [Made off the UI's loop](#made-off-the-uis-loop)),
+as a job of its own kind (`CoverJob::Kind::Text`), with the library's covers
+and the sleep screen's: one worker, so one picture is decoded at a time,
+and its memory (the picture's file, up to 2 MB, and the decoder's state,
+both bulk memory) is held once.
+
+- **What the worker reads.** The App finds the picture's entry in the
+  ZIP directory of the book it has open (`book::Book::fileEntry()`) and
+  hands that out with the book's file name; the worker opens the book's
+  file again, a `book::Source` of its own, and reads that one entry
+  (`book::extractEntry()`), so it never touches the App's `Book`, and the
+  book's directory and package are not read again. It decodes the picture
+  at its box's size and writes it to the cache (`makeBookPicture()` in
+  `src/ui/reader_pictures.h`), or its `bad` mark, through `book::Books`
+  under the card's lock as the covers do; whether the book's 16 MB has
+  room for it was decided when it was handed out. The App takes it back on
+  its tick (`ReaderPictures::took()`).
+- **Stopping.** The job in hand stops when the page no longer wants it:
+  the page turned, or the font, margins or turn giving its box another
+  size (`why=page`); the library or the contents shown (`view`); the
+  Reader left, or the book closed (`left`); another book open (`book`);
+  the card not ready, or listed again (`card`); a sleep (`sleep`); and Drive
+  starting (`drive`). It stops at its next step, before the book is opened,
+  before the picture is decoded, or at the decoding's next row, and writes
+  nothing after. A job that ends while the picture's view is open is
+  taken in, and drawn when the view closes. One made for a book or a
+  listing the App has forgotten since is not taken in; its file, if it
+  wrote one, is found when that book's pictures are listed again.
+- **The view** is made on the UI's loop still, when it is tapped, as
+  before: the person asked for it, and nothing else is on screen.
+
 **The view.** A tap on a picture (with full screen's bars shown, a tap
 first hides them, as anywhere on the page) makes it at the whole screen's
 size, as large as the screen holds in its own shape, in 1 bit and in 2,
@@ -429,11 +471,25 @@ opens it too: with the side keys off, the page turns by the buttons there.
 it is drawn as it is, and with the system's Dark it is drawn turned, so the
 screen's turn puts it back.
 
-The log says what became of each: `ui: reader picture spine=1 n=0
-page=shown is=made format=jpeg result=ok size=1200x600 shrink=2
-bytes=123456 box=440x220 ms=640`, `page=` `shown` or `next` (made ahead),
-`is=` one of `made`, `not_saved`, `bad` or `failed` (no memory, or the book
-did not read: tried again when the book is opened again). The view: `ui:
+The log: `ui: reader picture_job queued book=0a1b2c3d spine=1 n=0
+page=shown box=440x220` when a picture is handed to the worker (`page=next`
+for one made ahead); then what became of it: `ui: reader picture spine=1
+n=0 page=shown is=made format=jpeg result=ok size=1200x600 shrink=2
+bytes=123456 box=440x220 ms=640 read_ms=40 decode_ms=580 queued_ms=700
+stack_min_free=7200`, `is=` one of `made`, `not_saved`, `bad` or `failed`
+(no memory, or the book did not read: tried again when the book is opened
+again). `ms` is the worker's time on it, of which `read_ms` opening the
+book's file again and reading the picture's, `decode_ms` its decoding, and
+the rest the cache's write; `queued_ms` runs from its handing out to the
+tick that took it back; `stack_min_free` is the least of the worker's 16 KB
+stack ever free, in bytes, when the job ended (0 in the simulator and the
+host tests, which have no task). A job told to stop logs `ui: reader
+picture_job cancelled book=... spine=1 n=0 why=page`, and `ui: reader
+picture_job stopped book=... spine=1 n=0 ms=... queued_ms=...` when it
+comes back; and the page drawn with its pictures `ui: reader pictures
+drawn page=3 pictures=2 left=0 waited_ms=1240`, `left=1` when it was drawn
+at 1.5 s with some still being made, `waited_ms` from the first handed out.
+No line names a book or a file. The view: `ui:
 reader picture_view n=0 open format=jpeg size=1200x600 box=480x240
 gray=made bytes=123456 why=tap ms=900`, then `gray=shown` (or the reason
 the pass did not run: `panel`, `memory`, `refused`) and `close why=tap`.
@@ -845,8 +901,11 @@ while a page's covers are made, the worker's `stack_min_free`, how long
 one takes there beside the UI's own card reads, and the page's
 `waited_ms`; the decoders' stack (the static check cannot follow the
 calls they make through pointers), how the dither looks on the panel, and
-real books' pictures. Pictures in the text: how long a
-picture takes to make and to read back from the card, a chapter's open
+real books' pictures. Pictures in the text: made on the covers' worker
+(2026-12-27), whether touches and page turns are served while one is made,
+its `read_ms`, `decode_ms` and `queued_ms`, the worker's `stack_min_free`,
+and how often a page is drawn twice (`left=1`); how long a
+picture takes to read back from the card, a chapter's open
 with many pictures (each one's first 8 KB read), the gray pass of the view
 on each panel's controller and how it looks, whether the full refresh back
 to the page clears its gray, and a tap on a picture against a page turn.

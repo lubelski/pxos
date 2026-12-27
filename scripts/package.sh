@@ -124,8 +124,8 @@ fi
 # The Reader's code runs on the UI's task, 16 KB of stack, from deep inside a
 # draw: no function of it may take more than 1 KB of that
 # (docs/reader.md, "The stack"). So too the covers' code (the sleep
-# screen's cover too), the picture code and the decoders' main steps, which
-# run there when a cover is made. (The sleep's gray pass is inlined into
+# screen's cover too, and the pictures in a book's text), the picture code
+# and the decoders' main steps, which run on the covers' worker. (The sleep's gray pass is inlined into
 # sleepNow(), which the loopTask chain below counts.) And the deepest chain of calls the image
 # shows from the task's start (loopTask) may take at most 12 KB of the 16:
 # calls through pointers are not in that count, so it keeps 4 KB for
@@ -137,11 +137,13 @@ fi
   --limit 1024 'ui::App::(reader|drawReader|tapReader|sleepCoverTick|tookSleepCover|takeCover|cancelCover|chooseSleepScreen|drawSleepPicture)' \
   --limit 1024 'ui::ReaderCovers::' --limit 1024 'ui::readOrMakeCover' --limit 1024 'ui::makeCover' \
   --limit 1024 'ui::CoverWork::' --limit 1024 'picture::' \
-  --limit 1024 'ui::ReaderPictures::' --limit 1024 'ui::App::(openReaderPicture|drawReaderPicture)' \
+  --limit 1024 'ui::ReaderPictures::' --limit 1024 'ui::makeBookPicture' \
+  --limit 1024 'ui::App::(openReaderPicture|drawReaderPicture|takeBookPicture)' \
   --limit 1024 '(DecodeJPEG|JPEGDecodeMCU|JPEGPutMCU|JPEGIDCT|DecodePNG|inflate)' \
   --path loopTask --path-limit 12288 > /dev/null
 # The covers' task has 16 KB too (src/ui/cover_worker_esp32.cpp), where the
-# covers were made on the UI's task before: held to the same 12.
+# covers and the pictures in a book's text were made on the UI's task
+# before: held to the same 12.
 "$PY" -I scripts/stack_frames.py .pio-core/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-objdump \
   "$OUT/firmware.elf" --path coverWorkerTask --path-limit 12288 > /dev/null
 # A web fetch's task has 16 KB (src/net/web_worker_esp32.cpp): its own

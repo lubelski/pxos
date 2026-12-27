@@ -7809,6 +7809,8 @@ int main(int argc, char** argv) {
     test_reader_covers_model();
     test_reader_text_pictures();
     test_reader_text_pictures_turned();
+    test_reader_text_pictures_off_the_loop();
+    test_reader_picture_work();
     test_reader_gif_cover();
     test_reader_pictures_model();
     test_sleep_screen_book_cover();
@@ -7991,6 +7993,8 @@ int main(int argc, char** argv) {
   test_reader_covers_model();
   test_reader_text_pictures();
   test_reader_text_pictures_turned();
+  test_reader_text_pictures_off_the_loop();
+  test_reader_picture_work();
   test_reader_gif_cover();
   test_reader_pictures_model();
   test_sleep_screen_setting();

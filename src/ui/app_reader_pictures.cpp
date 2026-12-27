@@ -1,7 +1,8 @@
 // The pictures in a book's text (docs/reader.md#pictures-in-the-text): each
-// drawn in its box on the page, 1 bit, made from the book on the App's tick
-// and kept in the card's cache (reader_pictures.h); and a picture's view,
-// on the whole screen in 4-level gray, after a tap on it.
+// drawn in its box on the page, 1 bit, made from the book off the UI's loop
+// by the cover's worker (reader_covers.h, CoverWork), handed out on the
+// App's tick, and kept in the card's cache (reader_pictures.h); and a
+// picture's view, on the whole screen in 4-level gray, after a tap on it.
 #include <algorithm>
 #include <cstring>
 
@@ -12,8 +13,9 @@ namespace ui {
 
 namespace {
 
-// How long the tick spends making the page's pictures before it draws
-// them, after the first: a page of several is drawn once, not once each.
+// How long a page waits, from its first picture handed out, before the
+// pictures that are in are drawn while others are still being made: a page
+// of several is drawn once, not once each, unless they take long.
 constexpr uint32_t kReaderPictureBudgetMs = 1500;
 
 // The text of a picture's block, when it is alt text (not kNoAltText).
@@ -102,46 +104,149 @@ int App::readerPictureAt(int x, int y) const {
 }
 
 Refresh App::readerPictureTick() {
-  if (screen_ != Screen::Reader || readerView_ != ReaderView::Page || readerPicture_ >= 0) return Refresh::None;
+  static constexpr CoverJob::Kind kText = CoverJob::Kind::Text;
+  if (screen_ != Screen::Reader || readerView_ != ReaderView::Page) {
+    cancelCover(screen_ != Screen::Reader ? "left" : "view", &kText);
+    picturesQueuedMs_ = 0;
+    return Refresh::None;
+  }
+  // The view over the page: the job in hand goes on, for the page under it.
+  if (readerPicture_ >= 0) return Refresh::None;
   ReaderData& r = reader();
-  if (!r.open || r.web || !books_ || !books_->ready()) return Refresh::None;
+  if (!r.open || r.web || !books_ || !books_->ready()) {
+    cancelCover(!r.open || r.web ? "left" : "card", &kText);
+    picturesQueuedMs_ = 0;
+    return Refresh::None;
+  }
   const UseFont use(*this, screenFont());
   const ReaderPages& p = readerPages();
-  if (!r.chapterError.empty() || p.pictures.empty()) return Refresh::None;
   r.pictures.setBook(*books_, r.current.key);
-  const uint32_t began = books_->nowMs();
+  const CoverJob* j = coverWork_.job();
+  const bool ours = j && j->kind == kText && j->key == r.current.key && j->listing == r.pictures.generation();
+  bool left = false, inHand = false;
   const int page = p.pageOf(r.offset);
-  // The page shown first, every picture wanted, then drawn; then the next
-  // page's, one a tick, to the cache only.
-  for (int pg = page; pg <= page + 1 && pg < p.pages(); ++pg) {
+  // The wait is the page's: another page starts its own.
+  const uint32_t pageKey = static_cast<uint32_t>(r.spine) << 16 ^ static_cast<uint32_t>(page);
+  if (pageKey != picturesPage_) {
+    picturesPage_ = pageKey;
+    picturesQueuedMs_ = 0;
+  }
+  // The page shown first: each of its pictures not made yet, the first
+  // handed to the worker when it is free, the rest after it, one at a time.
+  // With none of them left, the next page's first not in the cache (in
+  // this chapter), ahead, to the cache only, so it is drawn whole when the
+  // page is turned to.
+  for (int pg = page; r.chapterError.empty() && !left && pg <= page + 1 && pg < p.pages(); ++pg) {
     const bool shown = pg == page;
-    int made = 0, drawn = 0;
     for (uint32_t i = p.begin(pg); i < p.end(pg); ++i) {
       const ReaderPicture* box = p.pictureOf(i);
       if (!box) continue;
       const std::string_view path = r.chapter.source(box->picture);
+      const PictureKey key{picturePathKey(path), box->w, box->h};
       if (shown) {
         const picture::Bitmap* pic = nullptr;
         if (r.pictures.look(*books_, path, box->w, box->h, pic) != ReaderPictures::Look::Wanted) continue;
-        if (made > 0 && books_->nowMs() - began >= kReaderPictureBudgetMs) break;
-      } else {
-        if (r.pictures.cached(path, box->w, box->h) || !r.pictures.hasRoom(box->w, box->h)) continue;
-        if (made > 0) break;
+        left = true;
+      } else if (r.pictures.cached(path, box->w, box->h) || !r.pictures.hasRoom(box->w, box->h)) {
+        continue;
       }
-      const PictureMade m = r.pictures.make(*books_, r.book, path, box->w, box->h, shown);
-      ++made;
-      if (shown && (m.is == PictureMade::Is::Made || m.is == PictureMade::Is::NotSaved || m.is == PictureMade::Is::Bad))
-        ++drawn;
-      log("ui: reader picture spine=%d n=%u page=%s is=%s format=%s result=%s size=%dx%d shrink=%d bytes=%lu "
-          "box=%dx%d ms=%lu",
-          r.spine + 1, static_cast<unsigned>(box->picture), shown ? "shown" : "next", pictureMadeName(m.is),
-          picture::formatName(m.info.format), picture::resultName(m.result), m.info.width, m.info.height, m.info.shrink,
-          static_cast<unsigned long>(m.bytes), box->w, box->h, static_cast<unsigned long>(m.ms));
+      if (ours && j->path == key.path && j->w == key.w && j->h == key.h) {
+        inHand = true;
+      } else if (!coverWork_.busy()) {
+        CoverJob job;
+        if (!r.book.fileEntry(std::string(path), job.entry)) {
+          // Not in the book after all (its size read, so not missing then):
+          // failed, as a file that does not read is, and drawn so.
+          PictureMade m;
+          r.pictures.took(r.pictures.generation(), key, m, {}, std::string());
+          if (shown) r.pictures.noteFresh();
+          log("ui: reader picture spine=%d n=%u page=%s is=failed format=unknown result=missing box=%dx%d", r.spine + 1,
+              static_cast<unsigned>(box->picture), shown ? "shown" : "next", box->w, box->h);
+          continue;
+        }
+        job.kind = kText;
+        job.file = r.current.file;
+        job.key = r.current.key;
+        job.w = box->w;
+        job.h = box->h;
+        job.listing = r.pictures.generation();
+        job.path = key.path;
+        job.room = r.pictures.hasRoom(box->w, box->h);
+        job.shown = shown;
+        job.spine = r.spine;
+        job.n = static_cast<uint32_t>(box->picture);
+        job.queuedMs = nowMs_;
+        if (coverWork_.start(*books_, std::move(job))) {
+          log("ui: reader picture_job queued book=%08lx spine=%d n=%u page=%s box=%dx%d",
+              static_cast<unsigned long>(r.current.key), r.spine + 1, static_cast<unsigned>(box->picture),
+              shown ? "shown" : "next", box->w, box->h);
+          if (shown && picturesQueuedMs_ == 0) picturesQueuedMs_ = nowMs_ | 1;
+          inHand = true;
+        }
+      }
+      if (!shown) break;  // one ahead at a time
     }
-    if (drawn > 0) return Refresh::Fast;
-    if (made > 0) return Refresh::None;
   }
-  return Refresh::None;
+  // One no longer wanted here: another page, another font's or turn's size,
+  // another book, or the card listed again since.
+  j = coverWork_.job();
+  if (j && j->kind == kText && !inHand)
+    cancelCover(j->key != r.current.key ? "book" : j->listing != r.pictures.generation() ? "card" : "page", &kText);
+  // Drawn once, when none of the page's is left to make, if any came in
+  // since the page was last drawn; or, while some are still being made,
+  // once those in have waited kReaderPictureBudgetMs.
+  const int fresh = r.pictures.fresh();
+  const uint32_t waited = picturesQueuedMs_ ? nowMs_ - picturesQueuedMs_ : 0;
+  if (fresh == 0 || (left && waited < kReaderPictureBudgetMs)) {
+    if (!left) picturesQueuedMs_ = 0;
+    return Refresh::None;
+  }
+  r.pictures.takeFresh();
+  log("ui: reader pictures drawn page=%d pictures=%d left=%d waited_ms=%lu", page + 1, fresh, left ? 1 : 0,
+      static_cast<unsigned long>(waited));
+  picturesQueuedMs_ = left ? nowMs_ | 1 : 0;
+  return Refresh::Fast;
+}
+
+void App::takeBookPicture(CoverResult& done) {
+  const CoverJob& j = done.job;
+  const PictureMade& m = done.text;
+  const unsigned long queued = static_cast<unsigned long>(nowMs_ - j.queuedMs);
+  if (m.is == PictureMade::Is::Stopped) {
+    log("ui: reader picture_job stopped book=%08lx spine=%d n=%u ms=%lu queued_ms=%lu", static_cast<unsigned long>(j.key),
+        j.spine + 1, static_cast<unsigned>(j.n), static_cast<unsigned long>(m.ms), queued);
+    return;
+  }
+  // `ms` is the worker's time on it, of which `read_ms` the book opened
+  // again and the picture's file read, `decode_ms` its decoding, the rest
+  // the cache's write; `queued_ms` from its handing out to now, taken in;
+  // `stack_min_free` the least of the worker's stack ever free (0 off the
+  // device).
+  log("ui: reader picture spine=%d n=%u page=%s is=%s format=%s result=%s size=%dx%d shrink=%d bytes=%lu box=%dx%d "
+      "ms=%lu read_ms=%lu decode_ms=%lu queued_ms=%lu stack_min_free=%lu",
+      j.spine + 1, static_cast<unsigned>(j.n), j.shown ? "shown" : "next", pictureMadeName(m.is),
+      picture::formatName(m.info.format), picture::resultName(m.result), m.info.width, m.info.height, m.info.shrink,
+      static_cast<unsigned long>(m.bytes), j.w, j.h, static_cast<unsigned long>(m.ms),
+      static_cast<unsigned long>(m.readMs), static_cast<unsigned long>(m.decodeMs), queued,
+      static_cast<unsigned long>(done.stackFree));
+  // The Reader's own data (reader() is the Browser's page in the Browser).
+  if (!rd_ || !rd_->open || rd_->current.key != j.key || j.listing != rd_->pictures.generation()) return;
+  ReaderData& r = *rd_;
+  const PictureKey key{j.path, j.w, j.h};
+  r.pictures.took(j.listing, key, m, std::move(done.pic), done.kept);
+  // A picture of the page shown, or its frame and alt text, is drawn when
+  // the page has all of its own (readerPictureTick()).
+  if (screen_ != Screen::Reader || readerView_ != ReaderView::Page || r.web || !r.chapterError.empty()) return;
+  const UseFont use(*this, screenFont());
+  const ReaderPages& p = readerPages();
+  const int page = p.pageOf(r.offset);
+  for (uint32_t i = p.begin(page); i < p.end(page); ++i) {
+    const ReaderPicture* box = p.pictureOf(i);
+    if (box && box->w == j.w && box->h == j.h && picturePathKey(r.chapter.source(box->picture)) == j.path) {
+      r.pictures.noteFresh();
+      return;
+    }
+  }
 }
 
 Refresh App::openReaderPicture(int n, const char* why) {

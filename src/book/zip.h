@@ -77,6 +77,14 @@ struct ZipEntry {
   uint32_t localOffset = 0;
 };
 
+// The bytes of entry `z` of the ZIP in `src` into `out`, when it is at most
+// `maxBytes`: what Zip::extract() does, from an entry found before, over a
+// Source of the same file opened again, as the cover's worker reads a
+// picture in a book's text while the UI keeps the book open
+// (ui/reader_pictures.h). False, with `error` when given, when it cannot be
+// taken; `out` is then empty.
+bool extractEntry(Source& src, const ZipEntry& z, store::Text& out, size_t maxBytes, ZipError* error = nullptr);
+
 class Zip {
  public:
   // Reads the central directory. False, with error(), when it cannot.

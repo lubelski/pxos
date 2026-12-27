@@ -2072,8 +2072,9 @@ class App {
   // page's is left to make, when any is a picture (app_reader_library.cpp,
   // reader_covers.h). A job the library no longer wants is cancelled.
   Refresh readerCoverTick();
-  // What the cover's worker finished, taken in: the library's or the sleep
-  // screen's. Draws nothing itself.
+  // What the cover's worker finished, taken in: the library's, the sleep
+  // screen's, or a picture in the text (takeBookPicture()). Draws nothing
+  // itself.
   void takeCover();
   // The cover's job in hand stops, of `kind` or (null) either, and the log
   // says why.
@@ -2081,11 +2082,15 @@ class App {
   // The sleep screen's cover the worker made, taken in.
   void tookSleepCover(CoverResult& r);
   // The pictures in the page's text (app_reader_pictures.cpp,
-  // reader_pictures.h): those of the page shown not made yet, made from
-  // the book as many as fit in kReaderPictureBudgetMs (at least one), then
-  // drawn; with none wanted, one of the next page's made ahead into the
-  // cache, so it is drawn whole when it is turned to.
+  // reader_pictures.h): those of the page shown not made yet, handed to the
+  // cover's worker one at a time (coverWork_), and drawn once none of the
+  // page's is left to make, or kReaderPictureBudgetMs after the first was
+  // handed out when some are in; with none wanted, one of the next page's
+  // made ahead into the cache, so it is drawn whole when it is turned to. A
+  // job the page no longer wants is cancelled.
   Refresh readerPictureTick();
+  // A picture in the text the worker finished, taken in. Draws nothing itself.
+  void takeBookPicture(CoverResult& r);
   // A picture's box on the page, drawn: the picture, or its frame until it
   // is made, with its alt text when it cannot be.
   void drawReaderPicture(Surface& s, const ReaderLine& line, const ReaderPicture& box, int x, int y, uint8_t ink) const;
@@ -2886,6 +2891,8 @@ class App {
   book::Books* books_ = nullptr;
   CoverWork coverWork_;
   uint32_t coversQueuedMs_ = 0;  // when the page's first cover was handed out, for the log
+  uint32_t picturesQueuedMs_ = 0;  // when the page's first picture in the text was handed out
+  uint32_t picturesPage_ = 0;      // which page that was: its chapter and number
   web::Pages* webPages_ = nullptr;
   store::Files* readerFiles_ = nullptr;
   void (*heapProbe_)(const char* when) = nullptr;

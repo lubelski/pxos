@@ -1,6 +1,7 @@
 // The pictures in a book's text (docs/reader.md#pictures-in-the-text):
 // each made from the book at the size of its box on the page, 1 bit,
-// dithered, and kept in the Reader's cache on the card
+// dithered, off the UI's loop by the cover's worker (reader_covers.h,
+// CoverWork, makeBookPicture()), and kept in the Reader's cache on the card
 // (book::kCacheFolder/pictures), per book, as its pages are shown. Not for
 // use outside the App. Pure C++.
 //
@@ -51,14 +52,17 @@ struct PictureMade {
     NotSaved,  // made, and shown, but not kept: the card did not take it, or the book's room is used
     Bad,       // the file could not be made into a picture: marked, never tried again
     Failed,    // the book did not read, or no memory: tried again when the book is opened again
+    Stopped,   // told to stop (CoverWork::cancel()): nothing kept, wanted again
   };
   Is is = Is::Failed;
   picture::Result result = picture::Result::Ok;
   picture::Info info;
   size_t bytes = 0;  // the picture file's
-  uint32_t ms = 0;
+  uint32_t ms = 0;        // all of it: reading, decoding, writing to the cache
+  uint32_t readMs = 0;    // the book opened again and the picture's file read from it
+  uint32_t decodeMs = 0;  // picture::render()
 };
-const char* pictureMadeName(PictureMade::Is is);  // "made", "not_saved", "bad", "failed"
+const char* pictureMadeName(PictureMade::Is is);  // "made", "not_saved", "bad", "failed", "stopped"
 
 // One picture at one size: its path's key and its box.
 struct PictureKey {
@@ -69,6 +73,20 @@ struct PictureKey {
   }
 };
 
+// Picture `path` (its key, picturePathKey()) of book `book` (`file` in
+// the books folder) made at w x h into `pic`, from its file's ZIP entry
+// `entry` (book::Book::fileEntry()), read through a Source of the book's
+// own, opened here, so the UI's stays its own: kept in the cache when
+// `room` (ReaderPictures::hasRoom()), or marked bad when it cannot be
+// made. What ReaderPictures did on the UI's loop, without ReaderPictures,
+// so the cover's worker can do it; ReaderPictures::took() takes it in.
+// `kept` is the name of the file written, empty when none was.
+// `keepGoing` saying no ends it at its next step, the decoding's next row
+// among them, with Stopped, writing nothing after.
+PictureMade makeBookPicture(book::Books& books, const std::string& file, const book::ZipEntry& entry, uint32_t book,
+                            uint32_t path, int w, int h, bool room, picture::Bitmap& pic, std::string& kept,
+                            const picture::KeepGoing* keepGoing = nullptr);
+
 class ReaderPictures {
  public:
   // The book whose pictures these are, by its key: another forgets what
@@ -76,10 +94,14 @@ class ReaderPictures {
   void setBook(book::Books& books, uint32_t key);
   uint32_t book() const { return book_; }
 
+  // Bumped each time what is known is forgotten (another book, the card
+  // listed again): a picture made for an earlier one is not taken in.
+  uint32_t generation() const { return generation_; }
+
   enum class Look : uint8_t {
     Picture,  // the picture, in `out`
     Bad,      // it cannot be made (or could not, while the book is open): its frame
-    Wanted,   // its frame until it is made (make())
+    Wanted,   // its frame until it is made (makeBookPicture(), took())
   };
   // What the picture at `path` shows in a w x h box. One in the cache is
   // read from the card the first time it is asked for, and held.
@@ -89,11 +111,25 @@ class ReaderPictures {
   bool cached(std::string_view path, int w, int h) const;
   // Whether the book's room on the card holds a picture of w x h more.
   bool hasRoom(int w, int h) const;
-  // Makes it from the book: reads its file, makes it at w x h, keeps it in
-  // the cache, and, with `hold`, holds it to draw.
-  PictureMade make(book::Books& books, book::Book& source, std::string_view path, int w, int h, bool hold);
-  // Lets go of the pictures held but `keep` (the page shown).
+  // What makeBookPicture() made of picture `key` for this book, taken in:
+  // the file it kept (`kept`) is listed, a failure remembered, and a
+  // picture made held to draw, unless what is known was forgotten since
+  // `generation` (generation()). Stopped changes nothing: it is still
+  // wanted. True when the picture is held now.
+  bool took(uint32_t generation, const PictureKey& key, const PictureMade& m, picture::Bitmap&& pic,
+            const std::string& kept);
+  // Lets go of the pictures held but `keep` (the page shown), which has
+  // just been drawn: none is new any more.
   void keepOnly(const std::vector<PictureKey>& keep);
+  // Pictures of the page shown taken (took()) and not drawn since, as the
+  // App counts them (noteFresh()); takeFresh() says how many, and then none.
+  void noteFresh() { ++fresh_; }
+  int fresh() const { return fresh_; }
+  int takeFresh() {
+    const int n = fresh_;
+    fresh_ = 0;
+    return n;
+  }
   size_t held() const { return held_.size(); }
   // What the book's files take of the card, by their names.
   size_t bookBytes() const { return bookBytes_; }
@@ -106,6 +142,8 @@ class ReaderPictures {
 
  private:
   uint32_t book_ = 0;
+  uint32_t generation_ = 0;
+  int fresh_ = 0;
   bool listed_ = false;
   std::set<std::string> names_;       // the book's files in the folder, as listed and since written
   size_t bookBytes_ = 0;

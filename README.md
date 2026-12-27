@@ -160,6 +160,14 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `sim_test.sh` counts log lines by prefix (`'^ui: reader cover ' 1`), so
   a new line beside an old one takes a name the old prefix does not match
   (`ui: reader cover_job ...`).
+- `CoverWork` runs the pictures in a book's text too
+  (`CoverJob::Kind::Text`, `makeBookPicture()`): a host test runs them
+  with `tickPictures()` (`test_ui_reader_text_pictures.h`), so a tick
+  alone only hands one out. A job that reads a book the UI holds open
+  takes the file's `book::ZipEntry` (`Book::fileEntry()`) and reads it
+  through a `Source` of its own (`book::extractEntry()`), never the UI's
+  `Book`. Code the tick runs on any screen reaches the Reader's data by
+  `rd_`, not `reader()`, which is the Browser's page in the Browser.
 - A new source file under `src/` is built for the device on its own
   (`build_src_filter = +<*>` in `platformio.ini`), but the host tests and
   the simulator list their files by hand: add it to `scripts/host_test.sh`
