@@ -144,3 +144,29 @@ Books' covers ([reader.md](reader.md)):
 Not done: the sleep screen's Pictures and Book cover choices, the gray
 pass at sleep and in a book's picture view, Cancel during a fetch, the
 radio's 3 minute hold, and how link taps feel under a finger.
+
+## 2026-12-27 — Flashing through a service on the Mac
+
+A program on the Mac that wraps esptool 5.3.0 (`--no-stub`) and opens the
+port as [serial-log.md](serial-log.md) says wrote app0 and otadata, the
+same two regions `scripts/flash.sh` writes, minus the Drive image. The
+device ran b289 `52bab63`.
+
+- Before any write, `chip-id` and `flash-id` reached the ROM loader
+  through the USB Serial/JTAG reset (ESP32-S3 rev v0.2, 16 MB, quad in
+  eFuse), and two full 16 MB reads matched. Each read took about 4 min.
+- Four writes of the b289 image already in app0 (2436416 bytes), with
+  `otadata-ota0.bin`, after a read of the partition table matched
+  `dist/partitions.bin`. Erasing took about 3 s, writing 27.3 to 28.7 s
+  (680 to 713 kbit/s), and esptool's hash check passed each time. From
+  the start to the first boot line it was 37 to 39 s.
+- After each write, the port reopened in time to catch the boot line,
+  `ui: boot ... build="b289 52bab63"`. A read opened about 10 s after a
+  reset found `ui: log dropped ... lines=84` and the boot lines gone.
+- Opening and closing the port with DTR set, then RTS cleared, never
+  reset the device: `ui: alive t=` ran on across reads.
+- Afterwards, a read of 0x0 to 0x410000 (the bootloader, partition table,
+  NVS, otadata, app0 and app1) matched the earlier full read byte for byte.
+
+Not done: a different image, a write that fails partway, and the strap
+button.
